@@ -5,6 +5,12 @@ All notable changes to `@attestwire/en16931`.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.1] — 2026-12-15
+
+Documentation only. The quickstart shows how to upgrade from 0.x and try
+[managed validation](https://attestwire.com/pricing?utm_source=npm_readme&utm_campaign=managed_validation#managed-validation) with 100 free documents per month.
+No engine, SDK, CLI or verdict changes from 1.0.0.
+
 ## [1.0.0] — 2026-12-15
 
 **Stable local API, optional managed validation and accuracy alerts.**
@@ -2589,6 +2595,7 @@ that explains itself.
   splits advisory rules into `warnings` so they never block a build.
 - Test files are excluded from `dist`.
 
+[1.0.1]: https://github.com/attestwire/en16931/releases/tag/v1.0.1
 [1.0.0]: https://github.com/attestwire/en16931/releases/tag/v1.0.0
 [0.15.1]: https://github.com/attestwire/en16931/releases/tag/v0.15.1
 [0.15.0]: https://github.com/attestwire/en16931/releases/tag/v0.15.0

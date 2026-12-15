@@ -10,6 +10,34 @@
 the command line. When an invoice is wrong, it says what is wrong and how to fix
 it, in plain words.**
 
+## Keep production rules up to date with managed validation
+
+Attestwire updates the rules on the server, so you can pick up corrections
+without shipping a new npm dependency. Each result identifies the ruleset used.
+You can still run tests offline for free with the main import.
+
+**[Get a free key and run a sample](https://attestwire.com/pricing?utm_source=npm_readme&utm_campaign=managed_validation#keyform)** · 100 documents/month, no card.
+**[Choose Solo](https://attestwire.com/pricing?utm_source=npm_readme&utm_campaign=managed_validation&plan=solo#upgrade)** · €9/month for 1,000 documents plus applicable tax.
+
+**Moving from 0.x?** Install 1.x explicitly and [compare verdicts on your fixtures](#upgrade-checks-and-accuracy-alerts) before deploying.
+
+```sh
+npm install @attestwire/en16931@^1
+```
+
+On your Node server, set `ATTESTWIRE_API_KEY` in your environment.
+Use the same invoice object, change the import and add `await` inside an async function.
+
+```js
+import { validateInput } from '@attestwire/en16931/hosted';
+
+const result = await validateInput(invoice);
+console.log(result.valid, result.errors, result.provenance.ruleset);
+```
+
+This sends the invoice to Attestwire. Keep keys out of browser code.
+Completed checks count even when invalid. [See XML, PDF and error handling](#switch-to-managed-validation).
+
 **Need a finished invoice PDF?** [Try a free Factur-X preview](https://api.attestwire.com/docs?utm_source=npm_readme&utm_campaign=pdf_preview#facturx-pdf) or [keep your existing PDF design](https://api.attestwire.com/docs?utm_source=npm_readme&utm_campaign=hosted_proof#hosted-proof) with Attestwire. The core library runs offline. Hosted processing is optional.
 
 ## The problem
@@ -108,7 +136,7 @@ const bytes = await generatePdf(invoice, { apiKey: 'demo' });
 await writeFile('preview.pdf', bytes);
 ```
 
-[Try the sample](https://api.attestwire.com/docs?utm_source=npm_readme&utm_campaign=pdf_preview#facturx-pdf) or [get your own key](https://attestwire.com/pricing?utm_source=npm_readme#keyform). With the environment variable set, call `await generatePdf(invoice)`. For preview UIs, `generatePdfWithDetails(invoice)` returns `{ bytes, preview, upgradeUrl }`. Paid keys remove the watermark. Options include `pdf: { language: 'de', paymentQr: true }`, logo and paymentLink inside pdf, and a top-level AbortSignal. Requests default to a 30 second timeout and never retry automatically. HTTP errors carry status, details and retryAfter.
+[Try the sample](https://api.attestwire.com/docs?utm_source=npm_readme&utm_campaign=pdf_preview#facturx-pdf) or [get your own key](https://attestwire.com/pricing?utm_source=npm_readme&utm_campaign=managed_validation#keyform). With the environment variable set, call `await generatePdf(invoice)`. For preview UIs, `generatePdfWithDetails(invoice)` returns `{ bytes, preview, upgradeUrl }`. Paid keys remove the watermark. Options include `pdf: { language: 'de', paymentQr: true }`, logo and paymentLink inside pdf, and a top-level AbortSignal. Requests default to a 30 second timeout and never retry automatically. HTTP errors carry status, details and retryAfter.
 
 ## Keep your layout and verify the result
 
