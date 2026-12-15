@@ -293,6 +293,7 @@ const FORMAL = [
   "BR-DEX-04", "BR-DEX-05", "BR-DEX-06", "BR-DEX-07", "BR-DEX-08", "BR-TMP-CVD-01", "UBL-SR-19",
   "BR-TMP-2",
   "BR-TMP-3",
+  "CII-SR-454",
   "CII-DT-031",
   "CII-DT-097",
   "PEPPOL-EN16931-R008",

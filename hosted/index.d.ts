@@ -1,6 +1,8 @@
 export interface QuotaNotice { message: string; upgradeUrl: string }
 export interface Options {
   apiKey?: string;
+  prepaid?: boolean;
+  integration?: 'pdf-lib' | 'e-invoice-eu' | 'existing-pdf';
   signal?: AbortSignal;
   pdf?: { language?: 'en' | 'de' | 'fr'; logo?: string; paymentQr?: boolean; paymentLink?: string };
 }
@@ -17,7 +19,7 @@ export declare function generatePdfWithDetails(invoice: object, options?: Option
 }>;
 
 import type { InvoiceInput, ValidationResult } from '../dist/index.js';
-export type ValidationOptions = Pick<Options, 'apiKey' | 'signal'>;
+export type ValidationOptions = Omit<Options, 'pdf'>;
 export interface ManagedValidation extends ValidationResult {
   quotaNotice?: QuotaNotice;
   provenance: { engine: string; engine_version: string; ruleset: string; profile: string | null };
@@ -27,4 +29,25 @@ export declare function validateInput(invoice: InvoiceInput, options?: Validatio
 export declare function validate(document: string | Uint8Array, options?: ValidationOptions): Promise<ManagedValidation & {
   syntax: 'ubl' | 'cii'; customizationId: string | null; profileId: string | null;
   container: unknown; unmapped: unknown[];
+}>;
+
+export type ProofOptions = ValidationOptions & { processor: 'hostup-no-dpa'; allowImage?: boolean };
+type PdfSource = Uint8Array | { save(): Promise<Uint8Array> };
+type Xml = string | Uint8Array;
+export declare function compareValidation(input: InvoiceInput | Xml, options?: ValidationOptions): Promise<{
+  local: {valid: boolean; rules: string[]}; hosted: ManagedValidation; sameVerdict: boolean;
+}>;
+export declare function preserveLayout(pdf: PdfSource, xml: Xml, options: ProofOptions): Promise<{ bytes: Uint8Array; layout: 'original' | 'image' }>;
+export declare function verifyHosted(data: Xml, options: ProofOptions): Promise<{
+  kosit: {accepted: boolean; rules: unknown[]}; veraPDF?: {compliant: boolean; profile: string};
+}>;
+type BatchJob = { operation: 'layout'; pdf: PdfSource; xml: Xml } | { operation: 'verify'; document: Xml } | { operation: 'generate'; invoice: object };
+type BatchOutput = Awaited<ReturnType<typeof preserveLayout | typeof verifyHosted | typeof generatePdfWithDetails>>;
+export declare function processBatch(jobs: Iterable<BatchJob> | AsyncIterable<BatchJob>, options?: Options & Partial<ProofOptions>): AsyncGenerator<
+  {index: number; ok: true; result: BatchOutput} | {index: number; ok: false; error: AttestwireError}>;
+export declare function lookupFrenchCompany(id: string, options?: ValidationOptions): Promise<{
+  company: {siren: string; status: string; active?: boolean | null; name?: string; address?: string; checked_at?: string} | null; charged: boolean;
+}>;
+export declare function checkFrenchInvoice(invoice: Pick<InvoiceInput,'seller'|'buyer'>, billingContext: string): Promise<{
+  passed: boolean; findings: Array<{ field: string; message: string }>;
 }>;

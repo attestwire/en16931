@@ -5,6 +5,15 @@ All notable changes to `@attestwire/en16931`.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0] — 2026-12-15
+
+Accuracy advisory AW-2026-003. Revalidate documents containing duplicate buyer
+references, issue dates, document types or XRechnung CII line tax groups, and
+CII documents missing BT-3. These malformed files could previously pass.
+Adds opt-in Node helpers for comparing validation, preserving and verifying
+existing PDFs, sequential batches and French domestic B2B preflight.
+Existing local imports remain offline.
+
 ## [1.0.2] — 2026-12-15
 
 Hosted validation and generatePdfWithDetails expose an optional quotaNotice
@@ -2601,6 +2610,7 @@ that explains itself.
   splits advisory rules into `warnings` so they never block a build.
 - Test files are excluded from `dist`.
 
+[1.1.0]: https://github.com/attestwire/en16931/releases/tag/v1.1.0
 [1.0.2]: https://github.com/attestwire/en16931/releases/tag/v1.0.2
 [1.0.1]: https://github.com/attestwire/en16931/releases/tag/v1.0.1
 [1.0.0]: https://github.com/attestwire/en16931/releases/tag/v1.0.0

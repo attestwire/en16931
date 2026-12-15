@@ -43,6 +43,27 @@ export function documentRules(inv: InvoiceInput, root: XmlElement, ctx: RuleCont
     );
   }
   const xr = isXr3Document(inv, ctx);
+  // Check sibling cardinality on the source tree. A mapped model keeps
+  // only one value and allows the caller to omit a type on JSON input.
+  function singleton(parent: XmlElement, ns: string, name: string, field: BusinessTerm) {
+    const duplicate = childrenNamed(parent, ns, name)[1];
+    if (duplicate) fail(cii ? "ATW-XSD-CII-SEQUENCE" : "ATW-XSD-UBL-STRUCTURE", field,
+      `Repeated ${name} under ${parent.local} at line ${duplicate.line}.`,
+      `Keep only one ${name} in this element.`);
+  }
+  if (cii) {
+    const header = firstChild(root, rsm, "ExchangedDocument");
+    if (!header || !firstChild(header, ram, "TypeCode")?.text.trim())
+      fail("BR-04", "BT-3", "Missing CII document type.", "Set ram:TypeCode in rsm:ExchangedDocument.");
+    if (header) {
+      singleton(header, ram, "TypeCode", "BT-3");
+      singleton(header, ram, "IssueDateTime", "BT-2");
+    }
+  } else {
+    singleton(root, CBC, "BuyerReference", "BT-10");
+    singleton(root, CBC, "IssueDate", "BT-2");
+    singleton(root, CBC, root.local === "CreditNote" ? "CreditNoteTypeCode" : "InvoiceTypeCode", "BT-3");
+  }
   const network = xr || isPeppol(inv);
   const child = (node: XmlElement, name: string) => firstChild(node, cii ? ram : CBC, name);
   const values = (nodes: XmlElement[], name: string) => nodes.flatMap((n) => childrenNamed(n, CBC, name));
@@ -73,6 +94,10 @@ export function documentRules(inv: InvoiceInput, root: XmlElement, ctx: RuleCont
         text.trim() && Number(text) <= 0 && !isPeppol(inv))
       fail("PEPPOL-EN16931-R121", "BT-149", "The price base quantity must be positive.", "Use the positive quantity to which the price applies.");
     if (cii && ns === ram) {
+      if (local === "ApplicableHeaderTradeAgreement") singleton(node, ram, "BuyerReference", "BT-10");
+      if (xr && local === "SpecifiedLineTradeSettlement" && childrenNamed(node, ram, "ApplicableTradeTax").length > 1)
+        fail("CII-SR-454", "BT-151", "Multiple tax groups on one XRechnung line.",
+          "Keep one ApplicableTradeTax per line. Put the tax breakdowns in the header settlement.");
       if (local === "ApplicableTradeTax" && child(node, "TypeCode")?.text.trim() === "VAT") {
         const cat = child(node, "CategoryCode")?.text.trim();
         if (

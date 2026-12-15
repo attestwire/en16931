@@ -18,6 +18,7 @@ const prepaid =
 const payment = extension.replace("<cac:TaxTotal>", prepaid + "<cac:TaxTotal>");
 
 const documentCases = [
+  cii.replace(/<ram:ApplicableTradeTax>[\s\S]*?<\/ram:ApplicableTradeTax>/, "$&$&"),
   ubl.replace(
     "<cac:AccountingSupplierParty>",
     "<cac:OrderReference><cbc:ID>1</cbc:ID><cbc:SalesOrderID/></cac:OrderReference><cac:AccountingSupplierParty>",
