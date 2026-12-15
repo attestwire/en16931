@@ -209,6 +209,58 @@ letter of October 2025 does for the business receiving the invoice
 npm install @attestwire/en16931
 ```
 
+### Switch to managed validation
+
+The main import stays synchronous and offline. For a server that should use
+Attestwire's deployed rules, set `ATTESTWIRE_API_KEY` in your secret store,
+change the import and await the call. [Create a free key](https://attestwire.com/pricing?utm_source=npm_readme#keyform).
+
+```js
+import { validateInput, validate } from '@attestwire/en16931/hosted';
+
+const result = await validateInput(invoice);
+console.log(result.valid, result.errors, result.provenance.ruleset);
+// For an XML string, XML bytes or Factur-X PDF bytes, use await validate(bytes).
+```
+
+The hosted client sends the input to Attestwire. A completed validation uses
+one document, even if invalid. HTTP errors including unreadable documents
+throw `AttestwireError` with `status`, `details` and `retryAfter`. Transport
+failures propagate. No automatic retries. Findings may be capped as indicated
+by `findings_truncated`. Hosted file responses omit the parsed invoice. Keep
+the main import if you need that object or offline processing.
+
+### Upgrade checks and accuracy alerts
+
+Install version 1 explicitly with `npm install @attestwire/en16931@^1`. From
+0.15.1 the existing exports, local verdicts and CLI validation stay the same.
+In 1.x breaking changes to documented interfaces require a major release.
+Corrections can change verdicts. Review those changes with representative
+passing and failing invoices before deploying a new lockfile.
+
+```sh
+npx en16931 --check-updates
+# Check a different stable release, including an older integration
+npx en16931 --check-updates 0.14.1
+# Compare against a trusted baseline already installed in a separate directory
+npx en16931 --compare ./baseline/node_modules/@attestwire/en16931 test/invoices/*.xml
+```
+
+Only the explicit update check fetches the public [advisory feed](https://api.attestwire.com/v1/accuracy).
+Matching happens locally. It sends no version, key or invoice. Exit 1 means an
+applicable notice or a version outside coverage. A routine update alone exits
+0 with `upgradeAvailable` in JSON. Exit 2 means the check could not complete.
+Coverage starts with 0.14.0. Version 0.14.1 corrected VAT rounding and 0.15.0
+added XML structural checks and category B support.
+
+Comparison executes both installed engines locally. Use only trusted packages.
+Pass explicit XML, PDF or invoice JSON files. Output lists changed input positions
+(starting at 1), verdicts and rule IDs grouped by severity. Exit 1 means a change,
+0 means parity and 2 means incomplete. The check does not compare generated files
+or diagnostic wording. [Automate the checks in GitHub Actions](https://github.com/attestwire/en16931/blob/main/examples/accuracy.yml)
+and adjust the sample paths and pinned candidate for your project. Enable failure
+notifications for the workflow. Older installations need no runtime changes.
+
 **Which function.** Checking a file you already have (UBL, CII, or a Factur-X /
 ZUGFeRD PDF)? Call `validate(bytes)`, shown under [Recipes](#recipes).
 Building an invoice from your own data? Fill in an `InvoiceInput` object, check
@@ -264,7 +316,7 @@ feeds both generators: `generateXRechnungUBL(invoice)` returns UBL 2.1 XML, and
 No account required. For your own invoice, send JSON to the optional hosted API
 with `POST /v1/generate?format=pdf` and `profile: "facturx-en16931"`.
 [Unwatermarked PDFs start at €9/month](https://attestwire.com/pricing?utm_source=npm_readme&utm_campaign=pdf_preview).
-This package keeps working offline and never uploads your data.
+The default import and CLI validation stay offline.
 
 ### 2. Take one field out
 

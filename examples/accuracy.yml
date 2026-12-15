@@ -1,0 +1,30 @@
+# Copy to .github/workflows/attestwire-accuracy.yml. Assumes an npm lockfile
+# at the repository root and XML examples in test/invoices.
+name: Attestwire accuracy review
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '23 8 * * 1'
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts
+      - name: Install the reviewed checker outside the project
+        run: npm install --prefix "$RUNNER_TEMP/check" --ignore-scripts --no-audit --no-fund @attestwire/en16931@1.0.0
+      - name: Check advisories for the version in use
+        run: |
+          installed=$(node -p "require('@attestwire/en16931/package.json').version")
+          "$RUNNER_TEMP/check/node_modules/.bin/en16931" --check-updates "$installed"
+      - name: Compare with the reviewed candidate on local fixtures
+        if: success() || failure()
+        run: |
+          "$RUNNER_TEMP/check/node_modules/.bin/en16931" --compare node_modules/@attestwire/en16931 test/invoices/*.xml

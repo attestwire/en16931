@@ -13,3 +13,15 @@ export declare function generatePdf(invoice: object, options?: Options): Promise
 export declare function generatePdfWithDetails(invoice: object, options?: Options): Promise<{
   bytes: Uint8Array; preview: boolean; upgradeUrl: string | null;
 }>;
+
+import type { InvoiceInput, ValidationResult } from '../dist/index.js';
+export type ValidationOptions = Pick<Options, 'apiKey' | 'signal'>;
+export interface ManagedValidation extends ValidationResult {
+  provenance: { engine: string; engine_version: string; ruleset: string; profile: string | null };
+  findings_truncated?: { total: number; returned: number; cap: number };
+}
+export declare function validateInput(invoice: InvoiceInput, options?: ValidationOptions): Promise<ManagedValidation>;
+export declare function validate(document: string | Uint8Array, options?: ValidationOptions): Promise<ManagedValidation & {
+  syntax: 'ubl' | 'cii'; customizationId: string | null; profileId: string | null;
+  container: unknown; unmapped: unknown[];
+}>;

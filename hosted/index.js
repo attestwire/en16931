@@ -35,3 +35,34 @@ export async function generatePdfWithDetails(invoice, options = {}) {
 export async function generatePdf(invoice, options) {
   return (await generatePdfWithDetails(invoice, options)).bytes;
 }
+
+// Only this explicit hosted import transmits invoice data. A lost response
+// might already have been billed, so there is no retry or automatic fallback.
+async function check(body, contentType, options = {}) {
+  const { apiKey = globalThis.process?.env?.ATTESTWIRE_API_KEY, signal = AbortSignal.timeout(30000) } = options;
+  if (!apiKey?.trim()) throw new Error('Set ATTESTWIRE_API_KEY on your server.');
+  const response = await fetch('https://api.attestwire.com/v1/validate', {
+    method: 'POST', redirect: 'error', credentials: 'omit', signal, body,
+    headers: { authorization: 'Bearer ' + apiKey.trim(), 'content-type': contentType, 'x-attestwire-client': 'node-sdk' },
+  });
+  const result = await response.json().catch(() => null);
+  if (!response.ok) throw new AttestwireError(response.status, result, response.headers.get('retry-after'));
+  if (typeof result?.valid !== 'boolean' || !result.provenance?.ruleset ||
+      !['errors', 'warnings', 'information'].every(k => Array.isArray(result[k])))
+    throw new Error('Malformed Attestwire validation response.');
+  return result;
+}
+
+export async function validateInput(invoice, options) {
+  if (!invoice || typeof invoice !== 'object' || Array.isArray(invoice) || ArrayBuffer.isView(invoice))
+    throw new TypeError('Expected an invoice object.');
+  return check(JSON.stringify(invoice), 'application/json', options);
+}
+
+export async function validate(document, options) {
+  if (typeof document !== 'string' && !(document instanceof Uint8Array))
+    throw new TypeError('Expected XML text or XML/PDF bytes.');
+  const pdf = typeof document !== 'string' && document.length >= 5 &&
+    document[0] === 37 && document[1] === 80 && document[2] === 68 && document[3] === 70 && document[4] === 45;
+  return check(document, pdf ? 'application/pdf' : 'application/xml', options);
+}

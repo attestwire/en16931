@@ -5,6 +5,21 @@ All notable changes to `@attestwire/en16931`.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.0] — 2026-12-15
+
+**Stable local API, optional managed validation and accuracy alerts.**
+
+### Added
+
+- The main exports, invoice rules and default CLI behavior match 0.15.1.
+  No invoice migrations are required from 0.15.1. Earlier users should review
+  the 0.14.1 rounding and 0.15.0 XML and VAT changes below.
+- Server applications can import async validateInput and validate from
+  @attestwire/en16931/hosted. Each successful validation uses one document.
+- The optional --check-updates command retrieves public accuracy notices.
+  The offline --compare command compares a trusted installed package against
+  this release using your own fixtures.
+
 ## [0.15.1] — 2026-12-15
 
 **Use Attestwire to preserve invoice layouts and run independent checks.**
@@ -2574,6 +2589,7 @@ that explains itself.
   splits advisory rules into `warnings` so they never block a build.
 - Test files are excluded from `dist`.
 
+[1.0.0]: https://github.com/attestwire/en16931/releases/tag/v1.0.0
 [0.15.1]: https://github.com/attestwire/en16931/releases/tag/v0.15.1
 [0.15.0]: https://github.com/attestwire/en16931/releases/tag/v0.15.0
 [0.14.1]: https://github.com/attestwire/en16931/releases/tag/v0.14.1

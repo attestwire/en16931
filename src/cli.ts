@@ -62,6 +62,10 @@ Options:
   --large              Accept documents past the default size limits
                        (about 3,000 invoice lines or 8 MB of XML)
   -v, --version        Print the version
+
+Optional upgrade checks:
+  --check-updates [version]   Fetch public advisories only. No file is sent.
+  --compare <old-package-dir> <file>...   Compare trusted local versions offline.
   -h, --help           Print this help
 
 Exit status: 0 when every document passes, 1 when any fails, 2 on a usage error.

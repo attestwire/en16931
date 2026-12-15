@@ -14,7 +14,12 @@ const { version } = JSON.parse(
 const color =
   Boolean(process.stdout.isTTY) && !("NO_COLOR" in process.env) && process.env.TERM !== "dumb";
 
-main(process.argv.slice(2), {
+const args = process.argv.slice(2);
+if (args[0] === "--check-updates" || args[0] === "--compare") {
+  // Keep network and cross-version code out of ordinary validation.
+  const { upgrade } = await import("../hosted/upgrade.js");
+  process.exitCode = await upgrade(args, version);
+} else main(args, {
   stdout: (text) => process.stdout.write(text),
   stderr: (text) => process.stderr.write(text),
   color,

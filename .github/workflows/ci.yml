@@ -30,6 +30,13 @@ jobs:
 
       - run: npm test
 
+      # Pin the compatibility baseline. Review any rule changes before updating the baseline.
+      - name: Compare shipped fixtures with the previous stable engine
+        if: matrix.node == '22'
+        run: |
+          npm install --prefix "$RUNNER_TEMP/baseline" --no-audit --no-fund --ignore-scripts @attestwire/en16931@0.15.1
+          node dist/bin.js --compare "$RUNNER_TEMP/baseline/node_modules/@attestwire/en16931" fixtures/*.xml fixtures/facturx/*.pdf
+
       # Fails on a large slowdown or on work that stops scaling linearly with
       # invoice length. See the script for the budgets and how they were set.
       - run: node scripts/speed-budget.mjs
