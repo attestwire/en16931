@@ -59,7 +59,12 @@ That single distinction is what separates bucket (c) from bucket (a).
 
 ## Last recorded result
 
-Run on **2026-08-14** against spécifications externes v3.2, from a clean scratch
+Run on **2026-12-14** using `scripts/dgfip-check.sh` with a fresh download of
+v3.2. The archive SHA-256 matched the record below. Both Flux 1 schemas
+rejected each of the 11 invoice fixtures again (22 checks). These schemas
+describe a tax extract, so these results do not measure invoice validity.
+
+Original run on **2026-08-14** against spécifications externes v3.2, from a clean scratch
 directory. All eleven fixtures were validated against both the Base and the Full
 profile of their syntax; UBL credit notes were validated against the credit-note
 schema, not the invoice one.

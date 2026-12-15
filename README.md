@@ -6,12 +6,43 @@
 [![types: included](https://img.shields.io/badge/types-included-blue.svg)](https://www.npmjs.com/package/@attestwire/en16931)
 [![licence: MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE)
 
-### E-invoice errors you can actually fix.
+**Check and create the e-invoices European law now requires, from JavaScript or
+the command line. When an invoice is wrong, it says what is wrong and how to fix
+it, in plain words.**
 
-Validate and generate **XRechnung**, **Peppol BIS Billing 3.0** and the
-**Factur-X / ZUGFeRD** XML (UBL 2.1 and UN/CEFACT CII) straight from TypeScript.
-No Java, no server, no dependencies, no account. Every rejection names the rule,
-explains why the regulation wants it, and tells you what to change.
+## The problem
+
+Between businesses in the EU, a PDF attached to an email is ceasing to count as
+an invoice. What replaces it is an *e-invoice*: a structured file, in XML, that
+the customer's accounting software reads without anyone typing it in.
+
+- **Germany:** every business has had to be able to receive e-invoices since
+  1 January 2025. Sending them becomes compulsory on 1 January 2027 for
+  businesses with a turnover above €800,000, and on 1 January 2028 for
+  everyone. Public-sector buyers have required them since 2020.
+- **France:** every business must be able to receive them since
+  1 September 2026. Large and mid-sized businesses must send them now, small
+  ones from 1 September 2027.
+- **Belgium:** compulsory between businesses since 1 January 2026, delivered
+  over the Peppol network.
+
+The formats differ by country, but all of them implement one European standard,
+EN 16931, and it comes with rules: which details an invoice must contain, which
+codes are allowed, how the totals must add up. Break one and the receiving
+system rejects the invoice. The official checkers are Java programs, and for a
+missing reference this is the entire message they give:
+
+```text
+[BR-DE-15]-Das Element „Buyer reference“ (BT-10) muss übermittelt werden.
+```
+
+It does not say what a buyer reference is, who gives you one, or what to do if
+you do not have one.
+
+## What it does
+
+**1. Find out why an invoice was rejected.** Run it on the file. Nothing to
+install, no account:
 
 ```console
 $ npx @attestwire/en16931 invoice-0142.xml
@@ -24,43 +55,108 @@ FAIL invoice-0142.xml  UBL · xrechnung-ubl
   ✗ error BR-DE-7 (BT-43)
     XRechnung requires the element "Seller contact email address" (BT-43). The seller contact group is present but incomplete — BR-DE-5, BR-DE-6 and BR-DE-7 each make one part of it mandatory, so supplying two of the three still fails.
     fix: Set seller.contact.email to a monitored mailbox — this is where the authority sends invoice queries.
-    at:  /ubl:Invoice/cac:AccountingSupplierParty/cac:Party/cac:Contact/cbc:ElectronicMail  (nearest element in the file: <cac:Contact>, line 44)
+    at:  /ubl:Invoice/cac:AccountingSupplierParty/cac:Party/cac:Contact/cbc:ElectronicMail  (nearest element in the file: <cac:Contact>, line 32)
     https://attestwire.com/rules/BR-DE-7
 
 1 document: 0 passed, 1 failed (2 errors, 0 warnings).
 ```
 
-For the same file, the official XRechnung schematron says
-`[BR-DE-15]-Das Element „Buyer reference“ (BT-10) muss übermittelt werden`, and
-that is all it says. **[Try it in your browser →](https://attestwire.com/playground)**
-(the playground is this package running client-side: your invoice never leaves the tab).
+Each problem says what is missing, why the rules want it, what to do, and where
+in the file it belongs, with a link to a page about the rule. The codes
+(`BR-DE-15`, `BT-10`) are there so you can look them up, not because you need
+to know them; [Words you will meet](#words-you-will-meet) explains them.
+Point it at a folder and it checks every `.xml` and `.pdf` inside.
+**[Try it in your browser →](https://attestwire.com/playground)** (the
+playground is this package running in the page: your invoice never leaves the
+tab).
 
-## Why use it
+**2. Send e-invoices from your own software.** Describe the invoice as a plain
+object (seller, buyer, lines, VAT) and get the XML back. Totals are calculated
+from the lines, never copied, and the same object is checked against the rules
+before you send anything. Say what happened ("a service to a business in
+another EU country") and the right VAT codes are filled in for you.
+[Quickstart](#quickstart).
 
-- **Errors that teach.** Each finding carries the official rule id, the business
-  term, the *reason*, a concrete fix, an XPath and a passing example. You can fix
-  the invoice without opening a 400-page standard, and so can your support
-  desk or an LLM.
-- **No JVM, anywhere.** The official validators are Java. This is TypeScript
-  with zero runtime dependencies and no platform API beyond the JavaScript
-  standard library, so the same build runs in Node 18+, Deno, Bun, Cloudflare
-  Workers and the browser. Even the DEFLATE decoder for Factur-X PDFs is written
-  in-repo.
-- **Both syntaxes, both directions.** Generate *and* parse UBL 2.1 and CII D16B
-  from one typed `InvoiceInput`, invoices and credit notes alike, and pull the
-  XML out of a Factur-X or ZUGFeRD PDF.
-- **Checked against the regulator, not against itself.** The generated fixtures
-  are accepted by KoSIT, the German government's validator. Fuzzing, mutation
-  testing and differential runs against KoSIT and the Peppol schematron are how bugs
-  get found here, and every disagreement on record has a name and a reason. See
-  [Conformance](#conformance).
-- **Fast enough to run on every keystroke.** Parsing and validating a typical
-  invoice takes well under a millisecond on a laptop, and a 1,000-line invoice
-  tens of milliseconds. CI fails the build if that regresses.
-- **Private by construction.** Nothing in the library makes a network call. The
-  invoice data stays in your process.
-- **Honest about its edges.** What it does not do is written down, in detail,
-  [below](#not-implemented-yet), not discovered in production.
+**3. Check the invoices you receive.** Hand over the file as it arrived, XML or
+a PDF with the XML inside, and get the invoice back as an object, with
+anything wrong in it listed. [Recipes](#recipes).
+
+**Not writing JavaScript?** The same engine is behind the
+[Attestwire API](https://api.attestwire.com/docs), with clients for
+[Python](https://pypi.org/project/attestwire/) (`pip install attestwire`) and
+[PHP](https://packagist.org/packages/attestwire/attestwire-php)
+(`composer require attestwire/attestwire-php`). Both create invoices, as XML or
+as a finished Factur-X / ZUGFeRD PDF, and check the ones you receive; any
+other language can send the same HTTP requests.
+
+The package runs anywhere JavaScript runs: Node 18 or later, Deno, Bun, Cloudflare
+Workers and the browser. No Java, no server, no account, zero dependencies,
+and the library itself makes no network call, so invoices stay in your process.
+
+## Get a PDF from Node.js
+
+Only the optional hosted import sends invoice data to Attestwire. Keep keys on the server. Supply a Factur-X EN 16931 invoice object or omit the profile. Other profiles are rejected before upload.
+
+```js
+import { generatePdf } from '@attestwire/en16931/hosted';
+import { writeFile } from 'node:fs/promises';
+
+// Set ATTESTWIRE_API_KEY on the server. Use synthetic data with the shared demo key.
+const bytes = await generatePdf(invoice, { apiKey: 'demo' });
+await writeFile('preview.pdf', bytes);
+```
+
+[Try the sample](https://api.attestwire.com/docs?utm_source=npm_readme&utm_campaign=pdf_preview#facturx-pdf) or [get your own key](https://attestwire.com/pricing?utm_source=npm_readme#keyform). With the environment variable set, call `await generatePdf(invoice)`. For preview UIs, `generatePdfWithDetails(invoice)` returns `{ bytes, preview, upgradeUrl }`. Paid keys remove the watermark. Options include `pdf: { language: 'de', paymentQr: true }`, logo and paymentLink inside pdf, and a top-level AbortSignal. Requests default to a 30 second timeout and never retry automatically. HTTP errors carry status, details and retryAfter.
+
+## Independent checks and existing layouts
+
+Optional Node tools for trusted local files. These calls run on your machine. Never expose them directly to uploads. The normal validator and hosted client do not require Python or Java.
+
+```js
+import { verifyInvoice, attachInvoice } from '@attestwire/en16931/proof';
+await verifyInvoice('invoice.pdf');
+await attachInvoice('invoice.xml', 'original.pdf', 'hybrid.pdf');
+```
+
+Install the dependencies in a virtual environment with `python -m pip install -r node_modules/@attestwire/en16931/proof/requirements.txt` and set ATTESTWIRE_PYTHON to its Python executable. Also install Java and Poppler pdftotext. Set KOSIT_JAR and VERAPDF_JAR to the standalone [KoSIT](https://github.com/itplr-kosit/validator/releases) and [veraPDF](https://verapdf.org/software/) CLI jars, and KOSIT_CONFIG to an extracted [configuration](https://github.com/itplr-kosit/validator-configuration-xrechnung/releases) directory containing scenarios.xml. Tested with Python 3.11, Java 26, KoSIT 1.6.3, XRechnung 3.0.2 (2026-08-31) and veraPDF 1.30.4.
+
+Verification accepts standalone XML or PDF/A-3b with factur-x.xml and an Alternative relationship. Layout mode requires an unsigned text-based PDF/A-3b without forms, attachments or extension schemas and matching EN 16931 CII type 380. The output path must be unused. The tool checks visible identifiers, parties, currency and totals. Reconcile all fields and line items before sending. Text matches cannot prove agreement and verification cannot guarantee recipient acceptance.
+
+## What it does not do
+
+- **The offline engine leaves PDF creation to the hosted API.** A ZUGFeRD or
+  Factur-X invoice is a PDF with the XML attached inside it. This package
+  writes the XML and reads the PDF.
+  [`POST /v1/generate?format=pdf`](https://api.attestwire.com/docs#facturx-pdf)
+  on the [Attestwire API](https://api.attestwire.com/docs) returns the whole
+  Factur-X / ZUGFeRD PDF, as PDF/A-3B, from the same invoice object
+  (watermarked on the free plan). [Preview a sample](https://api.attestwire.com/docs?utm_source=npm_readme&utm_campaign=pdf_preview#facturx-pdf) or [remove the watermark from €9/month](https://attestwire.com/pricing?utm_source=npm_readme&utm_campaign=pdf_production#plans). [Why it is not in the package](#the-pdf-read-never-written).
+- **It does not check that a PDF is a valid PDF/A.** It checks the invoice XML
+  inside a Factur-X or ZUGFeRD PDF and what the PDF says about it; whether the
+  PDF itself conforms is a question for a PDF/A validator such as veraPDF.
+- **It does not send invoices.** No Peppol connection, no email.
+- **It is not the official checker.** It is a fast one that explains itself,
+  and it is tested against the official ones: the files it generates are
+  accepted by KoSIT, the German government's validator. But it checks the
+  invoice as it reads it, not every byte of the XML, so a file it passes can in
+  principle still be rejected. Where the receiver's verdict is what counts, run
+  KoSIT as well ([Conformance](#conformance)). What is known to be missing is
+  listed in [Not implemented yet](#not-implemented-yet).
+
+## Words you will meet
+
+| Term | What it means |
+| --- | --- |
+| **EN 16931** | The European standard for an e-invoice: the list of details an invoice carries, and the rules they must satisfy. Every format below builds on it. |
+| **XRechnung** | Germany's version of EN 16931, with extra rules of its own (the `BR-DE-*` ids). German public-sector buyers require it, and businesses accept it too. |
+| **ZUGFeRD / Factur-X** | The German and French names for one format: an ordinary PDF a person can read, with the invoice XML attached inside it for software. |
+| **Peppol** | A network that delivers e-invoices between businesses, used in Belgium and across Europe and beyond, with rules of its own (`PEPPOL-*` ids) on top of EN 16931. |
+| **UBL and CII** | The two XML languages an EN 16931 invoice can be written in. Same content, different tags. Peppol uses UBL, ZUGFeRD and Factur-X use CII, and XRechnung allows either. |
+| **BT-10, BG-4** | Numbers the standard gives each detail. A BT ("business term") is one field, such as BT-10, the buyer reference. A BG ("business group") is a set of them, such as BG-4, the seller. |
+| **BR-16, BR-DE-15** | Rule ids. `BR-` rules come from EN 16931, `BR-DE-` from XRechnung, `PEPPOL-` from Peppol, and `ATW-` are this library's own. Each finding links to a page that explains its rule. |
+| **Leitweg-ID** | The routing number a German public-sector buyer gives you so the invoice reaches the right office. It goes in the buyer reference, BT-10. |
+| **KoSIT** | The German agency that maintains XRechnung and publishes the official Java validator for it. |
+| **Schematron** | The language the official rules are written in. "The schematron" means the official rule files. |
 
 ## What it covers
 
@@ -72,9 +168,9 @@ that is all it says. **[Try it in your browser →](https://attestwire.com/playg
 | Factur-X / ZUGFeRD, EN 16931 profile | CII inside a PDF/A-3 | the XML payload | ✅ from the PDF | ✅ |
 | EN 16931 core | UBL 2.1 or CII D16B | ✅ | ✅ | ✅ |
 
-Invoices and credit notes in all of them. 294 rules of the regulation (EN 16931
+Invoices and credit notes in all of them. 342 rules of the regulation (EN 16931
 core, the XRechnung CIUS and Peppol BIS 3.0, including every `BR-CL-*` code list
-in full), plus 27 findings of the library's own (the `ATW-` ids): input the XML
+in full), plus 30 findings of the library's own (the `ATW-` ids): input the XML
 could not carry faithfully, what a UBL credit note cannot hold, the business
 facts it turns into codes, and a Leitweg-ID, IBAN, BIC, SIREN or SIRET with the
 wrong form or check digits ([Identifier checks](#identifier-checks)). Totals are
@@ -82,63 +178,6 @@ always **computed** from the lines, never echoed, so a generated document cannot
 fail its own arithmetic. It also sorts every finding the way the German BMF
 letter of October 2025 does for the business receiving the invoice
 ([Findings for invoice recipients](#findings-for-invoice-recipients)).
-
-## Command line
-
-Check invoices you already have, no code required:
-
-```bash
-npx @attestwire/en16931 invoice.xml
-npx @attestwire/en16931 invoices/          # every .xml and .pdf, recursively
-npx @attestwire/en16931 factur-x.pdf       # the CII payload, and the PDF around it
-```
-
-Exit status is 0 when every document passes, 1 when any fails and 2 on a usage
-error, so it drops straight into a script or a CI step. A file it cannot read
-counts as a failure, never a skip. Every finding names the line in your file:
-the element itself when it is there, and where it belongs when it is missing,
-in the file's own syntax (UBL or CII). `--short` prints one line per finding,
-`--quiet` only failures, `--json` machine-readable output; `--fail-on warning`
-fails on warnings too, `--profile <name>` judges every document against one
-profile, and `--large` accepts invoices past the default size limits (about
-3,000 lines). `npx @attestwire/en16931 --help` lists the rest.
-
-Besides the rule findings `validateInput` returns, `validate()` and the
-command line report a few of their own, about the file rather than the
-invoice. They carry an `AW-` id and no `docsUrl`, and they are not rules, so
-they are not in the rule counts: `AW-SIZE` (past the size limits without
-`--large`, or `options.limits` raised), `AW-PDF` (a `.pdf` file that is not a PDF, or a
-PDF with no readable invoice XML inside), `AW-PARSE` (not a UBL or CII
-invoice, or not the text its encoding says; for a PDF, the XML inside it),
-`AW-PROFILE-SUBSET` (a Factur-X MINIMUM or BASIC WL file, which
-carries too little to be an EN 16931 invoice; fatal) and `AW-PROFILE-SYNTAX`
-(a `--profile` or `options.profile` for the other syntax; a warning). The
-command line alone reports `AW-IO` (the file could not be read). Until 0.10.0
-the last two were both `AW-PROFILE`, and only the command line reported any
-of them.
-
-A Factur-X or ZUGFeRD PDF adds the container's own findings, about the PDF
-around the invoice XML rather than the XML, and never fatal:
-`AW-PDF-ATTACHMENT` (the XML attachment's name, whether it is the only one,
-its encoding declaration, whether it is CII), `AW-PDF-AF` (where the PDF
-registers it), `AW-PDF-RELATIONSHIP` (its `/AFRelationship`), `AW-PDF-MIME`
-(its media type), `AW-PDF-XMP` (the XMP metadata: there, readable, claiming
-PDF/A-3, carrying the Factur-X properties) and `AW-PDF-XMP-PROFILE` (the
-profile the metadata declares, against the one the XML declares). They are
-warnings, which `--fail-on warning` fails on, or information, which nothing
-fails on. [The container's findings](#the-containers-findings) lists every
-case.
-
-On GitHub, the
-[Validate E-Invoice action](https://github.com/attestwire/validate-einvoice-action)
-runs the same engine offline on every pull request, annotates the failing files
-and can emit SARIF:
-
-```yaml
-- uses: attestwire/validate-einvoice-action@v1
-  with:
-    files: invoices/**/*.xml
-```
 
 ## Quickstart
 
@@ -196,6 +235,12 @@ That object is the whole input contract. Keep the `satisfies InvoiceInput`:
 `"xrechnung-ubl"` to `string` and the call no longer compiles. The same object
 feeds both generators: `generateXRechnungUBL(invoice)` returns UBL 2.1 XML, and
 `generateCii({ ...invoice, profile: "xrechnung-cii" })` returns CII.
+
+**Need a finished Factur-X or ZUGFeRD PDF?** [Download a sample PDF](https://api.attestwire.com/docs?utm_source=npm&utm_campaign=pdf_preview#facturx-pdf) with fictional data.
+No account required. For your own invoice, send JSON to the optional hosted API
+with `POST /v1/generate?format=pdf` and `profile: "facturx-en16931"`.
+[Unwatermarked PDFs start at €9/month](https://attestwire.com/pricing?utm_source=npm&utm_campaign=pdf_preview).
+This package keeps working offline and never uploads your data.
 
 ### 2. Take one field out
 
@@ -388,6 +433,42 @@ than you meant. The generators emit a UBL `CreditNote` or a CII document with
 The snippets in this section are executed and type-checked on every test run
 too (`src/readme-facts.test.ts`).
 
+## Command line
+
+Check invoices you already have, no code required:
+
+```bash
+npx @attestwire/en16931 invoice.xml
+npx @attestwire/en16931 invoices/          # every .xml and .pdf, recursively
+npx @attestwire/en16931 factur-x.pdf       # the CII payload, and the PDF around it
+```
+
+Exit status is 0 when every document passes, 1 when any fails and 2 on a usage
+error, so it drops straight into a script or a CI step. A file it cannot read
+counts as a failure, never a skip. Every finding names the line in your file:
+the element itself when it is there, and where it belongs when it is missing,
+in the file's own syntax (UBL or CII). `--short` prints one line per finding,
+`--quiet` only failures, `--json` machine-readable output; `--fail-on warning`
+fails on warnings too, `--profile <name>` judges every document against one
+profile, and `--large` accepts invoices past the default size limits (about
+3,000 lines). `npx @attestwire/en16931 --help` lists the rest.
+
+Besides the rules, it reports problems with the file itself: not an invoice,
+not readable in the encoding it declares, too large, or a PDF with no invoice
+inside. Those carry an `AW-` id; [Findings about the file](#findings-about-the-file)
+lists them.
+
+On GitHub, the
+[Validate E-Invoice action](https://github.com/attestwire/validate-einvoice-action)
+runs the same engine offline on every pull request, annotates the failing files
+and can emit SARIF:
+
+```yaml
+- uses: attestwire/validate-einvoice-action@v1
+  with:
+    files: invoices/**/*.xml
+```
+
 ## Recipes
 
 **Why did my customer's platform reject this file?** Hand it over as it is. UBL,
@@ -455,27 +536,40 @@ const credit = generateXRechnungUBL({ ...invoice, invoiceNumber: "2026-G00021", 
 Use this package to catch and explain problems early, in the language your
 stack already speaks. Where a receiver's verdict is what counts, run KoSIT too:
 [`scripts/kosit-check.sh`](scripts/kosit-check.sh) does it for you. If you need
-the PDF/A-3 container written, pair `generateCii` with a PDF/A-3 library or
-Mustang.
-
-## Limits worth knowing up front
-
-- **It validates the invoice model, not the XML document.** A file is parsed
-  into `InvoiceInput` and the rules run on that. It is not a schematron, so a
-  document it passes can in principle still be rejected by KoSIT.
-- **It does not write Factur-X or ZUGFeRD PDFs.** It writes the CII XML *payload*
-  and reads the PDF. A file this package produces is a CII XML document, not a
-  Factur-X file. [Why](#the-pdf-read-never-written).
-- **It checks a Factur-X PDF's container, not its PDF/A conformance.** It
-  checks the XML attachment and what the XMP metadata claims, against the
-  formats and against the XML. Whether the file is the PDF/A-3 it claims to
-  be is a question for a PDF/A validator such as veraPDF.
-- **It does not send invoices.** No Peppol access point, no transmission.
-- The full, specific list is in [Not implemented yet](#not-implemented-yet).
+the PDF/A-3 container written, [Download a sample PDF](https://api.attestwire.com/docs?utm_source=npm&utm_campaign=pdf_preview#facturx-pdf) from the hosted API
+or pair `generateCii` with a local PDF/A-3 library or Mustang.
 
 ---
 
 # Reference
+
+## Findings about the file
+
+Besides the rule findings `validateInput` returns, `validate()` and the
+command line report a few of their own, about the file rather than the
+invoice. They carry an `AW-` id and no `docsUrl`, and they are not rules, so
+they are not in the rule counts: `AW-SIZE` (past the size limits without
+`--large`, or `options.limits` raised), `AW-PDF` (a `.pdf` file that is not a PDF, or a
+PDF with no readable invoice XML inside), `AW-PARSE` (not a UBL or CII
+invoice, or not the text its encoding says; for a PDF, the XML inside it),
+`AW-PROFILE-SUBSET` (a Factur-X MINIMUM or BASIC WL file, which
+carries too little to be an EN 16931 invoice; fatal) and `AW-PROFILE-SYNTAX`
+(a `--profile` or `options.profile` for the other syntax; a warning). The
+command line alone reports `AW-IO` (the file could not be read). Until 0.10.0
+the last two were both `AW-PROFILE`, and only the command line reported any
+of them.
+
+A Factur-X or ZUGFeRD PDF adds the container's own findings, about the PDF
+around the invoice XML rather than the XML, and never fatal:
+`AW-PDF-ATTACHMENT` (the XML attachment's name, whether it is the only one,
+its encoding declaration, whether it is CII), `AW-PDF-AF` (where the PDF
+registers it), `AW-PDF-RELATIONSHIP` (its `/AFRelationship`), `AW-PDF-MIME`
+(its media type), `AW-PDF-XMP` (the XMP metadata: there, readable, claiming
+PDF/A-3, carrying the Factur-X properties) and `AW-PDF-XMP-PROFILE` (the
+profile the metadata declares, against the one the XML declares). They are
+warnings, which `--fail-on warning` fails on, or information, which nothing
+fails on. [The container's findings](#the-containers-findings) lists every
+case.
 
 ## Teaching errors
 
@@ -912,7 +1006,8 @@ with its fonts embedded, its colour profile and the extension schema PDF/A
 requires for the Factur-X properties, is a question for a PDF/A validator such
 as veraPDF, and nothing here answers it.
 
-Writing it is still not implemented, and is not planned here. `generateCii`
+For a finished PDF from JSON, [Download a sample PDF](https://api.attestwire.com/docs?utm_source=npm&utm_campaign=pdf_preview#facturx-pdf) from the hosted API.
+The local package reads PDFs. `generateCii`
 emits the XML: it does not build the container, does not attach the XML under
 the required name (`factur-x.xml`, or `xrechnung.xml` for the XRECHNUNG
 reference profile), and does not set the `/AFRelationship` value Germany
@@ -1191,12 +1286,23 @@ fixed.
 | **CII (D16B) ingestion** | `parseCiiInvoice` reads a `CrossIndustryInvoice` back into the input model — every element the CII generator emits, resolved by namespace URI rather than by prefix, in any element order. Round-tripped over every committed CII fixture: parse then regenerate returns the identical document, and it validates identically. Same hardened XML reader and same security limits as the UBL path. Anything not carried into the model is returned in `unmapped`. |
 | **BT coverage** | BT-1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 146, 147, 148, 149, 150, 151, 152, 153, 154, 155, 156, 157, 158, 159, 160, 161. |
 | **Arithmetic** | BT-131 = quantity × (BT-146 / BT-149) − Σ BT-136 + Σ BT-141; BT-106 = Σ BT-131; BT-107 = Σ BT-92; BT-108 = Σ BT-99; BT-109 = BT-106 − BT-107 + BT-108; the BG-23 taxable amount per (category, rate) group nets document allowances out and charges in; BT-117 from BT-116 × BT-119; BT-110 = Σ BT-117; BT-112 = BT-109 + BT-110; BT-115 = BT-112 − BT-113 + BT-114. Per-line half-up rounding, and sums taken over the rounded values. BT-107 and BT-108 stay separate sums even where the breakdown nets them — that asymmetry is the standard's. |
-| **Rules** | 294 regulation rules with teaching errors (enumerated below), plus twenty-seven `ATW-` findings of our own (listed at the end of the enumeration) — 321 distinct rule ids. 321 are reachable from caller input; none constrain only the library's own computed arithmetic. Both figures are read off a test run, not typed: `src/rules-invariants.test.ts` fires a battery of deliberately-broken invoices, and every rule id in the source must be either fired by it or named in that file's `ARITHMETIC_INVARIANTS` list with the reason no input can reach it. A rule that is neither fails the suite, so the guard is completeness rather than a number. That list is empty since 0.10.0, and the history of both figures is in the [CHANGELOG](CHANGELOG.md): the 0.9.0 README said 25 such rules, and every one turned out to be reachable from a document read from XML, three of them (BR-45, BR-46, BR-48) once 0.10.0 started checking the breakdown a document states. |
+| **Rules** | 342 regulation rules with teaching errors (enumerated below), plus 29 `ATW-` findings of our own (listed at the end of the enumeration) — 371 distinct rule ids. 371 are reachable from caller input; none constrain only the library's own computed arithmetic. Both figures are read off a test run, not typed: `src/rules-invariants.test.ts` fires a battery of deliberately-broken invoices, and every rule id in the source must be either fired by it or named in that file's `ARITHMETIC_INVARIANTS` list with the reason no input can reach it. A rule that is neither fails the suite, so the guard is completeness rather than a number. That list is empty since 0.10.0, and the history of both figures is in the [CHANGELOG](CHANGELOG.md): the 0.9.0 README said 25 such rules, and every one turned out to be reachable from a document read from XML, three of them (BR-45, BR-46, BR-48) once 0.10.0 started checking the breakdown a document states. |
 | **KoSIT conformance of the fixtures** | Checked on release against the official validator 1.6.3 / XRechnung 3.0.2 config (build of 2026-08-31) — for UBL: the UBL 2.1 XSD, the EN 16931 schematron and the XRechnung CIUS schematron; for CII: the UN/CEFACT D16B XSD, the EN 16931 CII schematron (1.3.16) and the XRechnung CII schematron (2.6.0). The two UBL credit notes are judged by KoSIT's separate `EN16931 XRechnung (UBL CreditNote)` scenario, against `UBL-CreditNote-2.1.xsd`. Eleven documents, not a parity suite — **recorded 2026-09-24 against engine 0.10.0, `Acceptable: 11 Rejected: 0`**. One of them draws a warning from a European rule that KoSIT itself has marked as broken and replaced; it passes the replacement. None draws an error. (The warning is `CII-SR-475` on the extended CII fixture; the XRechnung configuration lowers it to information and checks `BR-TMP-4` instead. See `scripts/kosit-check.md`, which also records the eight credit-note probes and the two findings the CII run caught first.) Run `./scripts/kosit-check.sh` yourself before relying on it. |
 
 Rules implemented, by family. This list is maintained by hand; the
 [rule reference](https://attestwire.com/rules/) derives its own from the engine.
 
+- **Incoming files**: XRechnung 3.0 imports additional Peppol checks. The
+  process and endpoints are required and R120 is a warning on this profile.
+  These checks also cover CVD 0.9, selected extension rules, UBL cardinality,
+  and CII D16B element order in selected groups. The library checks received
+  XML before information is lost in mapping. It does not run a full XSD.
+  New rule IDs include `BR-DE-CVD-01` through `05`, `06-a` and `06-b`,
+  `BR-DEX-01`, `03` through `14`, `BR-TMP-CVD-01`, `BR-TMP-2` and `3`,
+  `PEPPOL-EN16931-` R001, R008, R043, R043-1, R043-2, R044, R054, R101 and R130,
+  `CII-DT-031` and `097`, `UBL-CR-` 646, 666 and 673, `UBL-SR-` 04, 05, 19, 43,
+  44, 46, 47, 48 and 51, `ATW-XSD-CII-SEQUENCE`, `ATW-XSD-UBL-DUE-DATE` and
+  `ATW-XSD-UBL-STRUCTURE`.
 - **Document and party**: `BR-01` (on a document read from XML that states no
   BT-24), `BR-02`, `BR-03`, `BR-04`, `BR-05`, `BR-06`, `BR-07`,
   `BR-08`, `BR-09`, `BR-10`, `BR-11`, `BR-12`, `BR-13`, `BR-14`, `BR-15`,
@@ -1246,7 +1352,7 @@ Rules implemented, by family. This list is maintained by hand; the
   `BR-DE-28`, `BR-DE-30`, `BR-DE-31`, `BR-DE-TMP-32`.
 - **Transport**: `BR-62`, `BR-63`, `PEPPOL-EN16931-R010`,
   `PEPPOL-EN16931-R020`.
-- **Peppol BIS Billing 3.0** (only on `profile: "peppol-bis-3"`):
+- **Peppol BIS Billing 3.0** (selected rules also run on XRechnung 3.0 files):
   `PEPPOL-EN16931-R003`, `R005`, `R040`, `R041`, `R042`, `R046`, `R055`,
   `R061`, `R110`, `R111`, `R120`, `R121`; the code-list rules
   `PEPPOL-EN16931-CL007` and `CL008`; the process rules
@@ -1255,14 +1361,14 @@ Rules implemented, by family. This list is maintained by hand; the
   date format rule `PEPPOL-EN16931-F001`; and the national
   identifier checks `PEPPOL-COMMON-R040` .. `R047`, `R049`, `R050`,
   `R052` .. `R055`, `R056-1`, `R056-2` and `R057`.
-- **Regional VAT categories**. IGIC (`L`): `BR-AF-01` .. `BR-AF-10`;
+- **Regional VAT categories**. Italian split payment (`B`) uses `BR-B-01` and `BR-B-02`. Settlement and domestic filing remain outside the library. IGIC (`L`): `BR-AF-01` .. `BR-AF-10`;
   IPSI (`M`): `BR-AG-01` .. `BR-AG-10`.
 - **Library limitations and bindings** (`ATW-` prefix, not rules of the
   regulation). Input the XML could not carry faithfully:
   `ATW-INPUT-TYPE`, `ATW-TEXT-NOT-XML`, `ATW-NUMBER-NOT-FINITE`,
   `ATW-NUMBER-TOO-LARGE`, `ATW-VAT-RATE-OUT-OF-RANGE`,
   `ATW-DATE-NOT-A-CALENDAR-DATE`, `ATW-PROFILE-UNKNOWN`,
-  `ATW-VAT-CATEGORY-UNSUPPORTED` and `ATW-AMOUNT-OUT-OF-RANGE`. Totals a
+  `ATW-AMOUNT-OUT-OF-RANGE`. Totals a
   document states but no reader can use: `ATW-DECLARED-TOTAL-NOT-FINITE` and
   `ATW-DECLARED-TOTAL-NOT-A-NUMBER`. And the four credit-note findings:
   `ATW-CREDIT-NOTE-NEGATIVE-AMOUNTS`, `ATW-CREDIT-NOTE-DUE-DATE-UNBOUND`,
@@ -1367,15 +1473,14 @@ The list below is what is known to be missing, not a survey of what is.
 
 | Area | Status |
 | --- | --- |
-| **Full schematron parity** | Not reached, and this table is not a complete account of the gap. The build implements a large part of EN 16931 core, the XRechnung CIUS and Peppol BIS Billing 3.0 — 321 rule ids reachable from caller input — and the rows below name the exclusions we know about. They are not exhaustive: four separate coverage gaps were found in the two days before 0.4.0 (the seller half of `BR-AE-02`, `BR-CO-09` on BT-63, `BR-CL-14` on BT-69, and declared-versus-computed checks on BT-131, BT-116 and BT-117), none of which appeared in any earlier version of this list. Nothing in this repository measures coverage against the schematron, so treat an absent row as "not yet noticed", not as "does not exist". `validateInput` is still a fast pre-flight over the JSON input model, **not** an authority — it reads your input, not the XML a receiver will judge, so a document it accepts can in principle still be rejected by KoSIT. For the authoritative verdict, run KoSIT itself: `scripts/kosit-check.sh` shows how. |
-| **VAT category B (split payment)** | `L` (IGIC) and `M` (IPSI) ship with their full `BR-AF-*` and `BR-AG-*` families. `B` does not. It is the one code of the ten with no `-01`/`-05`/`-08`/`-09`/`-10` family — only `BR-B-01` and `BR-B-02`, both of which exist to confine it to domestic Italian invoices — so expressing it would mean emitting rule ids the regulation does not define, or carving it out of every per-category loop for the sake of two checks. A line carrying `"B"` is a fatal `ATW-VAT-CATEGORY-UNSUPPORTED` finding rather than a silent pass. |
+| **Full schematron parity** | Not reached, and this table is not a complete account of the gap. The build implements a large part of EN 16931 core, the XRechnung CIUS and Peppol BIS Billing 3.0 — 371 rule ids reachable from caller input — and the rows below name the exclusions we know about. They are not exhaustive: four separate coverage gaps were found in the two days before 0.4.0 (the seller half of `BR-AE-02`, `BR-CO-09` on BT-63, `BR-CL-14` on BT-69, and declared-versus-computed checks on BT-131, BT-116 and BT-117), none of which appeared in any earlier version of this list. Nothing in this repository measures coverage against the schematron, so treat an absent row as "not yet noticed", not as "does not exist". `validateInput` is still a fast pre-flight over the JSON input model, **not** an authority — it reads your input, not the XML a receiver will judge, so a document it accepts can in principle still be rejected by KoSIT. For the authoritative verdict, run KoSIT itself: `scripts/kosit-check.sh` shows how. |
 | **Amounts above 999,999,999,999.99** | Not representable exactly in a JavaScript number, so not computed: an invoice with any amount or computed total beyond `MAX_MONETARY_AMOUNT` is a fatal `ATW-AMOUNT-OUT-OF-RANGE` finding, and `computeTotals` and the generators throw `AmountRangeError`. EN 16931 itself sets no ceiling. In practice the finding almost always means a unit slip (cents entered as euros) rather than a real invoice that size; a genuine one would need splitting. See [Rounding](#rounding). |
-| **XRechnung Extension and CVD profiles** | `BR-DEX-*` and `BR-DE-CVD-*` apply to customization ids this build does not emit. |
+| **XRechnung Extension and CVD profiles** | `BR-DEX-*` and `BR-DE-CVD-*` apply to customization ids this build does not emit. Received files get the selected checks listed above. |
 | **Rules that cannot be tested mechanically** | `BR-CO-05`, `BR-CO-06`, `BR-CO-07` and `BR-CO-08` require a reason code and a reason text to "indicate the same type of allowance". The reference schematron binds all four to `true()` — the regulator does not test them either. `BR-CO-25` is absent from both the reference schematron and Peppol's, so implementing it would reject documents the authority accepts. |
 | **Rules the generator controls** | `BR-DE-21` constrains BT-24, which `generateXRechnungUBL` derives from `profile`; the only override is `GenerateOptions.customizationId`, which `validateInput` never sees. `BR-DE-13` is in the same position. They belong to a document-validation entry point, not an input pre-flight. `BR-01` (BT-24 present at all) does run on a document read from XML, since 0.9.0. |
-| **Validating existing XML** | `validate` reads an existing file — a UBL 2.1 `Invoice` or `CreditNote`, a CII document, or the XML inside a Factur-X / ZUGFeRD PDF — into the input model and runs the rules over it. That is a **pre-flight over the parsed input, not a schematron over the document**. Two consequences. First, a rule that constrains the XML rather than the input — `BR-DE-13` and `BR-DE-21` on BT-24 — still does not run. Second, the reader recomputes the totals and the VAT breakdown from the lines, and checks the document's own stated figures against them — the totals, and since 0.9.0 the stated VAT breakdown too, with the tolerances each official binding uses — and checks them for presence: a document that does not state BT-106, BT-109, BT-112 or BT-115 fails `BR-12`/`BR-13`/`BR-14`/`BR-15`, and one that states a total no reader can turn into a number fails `ATW-DECLARED-TOTAL-NOT-A-NUMBER`. Since 0.10.0, `validate` points each finding at the element in the file itself — see [Locations](#locations). |
-| **Writing a Factur-X / ZUGFeRD PDF** | Not started, and not planned in this package — *reading* one has been supported since 0.7.0 via `extractFacturX`, and the two directions are not symmetrical. To write one, the XML must be attached under a fixed name (`factur-x.xml`, except for the XRECHNUNG reference profile, which uses `xrechnung.xml`), the PDF must be PDF/A-3 conformant — fonts embedded, colour profile, XMP metadata, a conformance claim a validator checks — and Germany requires `/AFRelationship = Alternative` for the BASIC, EN 16931, EXTENDED and XRECHNUNG profiles. Getting any of that subtly wrong produces a file that looks like Factur-X and is not, which is a failure mode extraction does not have. `generateCii({ profile: "facturx-en16931" })` gives you the **CII XML payload**; take it to a PDF/A-3 library to make a Factur-X *file*. |
-| **Peppol rules inside the XRechnung schematron** | KoSIT's XRechnung schematron — both the UBL and the CII one — includes a few `PEPPOL-EN16931-*` assertions (`R040` among them). This build gates its Peppol rules on `profile: "peppol-bis-3"`, so those do not run for an XRechnung input here even though KoSIT runs them. Found by the 2026-08-11 CII run; recorded in `scripts/kosit-check.md`. |
+| **Validating existing XML** | `validate` reads an existing file — a UBL 2.1 `Invoice` or `CreditNote`, a CII document, or the XML inside a Factur-X / ZUGFeRD PDF — into the input model and checks both the XML tree and the parsed values. This pre-flight covers selected syntax rules. Two consequences. First, a rule that constrains the XML rather than the input — `BR-DE-13` and `BR-DE-21` on BT-24 — still does not run. Second, the reader recomputes the totals and the VAT breakdown from the lines, and checks the document's own stated figures against them — the totals, and since 0.9.0 the stated VAT breakdown too, with the tolerances each official binding uses — and checks them for presence: a document that does not state BT-106, BT-109, BT-112 or BT-115 fails `BR-12`/`BR-13`/`BR-14`/`BR-15`, and one that states a total no reader can turn into a number fails `ATW-DECLARED-TOTAL-NOT-A-NUMBER`. Since 0.10.0, `validate` points each finding at the element in the file itself — see [Locations](#locations). |
+| **Writing a Factur-X / ZUGFeRD PDF** | Available via the [hosted PDF preview](https://api.attestwire.com/docs?utm_source=npm&utm_campaign=pdf_preview#facturx-pdf). The local package only reads PDFs — *reading* one has been supported since 0.7.0 via `extractFacturX`, and the two directions are not symmetrical. To write one, the XML must be attached under a fixed name (`factur-x.xml`, except for the XRECHNUNG reference profile, which uses `xrechnung.xml`), the PDF must be PDF/A-3 conformant — fonts embedded, colour profile, XMP metadata, a conformance claim a validator checks — and Germany requires `/AFRelationship = Alternative` for the BASIC, EN 16931, EXTENDED and XRECHNUNG profiles. Getting any of that subtly wrong produces a file that looks like Factur-X and is not, which is a failure mode extraction does not have. `generateCii({ profile: "facturx-en16931" })` gives you the **CII XML payload**; take it to a PDF/A-3 library to make a Factur-X *file*. |
+| **Peppol rules inside the XRechnung schematron** | Received XRechnung 3.0 files run selected Peppol checks including R001, R005, R010, R020, R046, R054, R055, R110 and R111. Coverage is partial. Run the official KoSIT configuration for a reference verdict. |
 | **Peppol identifier rules at CII-only positions** | In CII, Peppol's national identifier rules (`PEPPOL-COMMON-R040` .. `R057`) apply to any `ram:ID`, `ram:GlobalID` or `ram:URIID` with the scheme, which also reaches the deliver-to location identifier (BT-71) and the item standard identifier (BT-157). In UBL they apply only to electronic addresses, party identifiers and legal registration identifiers, and this build checks exactly those. So a malformed identifier under, say, scheme 0096 in BT-71 passes here and fails Peppol's CII schematron, fatally for the fatal rules. UBL, Peppol's mandatory syntax, is unaffected. |
 | **Self-billing** | The *documents* are supported — BT-3 `389` (self-billed invoice) and `261` (self-billed credit note) generate, parse and validate, and both are lawful EN 16931 type codes on the ordinary root elements. What is not here: the UBL `SelfBilledInvoice` and `SelfBilledCreditNote` root elements (which EN 16931's UBL binding does not use), and anything about the self-billing *process* — the buyer-issues-the-document agreement, the supplier's approval loop, the reverse party mapping. If your platform requires one of those root elements, this package will not produce it. Note also that `261` is outside XRechnung's eight-code list, so it draws a `BR-DE-17` warning there — KoSIT agrees, at warning level, and accepts the document. |
 | **Debit notes** | Not supported, and not planned: UBL has a `DebitNote` root element and EN 16931 has no binding for it. |

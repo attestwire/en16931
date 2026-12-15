@@ -5,6 +5,21 @@ All notable changes to `@attestwire/en16931`.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.15.0] — 2026-12-15
+
+**Italian split payment, more precise XML checks and an optional hosted PDF client.**
+
+### Added
+
+- Import `generatePdf` from `@attestwire/en16931/hosted` on a server to send an invoice to the hosted API. The main entry point remains offline. Demo and free previews carry a watermark.
+- Optional `@attestwire/en16931/proof` runs independent checks locally and attaches CII to a matching trusted PDF/A-3b. Requires external tools.
+- Category B in EN 16931 UBL and CII, with BR-B-01 and BR-B-02. This replaces ATW-VAT-CATEGORY-UNSUPPORTED. Domestic filing and payment settlement remain outside the library.
+- Check selected D16B sequences, UBL structure, profile-specific XRechnung Extension and CVD rules before XML details are lost. See the README for rule IDs.
+
+### Changed
+
+- XML that passed earlier versions may now fail. Schema-related diagnostics use the ATW-XSD- prefix for the structural checks implemented here. This is partial schema coverage. XRechnung R120 uses warning severity. Review any allowlists of diagnostic IDs before upgrading.
+
 ## [0.14.1] — 2026-10-04
 
 **A stated VAT amount (`BT-117`) at the edge of its whole-unit tolerance is
@@ -2551,6 +2566,7 @@ that explains itself.
   splits advisory rules into `warnings` so they never block a build.
 - Test files are excluded from `dist`.
 
+[0.15.0]: https://github.com/attestwire/en16931/releases/tag/v0.15.0
 [0.14.1]: https://github.com/attestwire/en16931/releases/tag/v0.14.1
 [0.14.0]: https://github.com/attestwire/en16931/releases/tag/v0.14.0
 [0.13.0]: https://github.com/attestwire/en16931/releases/tag/v0.13.0

@@ -36,7 +36,7 @@ import { CII_NAMESPACES } from "./generate-cii.js";
 import { locateFinding } from "./locate.js";
 import { parseCiiTree } from "./parse-cii.js";
 import { parseUblTree, type ParsedInvoice, type UnmappedElement } from "./parse.js";
-import { runInputRules } from "./rules.js";
+import { runDocumentRules } from "./rules.js";
 import type { BusinessTerm, InvoiceInput, Profile, TeachingError } from "./types.js";
 import { decodeXml, type UndecodableXml } from "./xml-decode.js";
 import { parseXml, type XmlElement, type XmlLimits } from "./xml-parse.js";
@@ -219,7 +219,7 @@ export function validate(
   }
 
   const invoice = options.profile ? { ...parsed.invoice, profile: options.profile } : parsed.invoice;
-  const findings: DocumentFinding[] = runInputRules(invoice).map((f) => {
+  const findings: DocumentFinding[] = runDocumentRules(invoice, { root, customizationId: parsed.customizationId?.trim(), profileId: parsed.profileId }).map((f) => {
     const { location, xpath } = locateFinding(f.xpath, root, syntax);
     const out: DocumentFinding = { ...f, location: container === null ? location : { ...location, attachment: container } };
     if (xpath === undefined) delete out.xpath;

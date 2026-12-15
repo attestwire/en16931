@@ -1033,11 +1033,11 @@ export function parseCiiTree(root: XmlElement): ParsedInvoice {
       // unreadable first amount made the *second* one look like the first and a
       // readable BT-111 was then filed as BT-110. Position is a fact about the
       // document, not about whether the text parses.
-      const invoiceCurrency = invoice.currency?.trim().toUpperCase();
+      const invoiceCurrency = invoice.currency;
       let inInvoiceCurrency = 0;
       for (const amount of r.ramAll(summation, "TaxTotalAmount")) {
         const currencyId = attr(amount, "currencyID")?.toUpperCase();
-        if (invoiceCurrency && currencyId?.trim() === invoiceCurrency) inInvoiceCurrency += 1;
+        if (invoiceCurrency && attr(amount, "currencyID") === invoiceCurrency) inInvoiceCurrency += 1;
         const inAccountingCurrency =
           accountingCurrency !== undefined &&
           currencyId === accountingCurrency &&

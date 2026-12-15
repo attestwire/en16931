@@ -679,7 +679,7 @@ export function parseUblTree(root: XmlElement): ParsedInvoice {
   const invoice: InvoiceInput = {
     profile,
     invoiceNumber: r.cbc(root, "ID") ?? "",
-    issueDate: r.cbc(root, "IssueDate") ?? "",
+    issueDate: r.cbc(root, "IssueDate")?.trim() ?? "",
     currency: (r.cbc(root, "DocumentCurrencyCode") ?? "").toUpperCase(),
     invoiceTypeCode: typeCode,
     seller: { name: "", address: { city: "", postalCode: "", countryCode: "" } },
@@ -805,7 +805,9 @@ export function parseUblTree(root: XmlElement): ParsedInvoice {
     const identification = r.cac(payeeEl, "PartyIdentification");
     if (identification) {
       const identifier = readIdentifier(r.cbcEl(identification, "ID"));
-      if (identifier) payee.identifier = identifier;
+      if (identifier) {
+        payee.identifier = identifier;
+      }
     }
     const legalEntity = r.cac(payeeEl, "PartyLegalEntity");
     if (legalEntity) {
@@ -903,6 +905,9 @@ export function parseUblTree(root: XmlElement): ParsedInvoice {
     }
 
     const mandate = r.cac(paymentMeans, "PaymentMandate");
+    if (mandate && invoice.payee?.identifier?.schemeId === "SEPA") {
+      sepaCreditorIdentifier ??= invoice.payee.identifier.value;
+    }
     if (mandate || sepaCreditorIdentifier !== undefined) {
       const directDebit: NonNullable<PaymentInstructions["directDebit"]> = {};
       if (mandate) {

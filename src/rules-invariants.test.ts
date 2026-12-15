@@ -1,7 +1,8 @@
+import { documentCases, extension, ubl, cii, payment } from "../scripts/document-cases.mjs";
 import { readFileSync, readdirSync } from "node:fs";
 
 import { describe, expect, it } from "vitest";
-import { inputRules, validateInput } from "./index.js";
+import { inputRules, validateInput, validate } from "./index.js";
 import { CATEGORY_RULE_INFIX, makeRuleContext } from "./rule-kit.js";
 import type { RuleContext } from "./rule-kit.js";
 import { clean, cleanLine, withInvoice, withLine } from "./testkit.js";
@@ -932,6 +933,7 @@ const BATTERY: [string, InvoiceInput][] = [
     ],
     vatExemptionReasons: { L: "Exento", M: "Exento" },
   })],
+  ["mixedSplit", withInvoice({ lines: [cleanLine({vatCategory:"S"}), cleanLine({id:"2",vatCategory:"B"})] })],
   ["splitPaymentCategory", withLine({ vatCategory: "B" as never, vatRate: 22 })],
   // Wave D. A date that is well-formed but names no day on the calendar: the
   // shape regex accepts it, `xs:date` does not, and the two reachable ids for
@@ -1090,7 +1092,32 @@ for (const [fixture, invoice] of BATTERY) {
   }
 }
 
-const firedIds = [...new Set(harvested.map((h) => h.error.rule))].sort();
+// XML-only rules must also fire on a real file.
+const ids = (xml: string) => validate(xml).errors.map(e => e.rule);
+it("keeps extension permissions scoped to the exact BT-24", () => {
+  expect(ids(extension.replace('schemeID="9930"', 'schemeID="XR02"'))).not.toContain("BR-CL-25");
+  expect(ids(ubl.replace('schemeID="9930"', 'schemeID="XR02"'))).toContain("BR-CL-25");
+  expect(ids(payment.replace("1891.79</cbc:PayableAmount>", "1896.79</cbc:PayableAmount>"))).toEqual([]);
+  expect(ids(payment)).toContain("BR-DEX-09");
+});
+it("checks the received process and endpoints in both syntaxes", () => {
+  expect(ids(ubl.replace(/<cbc:ProfileID>.*?<\/cbc:ProfileID>/, ""))).toContain("PEPPOL-EN16931-R001");
+  expect(ids(cii.replace(/<ram:BusinessProcessSpecifiedDocumentContextParameter>[\s\S]*?<\/ram:BusinessProcessSpecifiedDocumentContextParameter>/, ""))).toContain("PEPPOL-EN16931-R001");
+  expect(ids(ubl.replace(/<cbc:EndpointID.*?<\/cbc:EndpointID>/g, ""))).toEqual(expect.arrayContaining(["PEPPOL-EN16931-R010", "PEPPOL-EN16931-R020"]));
+});
+it("preserves R120 as a warning in XRechnung and fatal in Peppol", () => {
+  const xml = ubl.replace("1500.00</cbc:LineExtensionAmount>", "1501.00</cbc:LineExtensionAmount>");
+  expect(validate(xml).warnings.map(f => f.rule)).toContain("PEPPOL-EN16931-R120");
+  expect(validate(xml, { profile: "peppol-bis-3" }).errors.map(f => f.rule)).toContain("PEPPOL-EN16931-R120");
+});
+
+it("keeps historical XRechnung 2.1 outside the 3.0 transport overlay", () => {
+  const legacy = ubl.replace("urn:xeinkauf.de:kosit:xrechnung_3.0", "urn:xoev-de:kosit:standard:xrechnung_2.1")
+    .replace(/<cbc:ProfileID>.*?<\/cbc:ProfileID>/, "")
+    .replace(/<cbc:EndpointID.*?<\/cbc:EndpointID>/g, "");
+  expect(ids(legacy)).toEqual([]);
+});
+const firedIds = [...new Set([...harvested.map(h => h.error.rule), ...documentCases.flatMap(ids)])].sort();
 
 /**
  * Every rule id this build can emit, read out of the source rather than typed
@@ -1111,7 +1138,7 @@ const firedIds = [...new Set(harvested.map((h) => h.error.rule))].sort();
  * something a reader should be told about, and NOT_IMPLEMENTED below is where
  * a genuinely unimplemented one is recorded, in the open.
  */
-const RULE_ID_IN_SOURCE = /"((?:BR|PEPPOL|ATW)-[A-Za-z0-9-]+)"/g;
+const RULE_ID_IN_SOURCE = /"((?:BR|PEPPOL|ATW|UBL|CII)-[A-Za-z0-9-]+)"/g;
 
 const srcDir = new URL(".", import.meta.url);
 
@@ -1719,8 +1746,8 @@ describe("rule coverage", () => {
       // the regional Spanish categories
       "BR-AF-02", "BR-AF-03", "BR-AF-05", "BR-AF-06", "BR-AF-10",
       "BR-AG-02", "BR-AG-04", "BR-AG-05", "BR-AG-07", "BR-AG-10",
-      // and the hole wave C closed
-      "ATW-VAT-CATEGORY-UNSUPPORTED",
+      // Italian split payment
+      "BR-B-01", "BR-B-02",
     ];
     for (const rule of expected) expect(firedIds, rule).toContain(rule);
   });

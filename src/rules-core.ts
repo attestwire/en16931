@@ -4,7 +4,6 @@ import { AmountRangeError, lineNetAmount } from "./totals.js";
 import {
   DOCS,
   LIMITS_DOCS,
-  allowanceChargePath,
   allowanceChargesOf,
   blank,
   decimalPlaces,
@@ -162,57 +161,29 @@ export const coreRules: RuleFn[] = [
     return out;
   },
 
-  // ATW-VAT-CATEGORY-UNSUPPORTED: a library limitation, not a regulation rule.
-  //
-  // Category `B` (split payment, Italy) is a legal EN 16931 code. BR-CL-17 and
-  // BR-CL-18 admit it, so the code-list rules pass it; the model's `VatCategory`
-  // union does not carry it, so no per-category family claims it either. Before
-  // wave C that combination was a silent hole: a JavaScript caller, or a JSON
-  // payload arriving over HTTP where TypeScript's union is not enforced, could
-  // set `"B"` and receive a completely clean `ValidationResult` — and then a
-  // generated document with a `B` breakdown group that no rule in this package
-  // had checked and that Italy's own rules (BR-B-01, BR-B-02, and the IT-R-*
-  // national set) would have had a great deal to say about.
-  //
-  // Refusing is the honest interim, exactly as for credit notes. The finding is
-  // fatal and carries an `ATW-` id, because it is a statement about this
-  // library rather than about the invoice: the document may be perfectly legal.
-  //
-  // Wave B gave document level allowances (BT-95) and charges (BT-102) their
-  // own VAT category, and `computeTotals` builds a breakdown group from them —
-  // so restricting this check to BT-151 reopened exactly the hole it was
-  // written to close. A `"B"` allowance validated completely clean and reached
-  // the emitted XML as an unchecked `B` breakdown group. All three sites are
-  // checked here.
+  // Split payment has two cross-document constraints, no BR-B-08/09 family.
   (inv, ctx) => {
+    const categories = [
+      ...linesOf(inv).map(line => line?.vatCategory),
+      ...allowanceChargesOf(inv, ctx).map(({entry}) => entry.vatCategory),
+      ...(inv.declaredTotals?.subtotals ?? []).map(group => group?.category),
+    ];
+    if (!categories.includes("B")) return null;
     const out: TeachingError[] = [];
-    for (const tagged of allowanceChargesOf(inv, ctx)) {
-      if ((tagged.entry.vatCategory as unknown as string) !== "B") continue;
-      out.push({
-        rule: "ATW-VAT-CATEGORY-UNSUPPORTED",
-        field: tagged.isCharge ? "BT-102" : "BT-95",
-        severity: "fatal",
-        message: `The ${tagged.label} at ${allowanceChargePath(tagged)} uses VAT category "B" (split payment), which this build does not support. "B" is a valid EN 16931 code — BR-CL-17 and BR-CL-18 both admit it — but this build's VatCategory union does not carry it, so no per-category rule family claims it, and the breakdown group it produces would reach the generated XML unchecked. Split payment ("scissione dei pagamenti") means the Italian public-sector buyer pays the net amount to you and the VAT directly to the Agenzia delle Entrate, so the invoice states VAT that you will never receive. Getting that wrong is not a formatting error, it is a payment that goes to the wrong party.`,
-        fix: `Set ${allowanceChargePath(tagged)}.vatCategory to "S" and handle the split-payment mechanics outside this library, or produce the document with a tool that implements the Italian FatturaPA rules. Note that BR-B-02 forbids category B from sharing a document with any other category, so a "B" adjustment beside standard-rated lines is invalid under the Italian rules regardless.`,
-        example: `"vatCategory": "S", "vatRate": 22`,
-        xpath: `${tagged.xpath}/cac:TaxCategory/cbc:ID`,
-        docsUrl: LIMITS_DOCS,
-      });
-    }
-    for (const [index, line] of linesOf(inv).entries()) {
-      const category = line?.vatCategory as unknown as string;
-      if (category !== "B") continue;
-      out.push({
-        rule: "ATW-VAT-CATEGORY-UNSUPPORTED",
-        field: "BT-151",
-        severity: "fatal",
-        message: `Line ${index + 1} uses VAT category "B" (split payment), which this build does not support. "B" is a valid EN 16931 code — BR-CL-17 and BR-CL-18 both admit it — but it is the one category of the ten with no rule family of its own beyond BR-B-01 and BR-B-02, and both of those exist only to confine it: BR-B-01 restricts it to domestic Italian invoices, and BR-B-02 forbids it from sharing a document with any other category. Split payment ("scissione dei pagamenti") means the Italian public-sector buyer pays the net amount to you and the VAT directly to the Agenzia delle Entrate, so the invoice states VAT that you will never receive. Getting that wrong is not a formatting error, it is a payment that goes to the wrong party.`,
-        fix: 'Use category "S" and handle the split-payment mechanics outside this library, or produce the document with a tool that implements the Italian FatturaPA rules. If the supply is not Italian public-sector, "B" is the wrong code regardless.',
-        example: `"vatCategory": "S", "vatRate": 22`,
-        xpath: `/ubl:Invoice/cac:InvoiceLine[${index + 1}]/cac:Item/cac:ClassifiedTaxCategory/cbc:ID`,
-        docsUrl: LIMITS_DOCS,
-      });
-    }
+    const countries = [inv.seller?.address?.countryCode, inv.buyer?.address?.countryCode,
+      inv.taxRepresentative?.address?.countryCode, inv.deliverTo?.countryCode];
+    if (countries.some(code => code && code !== "IT")) out.push({
+      rule: "BR-B-01", field: "BT-151", severity: "fatal",
+      message: "Italian split payment (category B) requires Italian country codes. At least one address has a different country.",
+      fix: 'Check the actual countries and tax treatment. Use "S" only if ordinary standard VAT applies.',
+      docsUrl: `${DOCS}/BR-B-01`,
+    });
+    if (categories.includes("S")) out.push({
+      rule: "BR-B-02", field: "BT-151", severity: "fatal",
+      message: "The invoice combines Italian split payment (B) and standard rate (S) VAT categories.",
+      fix: "Check all lines, allowances, charges and VAT groups. Separate B and S supplies.",
+      docsUrl: `${DOCS}/BR-B-02`,
+    });
     return out;
   },
 

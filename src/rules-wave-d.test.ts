@@ -199,24 +199,20 @@ describe("BR-O-11 / BR-O-12 follow the breakdown, not the lines", () => {
 
 // ---------------------------------------------------------------------------
 
-describe("ATW-VAT-CATEGORY-UNSUPPORTED covers every site a category can sit", () => {
-  // The rule exists to stop an unmodelled `"B"` reaching the XML unchecked.
-  // Wave B gave BT-95 and BT-102 their own category and reopened the hole:
-  // a `"B"` allowance validated completely clean and was emitted as a `B`
-  // breakdown group.
+describe("BR-B-01 covers every site a category can sit", () => {
   it("fires for a document level allowance", () => {
     const inv = core({ allowances: [{ amount: 5, vatCategory: "B" as never, vatRate: 22, reason: "r" }] });
-    expect(errorIds(inv)).toContain("ATW-VAT-CATEGORY-UNSUPPORTED");
+    expect(errorIds(inv)).toContain("BR-B-01");
   });
 
   it("fires for a document level charge", () => {
     const inv = core({ charges: [{ amount: 5, vatCategory: "B" as never, vatRate: 22, reason: "r" }] });
-    expect(errorIds(inv)).toContain("ATW-VAT-CATEGORY-UNSUPPORTED");
+    expect(errorIds(inv)).toContain("BR-B-01");
   });
 
   it("still fires for a line", () => {
     const inv = core({ lines: [cleanLine({ vatCategory: "B" as never, vatRate: 22 })] });
-    expect(errorIds(inv)).toContain("ATW-VAT-CATEGORY-UNSUPPORTED");
+    expect(errorIds(inv)).toContain("BR-B-01");
   });
 });
 

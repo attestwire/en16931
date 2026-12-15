@@ -107,7 +107,7 @@ const lineEntry = (
   kind === "charge" ? lineCharge(overrides) : lineAllowance(overrides);
 
 /** EN 16931 names the intra-community family BR-IC-* though the code is "K". */
-const INFIX: Record<VatCategory, string> = {
+const INFIX: Partial<Record<VatCategory, string>> = {
   S: "S",
   Z: "Z",
   E: "E",

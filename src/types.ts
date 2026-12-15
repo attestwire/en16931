@@ -802,13 +802,7 @@ export interface ItemAttribute {
 /**
  * UNCL5305 subset used by EN 16931 (BT-151).
  *
- * Nine of the ten codes BR-CL-17 admits. The missing one is `B` (split
- * payment): see the deferral note in the changelog — it has only two rules of
- * its own (BR-B-01, BR-B-02) and none of the `-01`/`-05`/`-08`/`-09`/`-10`
- * family every other category has, so expressing it would mean either emitting
- * rule ids the regulation does not define or carving it out of every
- * per-category loop for the sake of two checks.
- *
+ * Italian split payment (B) has its own BR-B-01 and BR-B-02 checks.
  * `L` and `M` are the regional Spanish categories, and they behave exactly like
  * `S`: a real, positive rate, a repeatable breakdown group, no exemption
  * reason. What differs is the tax they name — IGIC in the Canary Islands and
@@ -818,6 +812,7 @@ export interface ItemAttribute {
  * exist there.
  */
 export type VatCategory =
+  | "B" // Italian split payment
   | "S" // standard rate
   | "Z" // zero-rated
   | "E" // exempt

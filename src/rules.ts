@@ -1,6 +1,7 @@
 import { COUNTRY_CODES_SET } from "./codelists/country.js";
 import { VAT_RATE_DECIMALS, effectiveRate, round2, roundTo } from "./totals.js";
 import { DEFAULT_INVOICE_TYPE_CODE, documentNoun, isCreditNote, xpathRoot } from "./document-type.js";
+import { documentRules, thirdPartyPayments } from "./document-rules.js";
 import { extendedRules } from "./rules-extended.js";
 import { defaultsRules } from "./rules-defaults.js";
 import { expandDefaults } from "./defaults.js";
@@ -11,6 +12,9 @@ import {
   fractionReason,
   looksLikeFractionRate,
   makeRuleContext,
+  isXr3Document,
+  isXrCvd,
+  isXrExtension,
   percentFromFraction,
   totalsOutcomeOf,
   withinAbsoluteTolerance,
@@ -214,6 +218,7 @@ const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 /** Human-readable names for the VAT categories, used in generated messages. */
 const CATEGORY_NAMES: Record<VatCategory, string> = {
+  B: "Italian split payment",
   S: "Standard rated",
   Z: "Zero rated",
   E: "Exempt from VAT",
@@ -1190,15 +1195,26 @@ const baseInputRules: RuleFn[] = [
       "Check whether one of BT-109 or BT-110 is also flagged above; BR-CO-15 often fails only as a consequence.",
       CHAINED,
     );
+    const thirdParty = thirdPartyPayments(inv, ctx);
+    if (thirdParty !== undefined && !Number.isFinite(thirdParty)) {
+      out.push({
+        rule: "BR-DEX-09", field: "BT-115", severity: "fatal",
+        message: "A third-party payment amount is missing or is not a finite decimal.",
+        fix: "Supply a signed decimal PaidAmount on every PrepaidPayment.",
+        docsUrl: `${DOCS}/BR-DEX-09`,
+      });
+      return out;
+    }
     compare(
       declared.payableAmount,
       round2(
         stated(declared.taxInclusiveAmount, computed.taxInclusiveAmount) -
           computed.paidAmount +
-          computed.roundingAmount,
+          computed.roundingAmount + (thirdParty ?? 0),
       ),
-      "BR-CO-16",
+      thirdParty === undefined ? "BR-CO-16" : "BR-DEX-09",
       "BT-115",
+      thirdParty !== undefined ? "BT-115 to equal BT-112 − BT-113 + BT-114 + signed third-party payments" :
       "the amount due for payment (BT-115) to equal BT-112 − paid amount (BT-113) + rounding amount (BT-114)",
       "BT-113 (paid amount) is subtracted and BT-114 (rounding amount) is added — and BT-114 is signed, so a rounding-down carries a negative value. A payable amount that equals BT-112 on an invoice with a deposit is the usual shape of this failure.",
       CHAINED,
@@ -1248,7 +1264,7 @@ const baseInputRules: RuleFn[] = [
     // Gated the way KoSIT gates it. The rule lives in the Peppol schematron,
     // and the XRechnung 3.0.2 configuration embeds it — verified, not assumed:
     // an XRechnung document with a corrupt BT-131 came back carrying this id.
-    // Plain `en16931` has no equivalent rule, and BR-CO-10 below catches the
+    // The id alone does not imply fatal severity. Plain `en16931` has no equivalent rule, and BR-CO-10 below catches the
     // same corruption there through the sum.
     const declaredLines = declared.lineNetAmounts;
     if (declaredLines && (isPeppol(inv) || isXRechnung(inv))) {
@@ -1265,7 +1281,8 @@ const baseInputRules: RuleFn[] = [
         out.push({
           rule: "PEPPOL-EN16931-R120",
           field: "BT-131",
-          severity: "fatal",
+          // KoSIT v2.6.0 peppol-into-xr.xsl changes this flag to warning.
+          severity: isXr3Document(inv, ctx) ? "warning" : "fatal",
           message: `Line ${line?.id ?? index + 1} states a net amount (BT-131) of ${round2(stated).toFixed(2)}, but its own quantity, price and line-level allowances and charges compute to ${derived.toFixed(2)} — a difference of ${round2(round2(stated) - derived) > 0 ? "+" : ""}${round2(round2(stated) - derived).toFixed(2)} ${inv.currency}. The line net amount is not a figure you get to state independently: it is BT-129 × (BT-146 / BT-149) − Σ BT-136 + Σ BT-141.`,
           fix: `Either correct the quantity (BT-129), the item net price (BT-146), the base quantity (BT-149) or the line allowances and charges so they produce ${round2(stated).toFixed(2)}, or drop declaredTotals.lineNetAmounts and let the library compute the line. Round the line once, at the end, to two decimals — rounding the price first is the usual cause of a one-cent break.`,
           example: `"quantity": ${line?.quantity ?? 1}, "unitPrice": ${line?.unitPrice ?? 0}`,
@@ -1390,7 +1407,7 @@ const baseInputRules: RuleFn[] = [
         const agrees = (a: number, b: number) =>
           exact ? round2(a) === round2(b) : withinSignedTolerance(a, b);
         if (
-          match &&
+          match && stated.category !== "B" &&
           typeof stated.taxableAmount === "number" &&
           Number.isFinite(stated.taxableAmount) &&
           !agrees(round2(stated.taxableAmount), match.taxableAmount)
@@ -1559,14 +1576,22 @@ const baseInputRules: RuleFn[] = [
 
   // --- Electronic addresses (Peppol / XRechnung transport) ------------------
 
-  (inv) => {
+  (inv, ctx) => {
     const out: TeachingError[] = [];
     const relevant = isPeppol(inv) || isXRechnung(inv);
-    if (!relevant) return out;
-    // Peppol makes these fatal; XRechnung's spec requires them by cardinality
-    // rather than by a BR-DE rule, so we report the Peppol rule as a warning
-    // there rather than invent an identifier.
-    const severity = isPeppol(inv) ? "fatal" : "warning";
+    if (!relevant && !ctx?.document) return out;
+    // KoSIT imports R010/R020 as fatal for received XRechnung documents.
+    const transportRequired = isPeppol(inv) || isXr3Document(inv, ctx);
+    const severity = transportRequired ? "fatal" : "warning";
+    if (transportRequired && ctx?.document && blank(ctx.document.profileId)) {
+      out.push({
+        rule: "PEPPOL-EN16931-R001", severity: "fatal", field: "BT-23",
+        message: "The invoice does not identify its business process (BT-23).",
+        fix: "Supply the process identifier agreed with the receiver in ProfileID (UBL) or BusinessProcessSpecifiedDocumentContextParameter/ID (CII).",
+        xpath: "/ubl:Invoice/cbc:ProfileID",
+        docsUrl: `${DOCS}/PEPPOL-EN16931-R001`,
+      });
+    }
 
     const check = (
       party: Party | undefined,
@@ -1578,7 +1603,8 @@ const baseInputRules: RuleFn[] = [
       path: string,
     ) => {
       const addr = party?.electronicAddress;
-      if (!addr || blank(addr.value)) {
+      if (!addr && !relevant) return;
+      if (relevant && (!addr || blank(addr.value))) {
         out.push({
           rule,
           field,
@@ -1591,7 +1617,7 @@ const baseInputRules: RuleFn[] = [
         });
         return;
       }
-      if (blank(addr.schemeId)) {
+      if (addr && blank(addr.schemeId)) {
         out.push({
           rule: schemeRule,
           field: schemeField,
@@ -1947,6 +1973,15 @@ function notAnInvoiceObject(inv: unknown): TeachingError | null {
  * `validateInput` does.
  */
 export function runInputRules(input: InvoiceInput | InvoiceFacts): TeachingError[] {
+  return evaluate(input);
+}
+
+/** Internal entry point for validate(). Never trust a JSON property to enable an XML extension. */
+export function runDocumentRules(input: InvoiceInput, document: NonNullable<RuleContext["document"]>): TeachingError[] {
+  return evaluate(input, document);
+}
+
+function evaluate(input: InvoiceInput | InvoiceFacts, document?: RuleContext["document"]): TeachingError[] {
   const notAnObject = notAnInvoiceObject(input);
   if (notAnObject) return [notAnObject];
   // Business facts first (0.14.0). A `vatScenario` stands for codes, and so
@@ -1991,7 +2026,19 @@ export function runInputRules(input: InvoiceInput | InvoiceFacts): TeachingError
   // `makeRuleContext` records the throw instead of propagating it, so a rule
   // that swallows the defect still swallows it and the one rule that does not
   // still raises it, at the point in the run where it always did.
-  run(inputRules, inv, makeRuleContext(inv));
+  const context = { ...makeRuleContext(inv), document };
+  run(inputRules, inv, context);
+  if (document) out.push(...documentRules(inv, document.root, context));
+  if (document && (isXrExtension(inv, context) || isXrCvd(inv, context))) {
+    const overrides = new Map(isXrExtension(inv, context) ? [
+      ["BR-CL-10","BR-DEX-04"], ["BR-CL-11","BR-DEX-05"], ["BR-CL-21","BR-DEX-06"],
+      ["BR-CL-25","BR-DEX-07"], ["BR-CL-26","BR-DEX-08"], ["BR-CL-24","BR-DEX-01"],
+    ] : [["BR-CL-13","BR-TMP-CVD-01"]]);
+    for (const finding of out) {
+      const rule = overrides.get(finding.rule);
+      if (rule) Object.assign(finding, { rule, docsUrl: `${DOCS}/${rule}` });
+    }
+  }
   // The exception's own text is deliberately NOT in the message. It is the
   // runtime's wording, not ours, and a service that returns findings to its
   // callers (apps/api) promises never to echo an exception; a scan of that

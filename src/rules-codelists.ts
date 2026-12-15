@@ -12,7 +12,7 @@ import {
   VAT_CATEGORY_CODES,
   VAT_CATEGORY_CODES_SET,
 } from "./codelists/index.js";
-import { DOCS, blank, err, linesOf, totalsOutcomeOf } from "./rule-kit.js";
+import { DOCS, admitsDiga, blank, err, linesOf, totalsOutcomeOf } from "./rule-kit.js";
 import type { RuleFn } from "./rule-kit.js";
 import type { TeachingError } from "./types.js";
 import { resolveUnitCode } from "./units.js";
@@ -231,7 +231,7 @@ export const codelistRules: RuleFn[] = [
         field: "BT-151",
         severity: "fatal",
         message: `Line ${index + 1} has an invoiced item VAT category code (BT-151) of "${normalise(raw!)}", which is not in UNTDID 5305. EN 16931 admits exactly ${VAT_CATEGORY_CODES.length} codes: ${sample(VAT_CATEGORY_CODES, VAT_CATEGORY_CODES.length)}. The category is not a label — it selects which BR-S/BR-Z/BR-E/BR-AE/BR-IC/BR-G/BR-O family of rules the line and its VAT breakdown are judged by.`,
-        fix: 'Use "S" standard rated, "Z" zero rated, "E" exempt, "AE" reverse charge, "K" intra-community supply, "G" export outside the EU, "O" not subject to VAT, "L" IGIC (Canary Islands) or "M" IPSI (Ceuta and Melilla). The tenth code, "B" (split payment, Italy), is a valid EN 16931 code that this build does not express.',
+        fix: 'Use "S" standard rated, "Z" zero rated, "E" exempt, "AE" reverse charge, "K" intra-community supply, "G" export outside the EU, "O" not subject to VAT, "L" IGIC (Canary Islands) or "M" IPSI (Ceuta and Melilla). Use "B" for Italian split payment.',
         example: `"vatCategory": "S", "vatRate": 19`,
         xpath: `/ubl:Invoice/cac:InvoiceLine[${index + 1}]/cac:Item/cac:ClassifiedTaxCategory/cbc:ID`,
         docsUrl: `${DOCS}/BR-CL-18`,
@@ -335,7 +335,7 @@ export const codelistRules: RuleFn[] = [
 
   // BR-CL-25: Endpoint identifier scheme identifier MUST belong to the CEF EAS
   // code list.
-  (inv) => {
+  (inv, ctx) => {
     const out: TeachingError[] = [];
     const check = (
       schemeId: string | undefined,
@@ -346,7 +346,7 @@ export const codelistRules: RuleFn[] = [
     ) => {
       if (blank(schemeId)) return; // BR-62 / BR-63 report absence
       const code = normalise(schemeId!);
-      if (EAS_SCHEME_CODES_SET.has(code)) return;
+      if (EAS_SCHEME_CODES_SET.has(code) || admitsDiga(inv, ctx, code)) return;
       out.push({
         rule: "BR-CL-25",
         field,

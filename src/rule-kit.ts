@@ -45,6 +45,20 @@ export const LIMITS_DOCS = "https://github.com/attestwire/en16931#not-implemente
 const XRECHNUNG_PROFILES = new Set(["xrechnung-ubl", "xrechnung-cii"]);
 export const isXRechnung = (inv: InvoiceInput): boolean =>
   XRECHNUNG_PROFILES.has(inv.profile);
+// KoSIT XRechnung Schematron v2.6.0, common.sch. Match the entire BT-24.
+const XR = "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0";
+/** Do not apply the 3.0 Peppol overlay to historical XRechnung 1.x or 2.x files. */
+export const isXr3Document = (inv: InvoiceInput, ctx?: RuleContext): boolean => {
+  const id = ctx?.document?.customizationId;
+  return isXRechnung(inv) && (id === XR || !!id?.startsWith(XR + "#"));
+};
+export const isXrExtension = (inv: InvoiceInput, ctx?: RuleContext): boolean =>
+  isXRechnung(inv) && ctx?.document?.customizationId === XR + "#conformant#urn:xeinkauf.de:kosit:extension:xrechnung_3.0";
+export const isXrCvd = (inv: InvoiceInput, ctx?: RuleContext): boolean =>
+  isXRechnung(inv) && ctx?.document?.customizationId === XR + "#compliant#urn:xeinkauf.de:kosit:xrechnung:cvd_0.9";
+export const admitsDiga = (inv: InvoiceInput, ctx: RuleContext | undefined, code: string): boolean =>
+  isXrExtension(inv, ctx) && /^XR0[123]$/.test(code);
+
 export const isPeppol = (inv: InvoiceInput): boolean =>
   inv.profile === "peppol-bis-3";
 
@@ -55,6 +69,7 @@ export const err = (e: TeachingError): TeachingError => e;
 
 /** Human-readable names for the VAT categories, used in generated messages. */
 export const CATEGORY_NAMES: Record<VatCategory, string> = {
+  B: "Italian split payment",
   S: "Standard rated",
   Z: "Zero rated",
   E: "Exempt from VAT",
@@ -87,7 +102,7 @@ export const ALL_CATEGORIES: readonly VatCategory[] = [
  * derive a rule id from a category code directly — go through this table, or
  * you will emit ids that resolve to nothing.
  */
-export const CATEGORY_RULE_INFIX: Record<VatCategory, string> = {
+export const CATEGORY_RULE_INFIX: Partial<Record<VatCategory, string>> = {
   S: "S",
   Z: "Z",
   E: "E",
@@ -296,6 +311,8 @@ export const computeTotalsOutcome = (inv: InvoiceInput): TotalsOutcome => {
  * per run provably identical to the ten it replaces.
  */
 export interface RuleContext {
+  /** Present only for an incoming file. Generated XML controls its own BT-23 and BT-24. */
+  readonly document?: { root: import("./xml-parse.js").XmlElement; customizationId?: string; profileId?: string };
   /** `computeTotals(inv)`, run exactly once. */
   readonly totals: TotalsOutcome;
   /** `documentAllowanceCharges(inv)`, built exactly once. */

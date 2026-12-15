@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeTotals, generateXRechnungUBL, validateInput } from "./index.js";
+import { computeTotals, generateCii, validate, generateXRechnungUBL, validateInput } from "./index.js";
 import { allIds, clean, cleanLine, errorIds, findingFor, warningIds, withInvoice } from "./testkit.js";
 import type { InvoiceInput, Party, VatCategory } from "./types.js";
 
@@ -49,21 +49,18 @@ describe("the category codes themselves", () => {
     }
   });
 
-  it("still refuses B, the one UNCL5305 code the model does not carry", () => {
-    // Not via BR-CL-18: "B" is on the code list, so the code-list rule passes it.
-    // Before wave C that made it a silent hole — clean result, unchecked
-    // breakdown group. It is now an explicit library-limitation refusal.
+  it("rejects B outside Italy", () => {
     const ids = errorIds(withInvoice({ lines: [cleanLine({ vatCategory: "B" as VatCategory })] }));
     expect(ids).not.toContain("BR-CL-18");
-    expect(ids).toContain("ATW-VAT-CATEGORY-UNSUPPORTED");
+    expect(ids).toContain("BR-B-01");
   });
 
-  it("the B refusal explains the split-payment mechanism it is protecting", () => {
+  it("explains why B is restricted to Italy", () => {
     const finding = findingFor(
       withInvoice({ lines: [cleanLine({ vatCategory: "B" as VatCategory })] }),
-      "ATW-VAT-CATEGORY-UNSUPPORTED",
+      "BR-B-01",
     )!;
-    expect(finding.message).toMatch(/Agenzia delle Entrate/);
+    expect(finding.message).toMatch(/Italian split payment/);
     expect(finding.fix).toMatch(/"S"/);
   });
 
@@ -326,4 +323,19 @@ describe("totals and generation carry the regional categories through", () => {
     );
     expect(ids).toContain("BR-DE-16");
   });
+});
+
+it("round-trips Italian split payment in both EN 16931 syntaxes", () => {
+  const inv = withInvoice({
+    profile: "en16931",
+    seller: { ...clean.seller, vatId: "IT12345678901", address: { countryCode: "IT" } },
+    buyer: { ...clean.buyer, vatId: "IT12345678902", address: { countryCode: "IT" } },
+    lines: [cleanLine({ quantity: 1, unitPrice: 100, vatCategory: "B", vatRate: 22 })],
+  });
+  for (const generate of [generateXRechnungUBL, generateCii]) {
+    const xml = generate(inv);
+    expect(xml).toContain(">B<");
+    expect(xml).toContain(">22.00<");
+    expect(validate(xml).errors).toEqual([]);
+  }
 });

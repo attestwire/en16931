@@ -111,3 +111,31 @@ jobs:
 
       - name: Publish
         run: npm publish
+
+  # The tag alone leaves this repository's Releases page on whatever release
+  # was last made by hand. Make the GitHub release from the CHANGELOG once npm
+  # has the version, so the page and npm agree. A release made with
+  # GITHUB_TOKEN starts no other workflow.
+  github-release:
+    name: GitHub release
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Create the release from the CHANGELOG
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "release $tag already exists; leaving it as it is."
+            exit 0
+          fi
+          node scripts/release-notes.mjs "${tag#v}" "$(git log -1 --format=%s)" > "$RUNNER_TEMP/notes.json"
+          node -e 'process.stdout.write(require(process.argv[1]).body)' "$RUNNER_TEMP/notes.json" > "$RUNNER_TEMP/notes.md"
+          gh release create "$tag" --verify-tag --latest \
+            --title "$(node -p 'require(process.argv[1]).title' "$RUNNER_TEMP/notes.json")" \
+            --notes-file "$RUNNER_TEMP/notes.md"

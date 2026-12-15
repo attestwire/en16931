@@ -11,6 +11,7 @@ import {
   err,
   isIsoDate,
   isPeppol,
+  isXr3Document,
   linesOf,
   totalsOutcomeOf,
 } from "./rule-kit.js";
@@ -40,7 +41,7 @@ import type {
  * test suite will all wave through.
  *
  * **Every rule in this file is gated on `profile === "peppol-bis-3"`**, via
- * `isPeppol`, and every message says so. This matters in both directions. A
+ * `isPeppol`, except the selected checks KoSIT imports for received XRechnung 3.0 files. This matters in both directions. A
  * Peppol rule that fired on an `xrechnung-ubl` document would be an
  * over-rejection — the caller would "fix" an invoice that was already correct
  * for its target. And a Peppol rule that did *not* fire on a `peppol-bis-3`
@@ -910,8 +911,8 @@ export const peppolRules: RuleFn[] = [
   },
 
   // --- PEPPOL-EN16931-R005: two currencies must be two currencies --------
-  (inv) => {
-    if (!isPeppol(inv)) return null;
+  (inv, ctx) => {
+    if (!isPeppol(inv) && !isXr3Document(inv, ctx)) return null;
     const accounting = inv.vatAccountingCurrency;
     if (blank(accounting)) return null;
     if (accounting!.trim().toUpperCase() !== (inv.currency ?? "").trim().toUpperCase()) {
@@ -921,7 +922,7 @@ export const peppolRules: RuleFn[] = [
       rule: "PEPPOL-EN16931-R005",
       field: ["BT-6", "BT-5"],
       severity: "fatal",
-      message: `The VAT accounting currency (BT-6) is "${accounting!.trim()}", which is the same as the invoice currency (BT-5). BT-6 exists for exactly one situation: the tax authority requires VAT to be reported in a currency the invoice is not denominated in — a Swedish invoice in EUR reporting VAT in SEK, say. Setting it to the invoice currency states that situation and then contradicts it, and it obliges you to supply BT-111 (BR-53), a second VAT total in a currency that already has one. ${PROFILE_NOTE}`,
+      message: `The VAT accounting currency (BT-6) is "${accounting!.trim()}", which is the same as the invoice currency (BT-5). BT-6 exists for exactly one situation: the tax authority requires VAT to be reported in a currency the invoice is not denominated in — a Swedish invoice in EUR reporting VAT in SEK, say. Setting it to the invoice currency states that situation and then contradicts it, and it obliges you to supply BT-111 (BR-53), a second VAT total in a currency that already has one. ${isPeppol(inv) ? PROFILE_NOTE : "XRechnung 3.0 also requires this Peppol rule."}`,
       fix: "Remove vatAccountingCurrency (and taxAmountInAccountingCurrency with it) unless VAT genuinely has to be reported in a second currency. If it does, set vatAccountingCurrency to that currency and leave currency as the one the invoice is billed in.",
       example: `"currency": "EUR", "vatAccountingCurrency": "SEK", "taxAmountInAccountingCurrency": 3812.44`,
       xpath: "/ubl:Invoice/cbc:TaxCurrencyCode",
@@ -1124,8 +1125,8 @@ export const peppolRules: RuleFn[] = [
   },
 
   // --- PEPPOL-EN16931-R046: the gross price, the discount, the net price -
-  (inv) => {
-    if (!isPeppol(inv)) return null;
+  (inv, ctx) => {
+    if (!isPeppol(inv) && !isXr3Document(inv, ctx)) return null;
     const out: TeachingError[] = [];
     for (const [index, line] of linesOf(inv).entries()) {
       if (!line || !isNumber(line.grossUnitPrice)) continue;
@@ -1137,7 +1138,7 @@ export const peppolRules: RuleFn[] = [
         rule: "PEPPOL-EN16931-R046",
         field: ["BT-146", "BT-147", "BT-148"],
         severity: "fatal",
-        message: `Line ${index + 1} states an item gross price (BT-148) of ${line.grossUnitPrice} and an item price discount (BT-147) of ${discount}, so the item net price (BT-146) must be ${round2(expected)} — but it is ${line.unitPrice}. Peppol requires the identity BT-146 = BT-148 − BT-147 exactly, with no tolerance at all, because these three terms are a single statement written three ways: the list price, what you took off it, and what you actually charged. Two of them disagreeing does not make the third ambiguous, it makes the line untrue. Note that BT-146 is the price the line total is computed from; BT-148 is disclosure. ${PROFILE_NOTE}`,
+        message: `Line ${index + 1} states an item gross price (BT-148) of ${line.grossUnitPrice} and an item price discount (BT-147) of ${discount}, so the item net price (BT-146) must be ${round2(expected)} — but it is ${line.unitPrice}. Peppol requires the identity BT-146 = BT-148 − BT-147 exactly, with no tolerance at all, because these three terms are a single statement written three ways: the list price, what you took off it, and what you actually charged. Two of them disagreeing does not make the third ambiguous, it makes the line untrue. Note that BT-146 is the price the line total is computed from; BT-148 is disclosure. ${isPeppol(inv) ? PROFILE_NOTE : "XRechnung 3.0 also requires this Peppol rule."}`,
         fix:
           expected > 0
             ? `Set lines[${index}].unitPrice to ${round2(expected)}, or adjust grossUnitPrice / priceDiscount so the three agree. If there is no discount to disclose, drop grossUnitPrice and priceDiscount and state unitPrice alone — the group is optional.`
@@ -1152,7 +1153,7 @@ export const peppolRules: RuleFn[] = [
 
   // --- PEPPOL-EN16931-R055: the two VAT totals point the same way --------
   (inv, ctx) => {
-    if (!isPeppol(inv)) return null;
+    if (!isPeppol(inv) && !isXr3Document(inv, ctx)) return null;
     if (!isNumber(inv.taxAmountInAccountingCurrency)) return null;
     const { totals } = totalsOutcomeOf(inv, ctx);
     // the line rules report the underlying defect
@@ -1166,7 +1167,7 @@ export const peppolRules: RuleFn[] = [
       rule: "PEPPOL-EN16931-R055",
       field: ["BT-110", "BT-111"],
       severity: "fatal",
-      message: `The invoice total VAT amount (BT-110) is ${taxAmount.toFixed(2)} ${inv.currency} and the same total in the VAT accounting currency (BT-111) is ${other.toFixed(2)} ${inv.vatAccountingCurrency ?? ""}. The two must carry the same operational sign, because they are one figure expressed twice — an exchange rate scales a number, it never flips it. Opposite signs mean the second figure was taken from a different document, or that a credit was converted without its sign. ${PROFILE_NOTE}`,
+      message: `The invoice total VAT amount (BT-110) is ${taxAmount.toFixed(2)} ${inv.currency} and the same total in the VAT accounting currency (BT-111) is ${other.toFixed(2)} ${inv.vatAccountingCurrency ?? ""}. The two must carry the same operational sign, because they are one figure expressed twice — an exchange rate scales a number, it never flips it. Opposite signs mean the second figure was taken from a different document, or that a credit was converted without its sign. ${isPeppol(inv) ? PROFILE_NOTE : "XRechnung 3.0 also requires this Peppol rule."}`,
       fix: `Set taxAmountInAccountingCurrency to the computed VAT total converted at the rate your tax authority prescribes for the tax point, keeping the sign: ${taxAmount.toFixed(2)} ${inv.currency} converts to a figure with the same sign, never the opposite one.`,
       example: `"taxAmountInAccountingCurrency": ${Math.abs(other).toFixed(2)}`,
       xpath: "/ubl:Invoice/cac:TaxTotal/cbc:TaxAmount",
@@ -1195,8 +1196,8 @@ export const peppolRules: RuleFn[] = [
   },
 
   // --- PEPPOL-EN16931-R110 / R111: a line period sits inside the document's
-  (inv) => {
-    if (!isPeppol(inv)) return null;
+  (inv, ctx) => {
+    if (!isPeppol(inv) && !isXr3Document(inv, ctx)) return null;
     const documentPeriod = inv.invoicingPeriod;
     if (!documentPeriod) return null;
     const out: TeachingError[] = [];
@@ -1238,7 +1239,7 @@ export const peppolRules: RuleFn[] = [
           rule: check.rule,
           field: check.field,
           severity: "fatal",
-          message: `Line ${index + 1} carries an invoice line period (BG-26) that ${check.relation}: the line says ${check.lineValue} and the document's invoicing period (BG-14) says ${check.documentValue}. Peppol requires every line period to fall within the document period. ${check.why} Core EN 16931 constrains each period internally (BR-29, BR-30) but never relates the two, so this is a genuine tightening and one that catches a real class of double billing. ${PROFILE_NOTE}`,
+          message: `Line ${index + 1} carries an invoice line period (BG-26) that ${check.relation}: the line says ${check.lineValue} and the document's invoicing period (BG-14) says ${check.documentValue}. Peppol requires every line period to fall within the document period. ${check.why} Core EN 16931 constrains each period internally (BR-29, BR-30) but never relates the two, so this is a genuine tightening and one that catches a real class of double billing. ${isPeppol(inv) ? PROFILE_NOTE : "XRechnung 3.0 also requires this Peppol rule."}`,
           fix: `Either move lines[${index}].period.${check.key} inside the document period, or widen invoicingPeriod.${check.key} to cover it. If the line genuinely belongs to another period, it belongs on another invoice.`,
           example: `"invoicingPeriod": { "startDate": "2026-07-01", "endDate": "2026-07-31" }, "lines": [{ "period": { "startDate": "2026-07-05", "endDate": "2026-07-20" } }]`,
           xpath: `/ubl:Invoice/cac:InvoiceLine[${index + 1}]/cac:InvoicePeriod/${check.element}`,

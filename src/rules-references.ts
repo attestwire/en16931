@@ -16,7 +16,7 @@ import {
   VAT_POINT_DATE_CODES,
   VAT_POINT_DATE_CODES_SET,
 } from "./codelists/index.js";
-import { DOCS, blank, decimalPlaces, err, isIsoDate, linesOf } from "./rule-kit.js";
+import { DOCS, admitsDiga, isXrExtension, isXrCvd, blank, decimalPlaces, err, isIsoDate, linesOf } from "./rule-kit.js";
 import type { RuleFn } from "./rule-kit.js";
 import type { BusinessTerm, InvoiceInput, TeachingError } from "./types.js";
 
@@ -826,7 +826,7 @@ export const referenceRules: RuleFn[] = [
   //
   // The UBL binding also admits "SEPA", but only under the supplier or the
   // payee: that is where the SEPA creditor identifier (BT-90) lives.
-  (inv) => {
+  (inv, ctx) => {
     const checks: SchemeCheck[] = [
       {
         value: inv.seller?.identifier?.schemeId,
@@ -860,7 +860,7 @@ export const referenceRules: RuleFn[] = [
     for (const check of checks) {
       if (blank(check.value)) continue;
       const code = normalise(check.value!);
-      if (ICD_SCHEME_CODES_SET.has(code)) continue;
+      if (ICD_SCHEME_CODES_SET.has(code) || admitsDiga(inv, ctx, code)) continue;
       if (check.allowSepa && code === SEPA_SCHEME) continue;
       const sepaNote =
         code.toUpperCase() === SEPA_SCHEME
@@ -884,7 +884,7 @@ export const referenceRules: RuleFn[] = [
   // MUST be coded using one of the ISO 6523 ICD list. Bound to
   // cac:PartyLegalEntity/cbc:CompanyID[@schemeID] — seller (BT-30-1), buyer
   // (BT-47-1), payee (BT-61-1). No "SEPA" escape on this element.
-  (inv) => {
+  (inv, ctx) => {
     const checks: SchemeCheck[] = [
       {
         value: inv.seller?.legalRegistrationSchemeId,
@@ -916,7 +916,7 @@ export const referenceRules: RuleFn[] = [
     for (const check of checks) {
       if (blank(check.value)) continue;
       const code = normalise(check.value!);
-      if (ICD_SCHEME_CODES_SET.has(code)) continue;
+      if (ICD_SCHEME_CODES_SET.has(code) || admitsDiga(inv, ctx, code)) continue;
       out.push({
         rule: "BR-CL-11",
         field: check.field,
@@ -933,7 +933,7 @@ export const referenceRules: RuleFn[] = [
 
   // BR-CL-13: Item classification identifier identification scheme identifier
   // MUST be coded using one of the UNTDID 7143 list.
-  (inv) => {
+  (inv, ctx) => {
     const out: TeachingError[] = [];
     for (const [lineIndex, line] of linesOf(inv).entries()) {
       for (const [classIndex, classification] of (
@@ -942,7 +942,7 @@ export const referenceRules: RuleFn[] = [
         if (!classification) continue;
         if (blank(classification.schemeId)) continue; // BR-65 reports absence
         const code = normalise(classification.schemeId);
-        if (ITEM_CLASSIFICATION_SCHEME_CODES_SET.has(code)) continue;
+        if (ITEM_CLASSIFICATION_SCHEME_CODES_SET.has(code) || (code === "CVD" && isXrCvd(inv, ctx))) continue;
         out.push({
           rule: "BR-CL-13",
           field: "BT-158",
@@ -994,13 +994,13 @@ export const referenceRules: RuleFn[] = [
 
   // BR-CL-21: Item standard identifier scheme identifier MUST belong to the
   // ISO 6523 ICD code list.
-  (inv) => {
+  (inv, ctx) => {
     const out: TeachingError[] = [];
     for (const [index, line] of linesOf(inv).entries()) {
       const standard = line?.standardItemId;
       if (!standard || blank(standard.schemeId)) continue; // BR-64 reports absence
       const code = normalise(standard.schemeId!);
-      if (ICD_SCHEME_CODES_SET.has(code)) continue;
+      if (ICD_SCHEME_CODES_SET.has(code) || admitsDiga(inv, ctx, code)) continue;
       out.push({
         rule: "BR-CL-21",
         field: "BT-157",
@@ -1076,13 +1076,13 @@ export const referenceRules: RuleFn[] = [
   },
 
   // BR-CL-24: For Mime code in attribute use MIMEMediaType.
-  (inv) => {
+  (inv, ctx) => {
     const out: TeachingError[] = [];
     for (const [index, doc] of (inv.supportingDocuments ?? []).entries()) {
       const attachment = doc?.attachment;
       if (!attachment || blank(attachment.mimeCode)) continue;
       const code = normalise(attachment.mimeCode);
-      if (MIME_CODES_SET.has(code)) continue;
+      if (MIME_CODES_SET.has(code) || (code === "application/xml" && isXrExtension(inv, ctx))) continue;
       const position = supportingDocumentPosition(inv, index);
       out.push({
         rule: "BR-CL-24",
@@ -1100,11 +1100,11 @@ export const referenceRules: RuleFn[] = [
 
   // BR-CL-26: Delivery location identifier scheme identifier MUST belong to
   // the ISO 6523 ICD code list.
-  (inv) => {
+  (inv, ctx) => {
     const schemeId = inv.deliverToLocationId?.schemeId;
     if (blank(schemeId)) return null;
     const code = normalise(schemeId!);
-    if (ICD_SCHEME_CODES_SET.has(code)) return null;
+    if (ICD_SCHEME_CODES_SET.has(code) || admitsDiga(inv, ctx, code)) return null;
     return err({
       rule: "BR-CL-26",
       field: "BT-71",
