@@ -9,6 +9,12 @@ export class AttestwireError extends Error {
   }
 }
 
+function notice(response) {
+  const message = response.headers.get('X-Quota-Notice');
+  const upgradeUrl = response.headers.get('X-Quota-Upgrade');
+  return message && upgradeUrl ? { quotaNotice: { message, upgradeUrl } } : {};
+}
+
 export async function generatePdfWithDetails(invoice, options = {}) {
   const { apiKey = globalThis.process?.env?.ATTESTWIRE_API_KEY, pdf, signal = AbortSignal.timeout(30000) } = options;
   if (!apiKey?.trim()) throw new Error('Set ATTESTWIRE_API_KEY or explicitly use apiKey: "demo" with sample data.');
@@ -29,7 +35,7 @@ export async function generatePdfWithDetails(invoice, options = {}) {
   const bytes = new Uint8Array(await response.arrayBuffer());
   if (new TextDecoder().decode(bytes.subarray(0, 5)) !== '%PDF-') throw new Error('Invalid PDF header.');
   const preview = apiKey.trim() === 'demo' || response.headers.get('attestwire-preview') === 'watermarked';
-  return { bytes, preview, upgradeUrl: preview ? 'https://attestwire.com/pricing?utm_source=sdk&utm_campaign=pdf_preview#plans' : null };
+  return { bytes, preview, ...notice(response), upgradeUrl: preview ? 'https://attestwire.com/pricing?utm_source=sdk&utm_campaign=pdf_preview#plans' : null };
 }
 
 export async function generatePdf(invoice, options) {
@@ -50,7 +56,7 @@ async function check(body, contentType, options = {}) {
   if (typeof result?.valid !== 'boolean' || !result.provenance?.ruleset ||
       !['errors', 'warnings', 'information'].every(k => Array.isArray(result[k])))
     throw new Error('Malformed Attestwire validation response.');
-  return result;
+  return Object.assign(result, notice(response));
 }
 
 export async function validateInput(invoice, options) {

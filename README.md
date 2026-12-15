@@ -33,6 +33,8 @@ import { validateInput } from '@attestwire/en16931/hosted';
 
 const result = await validateInput(invoice);
 console.log(result.valid, result.errors, result.provenance.ruleset);
+// Optional. Show the notice only to the account owner.
+if (result.quotaNotice) console.warn(result.quotaNotice.message);
 ```
 
 This sends the invoice to Attestwire. Keep keys out of browser code.
@@ -250,6 +252,11 @@ const result = await validateInput(invoice);
 console.log(result.valid, result.errors, result.provenance.ruleset);
 // For an XML string, XML bytes or Factur-X PDF bytes, use await validate(bytes).
 ```
+
+On the 80th and 100th free documents each month, the hosted validation result
+and `generatePdfWithDetails` can include `quotaNotice` with `message` and
+`upgradeUrl`. The last free check succeeds. Further document requests return
+HTTP 429 until reset or upgrade. No automatic checkout or logging.
 
 The hosted client sends the input to Attestwire. A completed validation uses
 one document, even if invalid. HTTP errors including unreadable documents

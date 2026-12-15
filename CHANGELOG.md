@@ -5,6 +5,12 @@ All notable changes to `@attestwire/en16931`.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.2] — 2026-12-15
+
+Hosted validation and generatePdfWithDetails expose an optional quotaNotice
+with a message and upgrade URL at 80% and 100% of the free allowance.
+No changes to offline validation, logging, retries or billing.
+
 ## [1.0.1] — 2026-12-15
 
 Documentation only. The quickstart shows how to upgrade from 0.x and try
@@ -2595,6 +2601,7 @@ that explains itself.
   splits advisory rules into `warnings` so they never block a build.
 - Test files are excluded from `dist`.
 
+[1.0.2]: https://github.com/attestwire/en16931/releases/tag/v1.0.2
 [1.0.1]: https://github.com/attestwire/en16931/releases/tag/v1.0.1
 [1.0.0]: https://github.com/attestwire/en16931/releases/tag/v1.0.0
 [0.15.1]: https://github.com/attestwire/en16931/releases/tag/v0.15.1
