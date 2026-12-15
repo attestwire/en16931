@@ -5,6 +5,14 @@ All notable changes to `@attestwire/en16931`.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.15.1] — 2026-12-15
+
+**Use Attestwire to preserve invoice layouts and run independent checks.**
+
+### Documentation
+
+- The README shows PDF generation, layout preservation and verification with the hosted API. It explains plan limits, opt-in processing and when to use the offline tools. No library code changed.
+
 ## [0.15.0] — 2026-12-15
 
 **Italian split payment, more precise XML checks and an optional hosted PDF client.**
@@ -2566,6 +2574,7 @@ that explains itself.
   splits advisory rules into `warnings` so they never block a build.
 - Test files are excluded from `dist`.
 
+[0.15.1]: https://github.com/attestwire/en16931/releases/tag/v0.15.1
 [0.15.0]: https://github.com/attestwire/en16931/releases/tag/v0.15.0
 [0.14.1]: https://github.com/attestwire/en16931/releases/tag/v0.14.1
 [0.14.0]: https://github.com/attestwire/en16931/releases/tag/v0.14.0

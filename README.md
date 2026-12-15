@@ -10,6 +10,8 @@
 the command line. When an invoice is wrong, it says what is wrong and how to fix
 it, in plain words.**
 
+**Need a finished invoice PDF?** [Try a free Factur-X preview](https://api.attestwire.com/docs?utm_source=npm_readme&utm_campaign=pdf_preview#facturx-pdf) or [keep your existing PDF design](https://api.attestwire.com/docs?utm_source=npm_readme&utm_campaign=hosted_proof#hosted-proof) with Attestwire. The core library runs offline. Hosted processing is optional.
+
 ## The problem
 
 Between businesses in the EU, a PDF attached to an email is ceasing to count as
@@ -91,7 +93,7 @@ other language can send the same HTTP requests.
 
 The package runs anywhere JavaScript runs: Node 18 or later, Deno, Bun, Cloudflare
 Workers and the browser. No Java, no server, no account, zero dependencies,
-and the library itself makes no network call, so invoices stay in your process.
+and the main import makes no network call, so invoices stay in your process.
 
 ## Get a PDF from Node.js
 
@@ -107,6 +109,28 @@ await writeFile('preview.pdf', bytes);
 ```
 
 [Try the sample](https://api.attestwire.com/docs?utm_source=npm_readme&utm_campaign=pdf_preview#facturx-pdf) or [get your own key](https://attestwire.com/pricing?utm_source=npm_readme#keyform). With the environment variable set, call `await generatePdf(invoice)`. For preview UIs, `generatePdfWithDetails(invoice)` returns `{ bytes, preview, upgradeUrl }`. Paid keys remove the watermark. Options include `pdf: { language: 'de', paymentQr: true }`, logo and paymentLink inside pdf, and a top-level AbortSignal. Requests default to a 30 second timeout and never retry automatically. HTTP errors carry status, details and retryAfter.
+
+## Keep your layout and verify the result
+
+Already have a PDF from your billing system? Send the original and matching EN 16931 CII XML to Attestwire. The first request returns a hybrid invoice. The second checks its XML with KoSIT and its PDF/A-3b conformance with veraPDF.
+
+These optional beta endpoints use HostUp. The processor header opts in. Do not use them under an existing DPA. Keep your key on the server. See [file limits and processing details](https://api.attestwire.com/docs?utm_source=npm_readme&utm_campaign=hosted_proof#hosted-proof).
+
+```sh
+curl -fsS https://api.attestwire.com/v1/layout -H "Authorization: Bearer $ATTESTWIRE_API_KEY" -H "Attestwire-Processor: hostup-no-dpa" -F pdf=@original.pdf -F xml=@invoice.xml -o hybrid.pdf
+curl -fsS https://api.attestwire.com/v1/verify -H "Authorization: Bearer $ATTESTWIRE_API_KEY" -H "Attestwire-Processor: hostup-no-dpa" -H "Content-Type: application/pdf" --data-binary @hybrid.pdf
+```
+
+Use a text-based invoice PDF up to 8 pages and 5 MiB, plus type 380 CII XML up to 1 MiB. Compare the visible invoice with the XML before sending. Check both `kosit.accepted` and `veraPDF.compliant` in the report. HTTP 200 means the checks ran.
+
+| [Hosted plans](https://attestwire.com/pricing?utm_source=npm_readme#plans) | Documents/month | Monthly | Annual | Layout and verification attempts/day |
+| --- | ---: | ---: | ---: | ---: |
+| Free | 100 | €0 | — | — |
+| Solo | 1,000 | €9 | — | — |
+| Starter | 5,000 | €29 | €290 | 20 |
+| Scale | 50,000 | €99 | €990 | 100 |
+
+Prices exclude applicable VAT. Generated PDFs carry a watermark on Free. The two beta endpoints share the daily limit per key. Each successful conversion and each completed verification report uses one monthly document, including a report that finds errors. The two calls above use two documents.
 
 ## Independent checks and existing layouts
 
@@ -133,7 +157,7 @@ Verification accepts standalone XML or PDF/A-3b with factur-x.xml and an Alterna
   (watermarked on the free plan). [Preview a sample](https://api.attestwire.com/docs?utm_source=npm_readme&utm_campaign=pdf_preview#facturx-pdf) or [remove the watermark from €9/month](https://attestwire.com/pricing?utm_source=npm_readme&utm_campaign=pdf_production#plans). [Why it is not in the package](#the-pdf-read-never-written).
 - **It does not check that a PDF is a valid PDF/A.** It checks the invoice XML
   inside a Factur-X or ZUGFeRD PDF and what the PDF says about it; whether the
-  PDF itself conforms is a question for a PDF/A validator such as veraPDF.
+  PDF itself conforms requires a separate check. [Attestwire verification](https://api.attestwire.com/docs?utm_source=npm_readme&utm_campaign=hosted_proof#hosted-proof) runs veraPDF for PDF/A-3b.
 - **It does not send invoices.** No Peppol connection, no email.
 - **It is not the official checker.** It is a fast one that explains itself,
   and it is tested against the official ones: the files it generates are
@@ -236,10 +260,10 @@ That object is the whole input contract. Keep the `satisfies InvoiceInput`:
 feeds both generators: `generateXRechnungUBL(invoice)` returns UBL 2.1 XML, and
 `generateCii({ ...invoice, profile: "xrechnung-cii" })` returns CII.
 
-**Need a finished Factur-X or ZUGFeRD PDF?** [Download a sample PDF](https://api.attestwire.com/docs?utm_source=npm&utm_campaign=pdf_preview#facturx-pdf) with fictional data.
+**Need a finished Factur-X or ZUGFeRD PDF?** [Download a sample PDF](https://api.attestwire.com/docs?utm_source=npm_readme&utm_campaign=pdf_preview#facturx-pdf) with fictional data.
 No account required. For your own invoice, send JSON to the optional hosted API
 with `POST /v1/generate?format=pdf` and `profile: "facturx-en16931"`.
-[Unwatermarked PDFs start at €9/month](https://attestwire.com/pricing?utm_source=npm&utm_campaign=pdf_preview).
+[Unwatermarked PDFs start at €9/month](https://attestwire.com/pricing?utm_source=npm_readme&utm_campaign=pdf_preview).
 This package keeps working offline and never uploads your data.
 
 ### 2. Take one field out
@@ -529,15 +553,11 @@ const credit = generateXRechnungUBL({ ...invoice, invoiceNumber: "2026-G00021", 
 | Validates UBL and CII | ✅ | ✅ | ✅ |
 | Generates UBL and CII XML | ✅ | — | ✅ |
 | Reads Factur-X / ZUGFeRD PDFs | ✅ | — | ✅ |
-| Writes Factur-X / ZUGFeRD PDFs | — | — | ✅ |
+| Writes Factur-X / ZUGFeRD PDFs | [Attestwire hosted API](#get-a-pdf-from-nodejs) | — | ✅ |
 | Error output | rule, reason, fix, example, docs link | the schematron's assertion text | the schematron's assertion text |
 | Status | a fast pre-flight, checked against KoSIT | **the reference** German receivers use | established Java library |
 
-Use this package to catch and explain problems early, in the language your
-stack already speaks. Where a receiver's verdict is what counts, run KoSIT too:
-[`scripts/kosit-check.sh`](scripts/kosit-check.sh) does it for you. If you need
-the PDF/A-3 container written, [Download a sample PDF](https://api.attestwire.com/docs?utm_source=npm&utm_campaign=pdf_preview#facturx-pdf) from the hosted API
-or pair `generateCii` with a local PDF/A-3 library or Mustang.
+Use the core library to catch errors locally. For a finished file, [generate a PDF from Node.js](#get-a-pdf-from-nodejs) or [use your existing layout and run independent checks](https://api.attestwire.com/docs?utm_source=npm_readme&utm_campaign=hosted_proof#hosted-proof). For a local KoSIT run, use [the included script](scripts/kosit-check.sh).
 
 ---
 
@@ -1001,20 +1021,9 @@ profile a BT-24 declares, as the metadata spells it.
 **These are container checks, not a PDF/A verdict.** They read the claims a
 file makes about itself (the PDF/A part and level it declares, the Factur-X
 properties, where and how the XML is attached) and check them against the
-formats and against the XML. Whether the file is the PDF/A-3 it claims to be,
-with its fonts embedded, its colour profile and the extension schema PDF/A
-requires for the Factur-X properties, is a question for a PDF/A validator such
-as veraPDF, and nothing here answers it.
+formats and against the XML. For an independent PDF/A-3b verdict, [send the hybrid invoice to Attestwire](https://api.attestwire.com/docs?utm_source=npm_readme&utm_campaign=hosted_proof#hosted-proof) or use the optional local proof tools above.
 
-For a finished PDF from JSON, [Download a sample PDF](https://api.attestwire.com/docs?utm_source=npm&utm_campaign=pdf_preview#facturx-pdf) from the hosted API.
-The local package reads PDFs. `generateCii`
-emits the XML: it does not build the container, does not attach the XML under
-the required name (`factur-x.xml`, or `xrechnung.xml` for the XRECHNUNG
-reference profile), and does not set the `/AFRelationship` value Germany
-requires (`Alternative`). A file *produced* by this package is a CII XML
-document, not a Factur-X or ZUGFeRD document. The asymmetry is deliberate:
-extraction either returns the attachment or throws, while a half-conformant
-PDF/A-3 writer would emit files that look like Factur-X and are not.
+`generateCii` produces XML only. [Generate a finished PDF from JSON](#get-a-pdf-from-nodejs) to include the XML attachment and the required PDF metadata.
 
 ## Credit notes
 
@@ -1479,7 +1488,7 @@ The list below is what is known to be missing, not a survey of what is.
 | **Rules that cannot be tested mechanically** | `BR-CO-05`, `BR-CO-06`, `BR-CO-07` and `BR-CO-08` require a reason code and a reason text to "indicate the same type of allowance". The reference schematron binds all four to `true()` — the regulator does not test them either. `BR-CO-25` is absent from both the reference schematron and Peppol's, so implementing it would reject documents the authority accepts. |
 | **Rules the generator controls** | `BR-DE-21` constrains BT-24, which `generateXRechnungUBL` derives from `profile`; the only override is `GenerateOptions.customizationId`, which `validateInput` never sees. `BR-DE-13` is in the same position. They belong to a document-validation entry point, not an input pre-flight. `BR-01` (BT-24 present at all) does run on a document read from XML, since 0.9.0. |
 | **Validating existing XML** | `validate` reads an existing file — a UBL 2.1 `Invoice` or `CreditNote`, a CII document, or the XML inside a Factur-X / ZUGFeRD PDF — into the input model and checks both the XML tree and the parsed values. This pre-flight covers selected syntax rules. Two consequences. First, a rule that constrains the XML rather than the input — `BR-DE-13` and `BR-DE-21` on BT-24 — still does not run. Second, the reader recomputes the totals and the VAT breakdown from the lines, and checks the document's own stated figures against them — the totals, and since 0.9.0 the stated VAT breakdown too, with the tolerances each official binding uses — and checks them for presence: a document that does not state BT-106, BT-109, BT-112 or BT-115 fails `BR-12`/`BR-13`/`BR-14`/`BR-15`, and one that states a total no reader can turn into a number fails `ATW-DECLARED-TOTAL-NOT-A-NUMBER`. Since 0.10.0, `validate` points each finding at the element in the file itself — see [Locations](#locations). |
-| **Writing a Factur-X / ZUGFeRD PDF** | Available via the [hosted PDF preview](https://api.attestwire.com/docs?utm_source=npm&utm_campaign=pdf_preview#facturx-pdf). The local package only reads PDFs — *reading* one has been supported since 0.7.0 via `extractFacturX`, and the two directions are not symmetrical. To write one, the XML must be attached under a fixed name (`factur-x.xml`, except for the XRECHNUNG reference profile, which uses `xrechnung.xml`), the PDF must be PDF/A-3 conformant — fonts embedded, colour profile, XMP metadata, a conformance claim a validator checks — and Germany requires `/AFRelationship = Alternative` for the BASIC, EN 16931, EXTENDED and XRECHNUNG profiles. Getting any of that subtly wrong produces a file that looks like Factur-X and is not, which is a failure mode extraction does not have. `generateCii({ profile: "facturx-en16931" })` gives you the **CII XML payload**; take it to a PDF/A-3 library to make a Factur-X *file*. |
+| **Writing a Factur-X / ZUGFeRD PDF** | Use [Attestwire’s hosted client](#get-a-pdf-from-nodejs) for a new PDF or [preserve an existing design](https://api.attestwire.com/docs?utm_source=npm_readme&utm_campaign=hosted_proof#hosted-proof). The main import’s `generateCii` returns the CII XML payload. |
 | **Peppol rules inside the XRechnung schematron** | Received XRechnung 3.0 files run selected Peppol checks including R001, R005, R010, R020, R046, R054, R055, R110 and R111. Coverage is partial. Run the official KoSIT configuration for a reference verdict. |
 | **Peppol identifier rules at CII-only positions** | In CII, Peppol's national identifier rules (`PEPPOL-COMMON-R040` .. `R057`) apply to any `ram:ID`, `ram:GlobalID` or `ram:URIID` with the scheme, which also reaches the deliver-to location identifier (BT-71) and the item standard identifier (BT-157). In UBL they apply only to electronic addresses, party identifiers and legal registration identifiers, and this build checks exactly those. So a malformed identifier under, say, scheme 0096 in BT-71 passes here and fails Peppol's CII schematron, fatally for the fatal rules. UBL, Peppol's mandatory syntax, is unaffected. |
 | **Self-billing** | The *documents* are supported — BT-3 `389` (self-billed invoice) and `261` (self-billed credit note) generate, parse and validate, and both are lawful EN 16931 type codes on the ordinary root elements. What is not here: the UBL `SelfBilledInvoice` and `SelfBilledCreditNote` root elements (which EN 16931's UBL binding does not use), and anything about the self-billing *process* — the buyer-issues-the-document agreement, the supplier's approval loop, the reverse party mapping. If your platform requires one of those root elements, this package will not produce it. Note also that `261` is outside XRechnung's eight-code list, so it draws a `BR-DE-17` warning there — KoSIT agrees, at warning level, and accepts the document. |
