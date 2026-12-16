@@ -6,6 +6,24 @@
 [![types: included](https://img.shields.io/badge/types-included-blue.svg)](https://www.npmjs.com/package/@attestwire/en16931)
 [![licence: MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE)
 
+**Check a Stripe invoice before export.** Find missing billing details and buyer references while you can still edit a draft. [Try a fictional invoice](https://attestwire.com/stripe-invoice?via=stripe_npm) or run this example with Node.js 22.15 or later. No key is needed.
+
+```sh
+npm install @attestwire/en16931
+node node_modules/@attestwire/en16931/examples/native/stripe/check.mjs
+```
+
+The example flags a missing buyer reference and invoice number. To read your latest ten invoices, set `STRIPE_RESTRICTED_KEY` in your server environment with invoice read permission only. Add `--stripe 10` to the second command. This contacts Stripe only. It cannot change invoices. The review checks selected fields. Validate your final XML separately.
+
+```js
+import { checkStripeReadiness } from '@attestwire/en16931/stripe-readiness'
+const { draft, issues } = checkStripeReadiness(invoice)
+```
+
+**Check a customer’s rejected XML.** [Shopware 6](https://attestwire.com/shopware-e-rechnung?via=shopware_npm) · [Shopify](https://attestwire.com/shopify-e-invoice?via=shopify_npm) · [WooCommerce](https://attestwire.com/woocommerce-e-invoice?via=woocommerce_npm) · [Embed checks in your software](https://attestwire.com/embedded-invoice-validation?via=embedded_npm)
+
+For hosted validation, set `integration` to `stripe`, `woocommerce`, `shopify`, `shopware` or `embedded` in the hosted options so usage reports can identify the source. Use `guidedSample: true` for tests. Normal usage limits apply.
+
 **Turn your existing invoices into validated e-invoices without rebuilding your invoicing system.** Check UBL or CII locally, generate XML, or keep your PDF layout and verify the finished file with Attestwire.
 
 **[Check an invoice in your browser](https://attestwire.com/playground?utm_source=npm_readme&utm_campaign=npm_checker#own)** · Free, no signup. Your file stays on your device.

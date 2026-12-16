@@ -6,7 +6,7 @@ export interface Options {
   prepaid?: boolean;
   evaluation?: boolean;
   gift?: boolean;
-  integration?: 'erpnext' | 'odoo' | 'invoiceshelf' | 'dolibarr' | 'pdf-lib' | 'e-invoice-eu' | 'existing-pdf';
+  integration?: 'stripe' | 'shopware' | 'woocommerce' | 'shopify' | 'embedded' | 'erpnext' | 'odoo' | 'invoiceshelf' | 'dolibarr' | 'pdf-lib' | 'e-invoice-eu' | 'existing-pdf';
   signal?: AbortSignal;
   pdf?: { language?: 'en' | 'de' | 'fr'; logo?: string; paymentQr?: boolean; paymentLink?: string };
 }

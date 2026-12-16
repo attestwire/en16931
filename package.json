@@ -1,6 +1,6 @@
 {
   "name": "@attestwire/en16931",
-  "version": "1.10.0",
+  "version": "1.11.0",
   "description": "Validate EN 16931 e-invoices — XRechnung, ZUGFeRD, Factur-X, Peppol BIS 3.0 — and generate the UBL/CII XML. 343 official rules, errors that explain the fix, zero dependencies, runs in the browser, no Java.",
   "type": "module",
   "license": "MIT",
@@ -38,7 +38,12 @@
     "leitweg-id",
     "compliance",
     "germany",
-    "typescript"
+    "typescript",
+    "stripe-invoicing",
+    "woocommerce",
+    "shopware",
+    "shopify",
+    "e-rechnung"
   ],
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -82,6 +87,10 @@
     "./proof": {
       "types": "./proof/index.d.ts",
       "import": "./proof/index.js"
+    },
+    "./stripe-readiness": {
+      "types": "./adapters/stripe-readiness.d.ts",
+      "import": "./adapters/stripe-readiness.js"
     }
   },
   "sideEffects": false,
@@ -105,7 +114,7 @@
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json && tsc -p tsconfig.cli.json",
-    "test": "vitest run && node --test examples/native/odoo/checks.mjs examples/native/invoiceshelf/checks.mjs examples/native/dolibarr/checks.mjs",
+    "test": "vitest run && node --test examples/native/odoo/checks.mjs examples/native/invoiceshelf/checks.mjs examples/native/dolibarr/checks.mjs examples/native/stripe/checks.mjs",
     "fixtures": "npm run build && node scripts/emit-fixtures.mjs",
     "codelists": "node scripts/build-codelists.mjs",
     "kosit": "./scripts/kosit-check.sh",

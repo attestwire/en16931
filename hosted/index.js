@@ -105,7 +105,7 @@ export async function validate(document, options) {
   return check(document, pdf ? 'application/pdf' : 'application/xml', options);
 }
 
-const channels = ['erpnext','odoo','invoiceshelf','dolibarr','woocommerce','shopify','vies','n8n','pdf-lib', 'e-invoice-eu', 'existing-pdf', 'batch', 'compare', 'france', 'node-pdf', 'node-validate', 'verify'];
+const channels = ['stripe','shopware','embedded','erpnext','odoo','invoiceshelf','dolibarr','woocommerce','shopify','vies','n8n','pdf-lib', 'e-invoice-eu', 'existing-pdf', 'batch', 'compare', 'france', 'node-pdf', 'node-validate', 'verify'];
 function operationHeaders(options, fallback) {
   if(options.gift && (options.prepaid||options.evaluation))throw Error('Select only one credit source.');
   if (options.evaluation && (options.prepaid || !['node-pdf','existing-pdf','pdf-lib','verify'].includes(fallback)))
