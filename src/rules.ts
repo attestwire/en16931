@@ -1,3 +1,4 @@
+import { dateFeedback } from "./date-feedback.js";
 import { COUNTRY_CODES_SET } from "./codelists/country.js";
 import { VAT_RATE_DECIMALS, effectiveRate, round2, roundTo } from "./totals.js";
 import { DEFAULT_INVOICE_TYPE_CODE, documentNoun, isCreditNote, xpathRoot } from "./document-type.js";
@@ -411,9 +412,10 @@ const baseInputRules: RuleFn[] = [
       : null,
 
   // BR-03: An Invoice shall have an Invoice issue date (BT-2).
-  (inv) => {
+  (inv, ctx) => {
     if (blank(inv.issueDate)) {
       return err({
+        ...dateFeedback("issueDate", inv.issueDate, ctx?.document),
         rule: "BR-03",
         field: "BT-2",
         severity: "fatal",
@@ -427,6 +429,7 @@ const baseInputRules: RuleFn[] = [
     }
     if (!ISO_DATE.test(inv.issueDate)) {
       return err({
+        ...dateFeedback("issueDate", inv.issueDate, ctx?.document),
         rule: "BR-03",
         field: "BT-2",
         severity: "fatal",

@@ -15,13 +15,40 @@ function notice(response) {
   return message && upgradeUrl ? { quotaNotice: { message, upgradeUrl } } : {};
 }
 
+// The JSON envelope includes the XML, warnings and ruleset in one metered call.
+// Never validate separately or retry after an uncertain response.
+export async function generateXmlWithDetails(invoice, options = {}) {
+  const { apiKey = globalThis.process?.env?.ATTESTWIRE_API_KEY, signal = AbortSignal.timeout(30000), checkMapping } = options;
+  if (!apiKey?.trim()) throw new Error('Set ATTESTWIRE_API_KEY on your server.');
+  if (!invoice || typeof invoice !== 'object' || Array.isArray(invoice) || ArrayBuffer.isView(invoice))
+    throw new TypeError('Expected an invoice object.');
+  if (checkMapping !== undefined && checkMapping !== 'erpnext')
+    throw new TypeError('Use checkMapping: "erpnext" or omit checkMapping. No request was sent.');
+  const query = checkMapping === 'erpnext' ? '?check_mapping=erpnext' : '';
+  const response = await fetch('https://api.attestwire.com/v1/generate' + query, {
+    method: 'POST', redirect: 'error', credentials: 'omit', signal,
+    headers: { ...operationHeaders(options, checkMapping ?? 'node-xml'), 'x-attestwire-client': 'node-sdk',
+      authorization: 'Bearer ' + apiKey.trim(), 'content-type': 'application/json' },
+    body: JSON.stringify(invoice),
+  });
+  const result = await response.json().catch(() => null);
+  if (!response.ok) throw new AttestwireError(response.status, result, response.headers.get('retry-after'));
+  if (typeof result?.xml !== 'string' || !result.xml.trimStart().startsWith('<') ||
+      !['ubl', 'cii'].includes(result.syntax) || !result.profile || !result.provenance?.ruleset ||
+      !Array.isArray(result.warnings) || !Array.isArray(result.information))
+    throw new Error('We couldn’t confirm the generated XML. Check your usage before trying again.');
+  // Gift and allowance notices can be informational, with no checkout link.
+  const message = response.headers.get('X-Quota-Notice');
+  return Object.assign(result, message ? { quotaNotice: { message } } : {}, notice(response));
+}
+
 export async function generatePdfWithDetails(invoice, options = {}) {
   const { apiKey = globalThis.process?.env?.ATTESTWIRE_API_KEY, pdf, signal = AbortSignal.timeout(30000) } = options;
   if (!apiKey?.trim()) throw new Error('Set ATTESTWIRE_API_KEY or explicitly use apiKey: "demo" with sample data.');
   if (!invoice || typeof invoice !== 'object' || Array.isArray(invoice))
     throw new TypeError('Expected an invoice object.');
   if (invoice.profile !== undefined && invoice.profile !== 'facturx-en16931')
-    throw new TypeError('Use the facturx-en16931 profile or omit profile for PDF output.');
+    throw new TypeError('Set profile to "facturx-en16931" or omit it to create a PDF. No request was sent.');
   const response = await fetch('https://api.attestwire.com/v1/generate?format=pdf', {
     method: 'POST', redirect: 'error', credentials: 'omit', signal,
     headers: { ...operationHeaders(options, 'node-pdf'), 'x-attestwire-client': 'node-sdk', authorization: 'Bearer ' + apiKey.trim(), 'content-type': 'application/json' },
@@ -77,7 +104,7 @@ export async function validate(document, options) {
   return check(document, pdf ? 'application/pdf' : 'application/xml', options);
 }
 
-const channels = ['woocommerce','shopify','vies','n8n','pdf-lib', 'e-invoice-eu', 'existing-pdf', 'batch', 'compare', 'france', 'node-pdf', 'node-validate', 'verify'];
+const channels = ['erpnext','woocommerce','shopify','vies','n8n','pdf-lib', 'e-invoice-eu', 'existing-pdf', 'batch', 'compare', 'france', 'node-pdf', 'node-validate', 'verify'];
 function operationHeaders(options, fallback) {
   if(options.gift && (options.prepaid||options.evaluation))throw Error('Select only one credit source.');
   if (options.evaluation && (options.prepaid || !['node-pdf','existing-pdf','pdf-lib','verify'].includes(fallback)))

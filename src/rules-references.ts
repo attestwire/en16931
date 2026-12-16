@@ -1,3 +1,4 @@
+import { dateFeedback } from "./date-feedback.js";
 import {
   COUNTRY_CODES_SET,
   CURRENCY_CODES_SET,
@@ -428,7 +429,7 @@ export const referenceRules: RuleFn[] = [
   // is not a well-formed calendar date is a validity failure in its own right
   // — the XPath raises rather than returning false, which is reported against
   // this same rule id.
-  (inv) => {
+  (inv, ctx) => {
     const period = inv.invoicingPeriod;
     if (!period) return null;
     const out: TeachingError[] = [];
@@ -442,6 +443,7 @@ export const referenceRules: RuleFn[] = [
       if (blank(value)) return false;
       if (isIsoDate(value)) return true;
       out.push({
+        ...dateFeedback(`invoicingPeriod.${element === "StartDate" ? "startDate" : "endDate"}`, value, ctx?.document),
         rule: "BR-29",
         field,
         severity: "fatal",
@@ -514,7 +516,7 @@ export const referenceRules: RuleFn[] = [
   // period end date (BT-135) are given, the end date shall be later or equal
   // to the start date. Same xs:date cast, same consequence for a malformed
   // value, reported under this rule id.
-  (inv) => {
+  (inv, ctx) => {
     const out: TeachingError[] = [];
     for (const [index, line] of linesOf(inv).entries()) {
       const period = line?.period;
@@ -529,6 +531,7 @@ export const referenceRules: RuleFn[] = [
         if (blank(value)) return false;
         if (isIsoDate(value)) return true;
         out.push({
+          ...dateFeedback(`lines[${index}].period.${element === "StartDate" ? "startDate" : "endDate"}`, value, ctx?.document),
           rule: "BR-30",
           field,
           severity: "fatal",

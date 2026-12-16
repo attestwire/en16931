@@ -48,6 +48,10 @@ node node_modules/@attestwire/en16931/examples/native/first-check.mjs
 
 It sends a fictional invoice to Attestwire using our shared demo key. You’ll see whether the invoice passed and which rules we used. This check won’t count toward your allowance.
 
+If your network reaches the shared limit of 30 demo documents a day, try again at 00:00 UTC or add `--local` to check the same invoice offline. The demo never switches to your personal key automatically.
+
+To check the example with your own allowance, [get a free API key](https://attestwire.com/pricing?via=npm_readme&utm_source=npm_readme&utm_campaign=npm_direct#keyform). Enter your email and select **Create my free API key**. Set `ATTESTWIRE_API_KEY` on your server and add `--use-key` to the command. A completed validation uses one document even if the invoice fails. Never put the key on the command line.
+
 On your Node server, set `ATTESTWIRE_API_KEY` in your environment. To compare a file with both engines, run this in the project where you installed the package. It sends the file to Attestwire once and uses one document for a completed check.
 
 ```sh
@@ -71,6 +75,33 @@ This sends the invoice to Attestwire. Keep keys out of browser code.
 Completed checks count even when invalid. [See XML, PDF and error handling](#switch-to-managed-validation).
 
 **Need a finished invoice PDF?** [Try a free Factur-X preview](https://api.attestwire.com/docs?utm_source=npm_readme&utm_campaign=pdf_preview#facturx-pdf) or [keep your existing PDF design](https://api.attestwire.com/docs?utm_source=npm_readme&utm_campaign=hosted_proof#hosted-proof) with Attestwire. The core library runs offline. Hosted processing is optional.
+
+## Date errors in forms
+
+Show the short explanation beside the date the person needs to change. For example, **February 2026 has only 28 days. Check the invoice issue date and enter it again.**
+
+```js
+import { validateInput, dateFieldErrors } from '@attestwire/en16931';
+
+const result = validateInput(invoice);
+for (const { inputPath, shortMessage } of dateFieldErrors(result)) {
+  console.log(inputPath, shortMessage);
+}
+```
+
+For JSON invoices, the helper returns one message per affected date field. Array positions start at zero. For XML and embedded invoice data, use the finding’s XPath and location when available. Keep `message` and `fix` for technical detail. Use `shortMessage ?? message` when displaying findings from different rules or older versions. A form with no date errors can still have other errors. Check `result.valid` before sending.
+
+## Generate XML in one request
+
+If you need XML, send your mapped invoice to Attestwire once. The service validates the input before generating UBL or CII. A successful generation uses one document. A rejected invoice (HTTP 422) uses none. Keep your key on your server.
+
+```js
+import { generateXmlWithDetails } from '@attestwire/en16931/hosted';
+
+const { xml, warnings, provenance } = await generateXmlWithDetails(invoice);
+```
+
+For ERPNext, pass `{ checkMapping: 'erpnext' }` as the second argument to flag two common mapping mistakes before generation. Map `due_date` to `dueDate` and `grand_total` to `declaredTotals.taxInclusiveAmount`. The amount still due can differ after prepayments and rounding. The option checks only these two field names. See [ERPNext mapping](https://api.attestwire.com/docs#erpnext).
 
 ## Test your integration locally
 
@@ -322,6 +353,7 @@ import { generatePdf } from '@attestwire/en16931/hosted';
 import { writeFile } from 'node:fs/promises';
 
 // Set ATTESTWIRE_API_KEY on the server. Use synthetic data with the shared demo key.
+// Set invoice.profile to 'facturx-en16931' or omit it. Other profiles fail before upload.
 const bytes = await generatePdf(invoice, { apiKey: 'demo' });
 await writeFile('preview.pdf', bytes);
 ```

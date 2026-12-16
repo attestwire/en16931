@@ -1543,7 +1543,7 @@ describe("every emitted TeachingError", () => {
         // Library limitations are ours, not the regulator's, and are documented
         // in the README rather than on a rule page.
         expect(error.docsUrl, where).toBe(
-          "https://github.com/attestwire/en16931#not-implemented-yet",
+          ("https://github.com/attestwire/en16931#" + (error.rule === "ATW-DATE-NOT-A-CALENDAR-DATE" ? "date-errors-in-forms" : "not-implemented-yet")),
         );
         continue;
       }

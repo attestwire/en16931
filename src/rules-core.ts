@@ -1,9 +1,9 @@
+import { dateFeedback, DATE_HELP, type DateInputPath } from "./date-feedback.js";
 import { DEFAULT_INVOICE_TYPE_CODE } from "./generate.js";
 import { usableDefects } from "./declared-totals.js";
 import { AmountRangeError, lineNetAmount } from "./totals.js";
 import {
   DOCS,
-  LIMITS_DOCS,
   allowanceChargesOf,
   blank,
   decimalPlaces,
@@ -488,18 +488,19 @@ export const coreRules: RuleFn[] = [
   // Peppol states the rule explicitly, so on that profile we report its id;
   // elsewhere the finding is ours, because core EN 16931 leaves it to the
   // schema and there is no BR-* to cite.
-  (inv) => {
+  (inv, ctx) => {
     const out: TeachingError[] = [];
     const check = (
       value: string | undefined,
       field: `BT-${number}`,
       label: string,
-      setter: string,
+      setter: DateInputPath,
       xpath: string,
     ) => {
       if (blank(value) || isIsoDate(value)) return;
       const peppol = isPeppol(inv);
       out.push({
+        ...dateFeedback(setter, value, ctx?.document),
         rule: peppol ? "PEPPOL-EN16931-F001" : "ATW-DATE-NOT-A-CALENDAR-DATE",
         field,
         severity: "fatal",
@@ -511,7 +512,7 @@ export const coreRules: RuleFn[] = [
         fix: `Set ${setter} to an ISO 8601 calendar date — four-digit year, two-digit month, two-digit day, separated by hyphens, with no time part and no timezone. If you are formatting a JavaScript Date, note that toISOString() appends a time part that must be trimmed, and that it converts to UTC first, which can move the date by a day.`,
         example: `"${setter.split(".").pop()}": "2026-07-31"`,
         xpath,
-        docsUrl: peppol ? `${DOCS}/PEPPOL-EN16931-F001` : LIMITS_DOCS,
+        docsUrl: peppol ? `${DOCS}/PEPPOL-EN16931-F001` : DATE_HELP,
       });
     };
 

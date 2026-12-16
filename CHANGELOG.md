@@ -5,6 +5,19 @@ All notable changes to `@attestwire/en16931`.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.8.0] — 2026-12-16
+
+### Added
+
+- Show concise date corrections with `dateFieldErrors(result)`. Existing detailed findings remain available.
+- Generate XML and receive validation warnings in one call with `generateXmlWithDetails`. ERPNext field checks are optional.
+- Use `--local` for an offline first check or `--use-key` to use your own allowance. The default still uses fictional data and the shared demo key.
+
+### Fixed
+
+- The first-check example explains when to retry after a limit and keeps credentials out of error output.
+- An incompatible PDF profile now explains how to correct the request before upload.
+
 ## [1.7.2] — 2026-12-16
 
 ### Changed

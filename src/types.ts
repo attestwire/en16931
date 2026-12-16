@@ -28,6 +28,10 @@ export interface TeachingError {
   severity: Severity;
   /** Plain-English statement of what the regulation requires and why this input fails it. */
   message: string;
+  /** JSON date field to highlight, with zero-based array indexes. */
+  inputPath?: import("./date-feedback.js").DateInputPath;
+  /** Form message. Keep message and fix available for developer diagnostics. */
+  shortMessage?: string;
   /** Concrete, actionable fix ("set buyerReference to the Leitweg-ID your client gave you"). */
   fix: string;
   /**

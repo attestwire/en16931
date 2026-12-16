@@ -91,7 +91,7 @@
         0
       ],
       "parameters": {
-        "jsCode": "const rows=$input.all();if(rows.some(x=>typeof x.json.valid!=='boolean'))throw Error('No verdict');return [{json:{documents:rows.length,rejected:rows.filter(x=>!x.json.valid).length}}];"
+        "jsCode": "const rows=$input.all();if(rows.some(x=>typeof x.json.valid!=='boolean'))throw Error('No verdict');return [{json:{corrections:rows.flatMap(({json:r},i)=>(r.errors||[]).filter(e=>e.shortMessage).map(e=>({position:i+1,rule:e.rule,message:e.shortMessage}))),documents:rows.length,rejected:rows.filter(x=>!x.json.valid).length}}];"
       }
     }
   ],

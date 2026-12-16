@@ -27,6 +27,21 @@ export interface ManagedValidation extends ValidationResult {
   provenance: { engine: string; engine_version: string; ruleset: string; profile: string | null };
   findings_truncated?: { total: number; returned: number; cap: number };
 }
+export type XmlGenerationOptions = Omit<ValidationOptions, 'integration' | 'evaluation'> & {
+  integration?: Options['integration'] | 'erpnext';
+  checkMapping?: 'erpnext';
+};
+export interface GeneratedXml extends Pick<ManagedValidation, 'profile' | 'warnings' | 'information' | 'provenance' | 'findings_truncated'> {
+  xml: string;
+  syntax: 'ubl' | 'cii';
+  note?: string;
+  profile_choice?: { requested: 'auto'; profile: InvoiceInput['profile']; rule: string; reason: string };
+  quotaNotice?: { message: string; upgradeUrl?: string };
+}
+export declare function generateXmlWithDetails(
+  invoice: Omit<InvoiceInput, 'profile'> & { profile: InvoiceInput['profile'] | 'auto' },
+  options?: XmlGenerationOptions,
+): Promise<GeneratedXml>;
 export declare function validateInput(invoice: InvoiceInput, options?: ValidationOptions): Promise<ManagedValidation>;
 export type XmlValidationOptions = ValidationOptions & { mode?: 'strict' | 'kosit' };
 export declare function validate(document: string | Uint8Array, options?: XmlValidationOptions): Promise<ManagedValidation & {

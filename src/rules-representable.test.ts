@@ -22,6 +22,8 @@ describe("the input type check", () => {
       "example",
       "fix",
       "message",
+      "shortMessage",
+      "inputPath",
       "xpath",
       "path",
       "attachment",

@@ -1316,7 +1316,7 @@ describe("teaching-error quality invariants", () => {
         // are documented in the README instead of on a per-rule page.
         expect(e.docsUrl).toBe(
           e.rule.startsWith("ATW-")
-            ? "https://github.com/attestwire/en16931#not-implemented-yet"
+            ? ("https://github.com/attestwire/en16931#" + (e.rule === "ATW-DATE-NOT-A-CALENDAR-DATE" ? "date-errors-in-forms" : "not-implemented-yet"))
             : `https://attestwire.com/rules/${e.rule}`,
         );
         // A message that teaches is a sentence, not a label.

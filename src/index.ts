@@ -1,4 +1,5 @@
 export * from "./types.js";
+export { dateFieldErrors, type DateFieldError, type DateInputPath } from "./date-feedback.js";
 export { runInputRules, inputRules } from "./rules.js";
 export {
   generateXRechnungUBL,

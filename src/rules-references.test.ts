@@ -1054,7 +1054,7 @@ describe("every finding this family emits", () => {
         // per-rule page — there is no regulator page to point at.
         expect(finding.docsUrl).toBe(
           finding.rule.startsWith("ATW-")
-            ? "https://github.com/attestwire/en16931#not-implemented-yet"
+            ? ("https://github.com/attestwire/en16931#" + (finding.rule === "ATW-DATE-NOT-A-CALENDAR-DATE" ? "date-errors-in-forms" : "not-implemented-yet"))
             : `https://attestwire.com/rules/${finding.rule}`,
         );
         expect(finding.xpath.startsWith("/ubl:Invoice")).toBe(true);
