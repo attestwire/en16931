@@ -79,10 +79,24 @@ export async function validate(document, options) {
 
 const channels = ['pdf-lib', 'e-invoice-eu', 'existing-pdf', 'batch', 'compare', 'france', 'node-pdf', 'node-validate', 'verify'];
 function operationHeaders(options, fallback) {
+  if (options.evaluation && (options.prepaid || !['node-pdf','existing-pdf','pdf-lib','verify'].includes(fallback)))
+    throw new Error('Evaluation requires PDF generation, layout or verification without prepaid credits.');
   return {
     'x-attestwire-integration': channels.includes(options.integration) ? options.integration : fallback,
+    ...(options.evaluation === true ? {'attestwire-evaluation':'use'} : {}),
     ...(options.prepaid === true ? { 'attestwire-credits': 'use' } : {}),
   };
+}
+
+// Explicit account lookup only. Never starts a purchase or sends a code.
+export async function productionOptions({apiKey=globalThis.process?.env?.ATTESTWIRE_API_KEY,signal=AbortSignal.timeout(15000)}={}) {
+  if(!apiKey?.trim()) throw new Error('Set ATTESTWIRE_API_KEY on your server.');
+  const response=await fetch('https://api.attestwire.com/v1/incentives',{method:'POST',redirect:'error',credentials:'omit',signal,
+    headers:{authorization:'Bearer '+apiKey.trim(),'content-type':'application/json','x-attestwire-client':'node-sdk'},
+    body:JSON.stringify({action:'view'})});
+  if(!response.ok) throw new AttestwireError(response.status,await response.json().catch(()=>null),response.headers.get('retry-after'));
+  const {choices,mini,trial,evaluation,checklist}=await response.json();
+  return {choices,mini,trial,evaluation,checklist};
 }
 
 export async function compareValidation(input, options = {}) {

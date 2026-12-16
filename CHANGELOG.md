@@ -5,6 +5,12 @@ All notable changes to `@attestwire/en16931`.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.4.0] — 2026-12-15
+
+Check account options from Node with productionOptions(). Use evaluation
+units explicitly on supported hosted methods after verifying eligibility.
+Local checks stay offline. Existing plans and prepaid balances are unchanged.
+
 ## [1.3.1] — 2026-12-15
 
 Compare local and managed verdicts with the new optional one-file example.
@@ -2632,6 +2638,7 @@ that explains itself.
   splits advisory rules into `warnings` so they never block a build.
 - Test files are excluded from `dist`.
 
+[1.4.0]: https://github.com/attestwire/en16931/releases/tag/v1.4.0
 [1.3.1]: https://github.com/attestwire/en16931/releases/tag/v1.3.1
 [1.3.0]: https://github.com/attestwire/en16931/releases/tag/v1.3.0
 [1.2.0]: https://github.com/attestwire/en16931/releases/tag/v1.2.0

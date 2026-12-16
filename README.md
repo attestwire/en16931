@@ -50,6 +50,19 @@ Completed checks count even when invalid. [See XML, PDF and error handling](#swi
 
 **Need a finished invoice PDF?** [Try a free Factur-X preview](https://api.attestwire.com/docs?utm_source=npm_readme&utm_campaign=pdf_preview#facturx-pdf) or [keep your existing PDF design](https://api.attestwire.com/docs?utm_source=npm_readme&utm_campaign=hosted_proof#hosted-proof) with Attestwire. The core library runs offline. Hosted processing is optional.
 
+## Test production features with your existing key
+
+[Check your options](https://attestwire.com/pricing?utm_source=npm_readme#upgrade) for the current account. Some free accounts can verify their email to try three clean PDF generations, two layout conversions and two independent checks over seven days. No card or automatic renewal. Availability varies by account.
+
+```js
+import { productionOptions } from '@attestwire/en16931/hosted';
+
+const { trial, choices } = await productionOptions();
+console.log(trial?.remaining, choices);
+```
+
+This explicit account lookup uses your server-side `ATTESTWIRE_API_KEY`. It sends no invoice and creates no checkout. Once confirmed, pass `{ evaluation: true }` to generatePdf, preserveLayout or verify. Keep the processor opt-in for layout and verification and review [processing terms](https://api.attestwire.com/docs#hosted-proof). Never combine evaluation with prepaid. An expired or depleted evaluation will not silently spend a purchased credit.
+
 ## Why strict validation and KoSIT can disagree
 
 [Try your own XML in the browser](https://attestwire.com/playground#own).

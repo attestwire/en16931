@@ -2,6 +2,7 @@ export interface QuotaNotice { message: string; upgradeUrl: string }
 export interface Options {
   apiKey?: string;
   prepaid?: boolean;
+  evaluation?: boolean;
   integration?: 'pdf-lib' | 'e-invoice-eu' | 'existing-pdf';
   signal?: AbortSignal;
   pdf?: { language?: 'en' | 'de' | 'fr'; logo?: string; paymentQr?: boolean; paymentLink?: string };
@@ -52,4 +53,10 @@ export declare function lookupFrenchCompany(id: string, options?: ValidationOpti
 }>;
 export declare function checkFrenchInvoice(invoice: import('../dist/index.js').FrenchInput, billingContext: string): Promise<{
   passed: boolean; findings: import('../dist/index.js').FrenchFinding[];
+}>;
+
+export declare function productionOptions(options?: Pick<Options,'apiKey'|'signal'>): Promise<{
+  choices: Array<{plan:string;kind:'intro'|'annual'|'bridge';price:string;renew:number;until?:number}>;
+  mini?:boolean; evaluation?:boolean; trial?:{until:number;remaining:Record<'pdf'|'layout'|'verify',number>} | null;
+  checklist?:Record<string,boolean> | null;
 }>;
