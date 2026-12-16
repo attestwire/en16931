@@ -640,3 +640,43 @@ describe("the Factur-X container's own findings", () => {
     expect(validate(fixture("facturx/facturx-en16931-einfach.pdf")).valid).toBe(true);
   });
 });
+
+describe("XRechnung compatibility estimate", () => {
+  const cii = text("xrechnung-cii-minimal.xml");
+  const ubl = text("xrechnung-ubl-minimal.xml");
+  const options = { mode: "kosit" } as const;
+  it("explains impossible days without changing the default verdict", () => {
+    for (const day of ["20260229","20250229","20260230","20260431","21000229"]) {
+      const input = cii.replace("20260809", day);
+      expect(validate(input).valid).toBe(false);
+      const strict = validate(input, { mode: "strict" });
+      expect(strict.valid).toBe(false);
+      const result = validate(input, options);
+      expect(result.verdicts).toMatchObject({ strictValid:false,kositAccepted:true });
+      expect(result.valid).toBe(true);
+      expect(result.warnings.some(w => w.message.includes("does not exist"))).toBe(true);
+    }
+    expect(validate(cii.replace("20260809","20260229"),options).verdicts?.explanation).toContain("2026 is not a leap year");
+    expect(validate(cii.replace("20260809","20240229"),options).verdicts?.strictValid).toBe(true);
+  });
+  it("does not relax UBL dates, malformed CII dates or unrelated findings", () => {
+    for (const day of ["2026-02-29","20261301","20260232","20260100"])
+      expect(validate(cii.replace("20260809",day),options).valid).toBe(false);
+    expect(validate(ubl.replace("2026-08-09","2026-02-29"),options).valid).toBe(false);
+    const mixed = validate(ubl.replace("2026-08-09","2026-02-29").replace("HUR","XYZ999"),options);
+    expect(mixed.verdicts?.kositAccepted).toBe(false);
+    expect(mixed.verdicts?.explanation).toContain("UBL requires a real calendar date");
+    expect(mixed.verdicts?.explanation).toContain("2026 is not a leap year");
+    expect(validate(cii.replace("xrechnung_3.0","xrechnung_2.3").replace("HUR","XYZ999"),options).verdicts?.kositAccepted).toBeNull();
+    expect(validate(facturX(bytes(cii.replace("HUR","XYZ999"))),options).valid).toBe(false);
+  });
+  it("reports the strict error as a warning under KoSIT in both syntaxes", () => {
+    for (const doc of [cii,ubl]) {
+      const input = doc.replace("HUR","XYZ999");
+      expect(validate(input).verdicts).toBeUndefined();
+      const result = validate(input, options);
+      expect(result.valid).toBe(true);
+      expect(result.warnings.find(f => f.rule === "BR-CL-23")?.message).toContain("XYZ999");
+    }
+  });
+});

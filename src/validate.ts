@@ -39,9 +39,11 @@ import { parseUblTree, type ParsedInvoice, type UnmappedElement } from "./parse.
 import { runDocumentRules } from "./rules.js";
 import type { BusinessTerm, InvoiceInput, Profile, TeachingError } from "./types.js";
 import { decodeXml, type UndecodableXml } from "./xml-decode.js";
-import { parseXml, type XmlElement, type XmlLimits } from "./xml-parse.js";
+import { attr, parseXml, type XmlElement, type XmlLimits } from "./xml-parse.js";
 
 export interface ValidateOptions {
+  /** Opt into both verdicts. Only XRechnung 3.0 XML has a KoSIT estimate. */
+  mode?: "strict" | "kosit";
   /**
    * Judge the document against this profile instead of the one it declares.
    * A profile in the other syntax adds a warning, because the answer is then
@@ -68,6 +70,14 @@ export type DocumentFinding = Omit<TeachingError, "field" | "docsUrl"> & {
 };
 
 export interface DocumentValidation {
+  /** Only on explicit mode selection for readable documents. Never an official validation report. */
+  verdicts?: {
+    mode: "strict" | "kosit";
+    strictValid: boolean;
+    kositAccepted: boolean | null;
+    configuration: string;
+    explanation: string;
+  };
   /** False when any finding is fatal, including "this could not be read". */
   valid: boolean;
   /** Null when the document could not be read. */
@@ -133,6 +143,8 @@ export function validate(
   document: string | Uint8Array | ArrayBuffer,
   options: ValidateOptions = {},
 ): DocumentValidation {
+  if (options.mode !== undefined && options.mode !== "strict" && options.mode !== "kosit")
+    throw new TypeError("Validation mode must be strict or kosit.");
   let xml: string;
   let container: string | null = null;
   let extracted: FacturXExtraction | undefined;
@@ -260,7 +272,13 @@ export function validate(
     });
   }
 
+  const verdicts = options.mode === undefined ? undefined : assess(
+    findings, options.mode, root, invoice, syntax,
+    container === null && invoice.profile === parsed.invoice.profile &&
+    parsed.customizationId?.trim() === "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0",
+  );
   return {
+    ...(verdicts ? { verdicts } : {}),
     valid: findings.every((f) => f.severity !== "fatal"),
     syntax,
     profile: invoice.profile,
@@ -276,6 +294,68 @@ export function validate(
 }
 
 // ---------------------------------------------------------------------------
+
+// XRechnung 3.0.2, scenarios.xml and CII-DT-097. Keep strict findings
+// intact unless the caller explicitly selects the compatibility estimate.
+function assess(findings: DocumentFinding[], mode: "strict" | "kosit", root: XmlElement,
+  invoice: InvoiceInput, syntax: "cii" | "ubl", declared: boolean): NonNullable<DocumentValidation["verdicts"]> {
+  const strictValid = !findings.some(f => f.severity === "fatal");
+  const configuration = "KoSIT 1.6.3 / XRechnung 3.0.2";
+  if (!declared || invoice.profile !== "xrechnung-" + syntax)
+    return { mode: "strict", configuration, strictValid, kositAccepted: null,
+      explanation: "Only standalone XRechnung 3.0 UBL or CII XML supports this estimate. Strict validation applies." };
+
+  const reasons = new Set<string>();
+  let kositAccepted = true;
+  let blockingDate = "";
+  for (const f of findings) {
+    if (f.severity !== "fatal") continue;
+    let reason = "";
+    if (f.rule === "BR-CL-23")
+      reason = "The unit code is outside the permitted list. Strict validation rejects it. KoSIT treats BR-CL-23 as a warning. Use the code for the actual unit, such as HUR for hours.";
+    if (f.rule === "BR-CL-21")
+      reason = "The item identifier uses an unrecognised scheme. Strict validation rejects it. KoSIT treats BR-CL-21 as a warning. Check the scheme against ISO 6523.";
+    if (f.rule === "ATW-DATE-NOT-A-CALENDAR-DATE" && f.field === "BT-2") {
+      const child = (el: XmlElement | undefined, ns: string, name: string) =>
+        el?.children.find(c => c.namespace === ns && c.local === name);
+      const { rsm, ram, udt } = CII_NAMESPACES;
+      const date = child(child(child(root, rsm, "ExchangedDocument"), ram, "IssueDateTime"), udt, "DateTimeString");
+      // Check the original lexical form. The normalised model alone cannot
+      // distinguish 20260229 from a malformed, hyphenated CII date.
+      const issue = syntax === "ubl" ? invoice.issueDate.replace(/-/g, "") : date?.text.trim() ?? "";
+      if ((syntax === "ubl" || (date && attr(date, "format") === "102")) && /^[0-9]{4}(0[1-9]|1[0-2])(0[1-9]|[12][0-9]|3[01])$/.test(issue) && /^\d{4}-\d{2}-\d{2}$/.test(invoice.issueDate)) {
+        const [year = 0, month = 0, day = 0] = invoice.issueDate.split("-").map(Number);
+        const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+        const last = [0,31,leap ? 29 : 28,31,30,31,30,31,31,30,31,30,31][month] ?? 31;
+        if (year > 0 && day > last) {
+          const name = "January February March April May June July August September October November December".split(" ")[month - 1];
+          const why = month === 2 && !leap ? year + " is not a leap year, so February has only 28 days." :
+            name + " " + year + " has only " + last + " days.";
+          const detail = name + " " + day + ", " + year + " does not exist. " + why;
+          if (syntax === "ubl") {
+            kositAccepted = false;
+            blockingDate = detail + " UBL requires a real calendar date. Both checks reject it.";
+            f.message = blockingDate;
+            f.fix = "Confirm the issue date on the original invoice and enter it as YYYY-MM-DD.";
+            continue;
+          }
+          reason = detail +
+            " Strict validation checks the calendar. KoSIT’s CII rule checks the eight digits and allows days 01 through 31 in every month. Confirm the actual issue date before sending.";
+          f.message = reason;
+          f.fix = "Check the source invoice and enter its actual issue date in YYYYMMDD format.";
+        }
+      }
+    }
+    if (!reason) { kositAccepted = false; continue; }
+    if (reasons.size < 5) reasons.add(reason);
+    if (f.rule !== "ATW-DATE-NOT-A-CALENDAR-DATE") f.message = reason + " " + f.message;
+    if (mode === "kosit") f.severity = "warning";
+  }
+  if (blockingDate) reasons.add(blockingDate);
+  else if (reasons.size && !kositAccepted) reasons.add("Other errors still block acceptance.");
+  return { mode, strictValid, kositAccepted, configuration,
+    explanation: reasons.size ? [...reasons].join(" ") : "The strict verdict and the KoSIT estimate agree." };
+}
 
 function unreadable(rule: string, message: string, fix: string, error?: Error & { code: string }): DocumentValidation {
   const result: DocumentValidation = {

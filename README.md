@@ -40,6 +40,33 @@ Completed checks count even when invalid. [See XML, PDF and error handling](#swi
 
 **Need a finished invoice PDF?** [Try a free Factur-X preview](https://api.attestwire.com/docs?utm_source=npm_readme&utm_campaign=pdf_preview#facturx-pdf) or [keep your existing PDF design](https://api.attestwire.com/docs?utm_source=npm_readme&utm_campaign=hosted_proof#hosted-proof) with Attestwire. The core library runs offline. Hosted processing is optional.
 
+## Why strict validation and KoSIT can disagree
+
+[Try your own XML in the browser](https://attestwire.com/playground#own).
+Use strict validation for issuing invoices. To estimate how KoSIT will assess
+an XRechnung 3.0 XML file, choose a mode explicitly. Both verdicts come from one check.
+
+```js
+import { validate } from '@attestwire/en16931'
+import { readFile } from 'node:fs'
+const result = validate(await readFile('invoice.xml'), { mode: 'kosit' })
+console.log(result.valid, result.verdicts, result.warnings)
+```
+
+Use `mode: 'strict'` to keep strict errors and see the estimate too. Omitting
+the option keeps the existing response. For managed checks import from
+`@attestwire/en16931/hosted` and await the call. Use XML without a saved record.
+
+- February 29, 2026 does not exist. KoSIT's CII format 102 check allows days 01–31 in every month. UBL requires a real date. Confirm the actual issue date.
+- XRechnung treats unrecognised units (BR-CL-23) and item ID schemes (BR-CL-21) as warnings. Correct the code even if the file passes.
+
+`verdicts.strictValid` and `verdicts.kositAccepted` are separate. Outside
+standalone XRechnung 3.0 XML the estimate is null on readable local documents
+and strict rules apply. Unreadable files have no estimate. Compatibility mode
+only changes these specific findings, including impossible CII issue dates.
+It models KoSIT 1.6.3 with XRechnung 3.0.2. For an actual KoSIT run,
+use [hosted verification](https://api.attestwire.com/docs#hosted-proof).
+
 ## Keep your existing PDF workflow
 
 [Compare a synthetic invoice locally and online](https://attestwire.com/pricing?utm_source=npm_readme&utm_content=compare#compare).

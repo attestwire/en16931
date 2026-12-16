@@ -18,7 +18,7 @@ export declare function generatePdfWithDetails(invoice: object, options?: Option
   bytes: Uint8Array; preview: boolean; upgradeUrl: string | null;
 }>;
 
-import type { InvoiceInput, ValidationResult } from '../dist/index.js';
+import type { InvoiceInput, ValidationResult, DocumentValidation } from '../dist/index.js';
 export type ValidationOptions = Omit<Options, 'pdf'>;
 export interface ManagedValidation extends ValidationResult {
   quotaNotice?: QuotaNotice;
@@ -26,7 +26,9 @@ export interface ManagedValidation extends ValidationResult {
   findings_truncated?: { total: number; returned: number; cap: number };
 }
 export declare function validateInput(invoice: InvoiceInput, options?: ValidationOptions): Promise<ManagedValidation>;
-export declare function validate(document: string | Uint8Array, options?: ValidationOptions): Promise<ManagedValidation & {
+export type XmlValidationOptions = ValidationOptions & { mode?: 'strict' | 'kosit' };
+export declare function validate(document: string | Uint8Array, options?: XmlValidationOptions): Promise<ManagedValidation & {
+  verdicts?: DocumentValidation['verdicts'];
   syntax: 'ubl' | 'cii'; customizationId: string | null; profileId: string | null;
   container: unknown; unmapped: unknown[];
 }>;
@@ -34,8 +36,8 @@ export declare function validate(document: string | Uint8Array, options?: Valida
 export type ProofOptions = ValidationOptions & { processor: 'hostup-no-dpa'; allowImage?: boolean };
 type PdfSource = Uint8Array | { save(): Promise<Uint8Array> };
 type Xml = string | Uint8Array;
-export declare function compareValidation(input: InvoiceInput | Xml, options?: ValidationOptions): Promise<{
-  local: {valid: boolean; rules: string[]}; hosted: ManagedValidation; sameVerdict: boolean;
+export declare function compareValidation(input: InvoiceInput | Xml, options?: XmlValidationOptions): Promise<{
+  local: {valid: boolean; rules: string[]}; hosted: ManagedValidation & { verdicts?: DocumentValidation["verdicts"] }; sameVerdict: boolean;
 }>;
 export declare function preserveLayout(pdf: PdfSource, xml: Xml, options: ProofOptions): Promise<{ bytes: Uint8Array; layout: 'original' | 'image' }>;
 export declare function verifyHosted(data: Xml, options: ProofOptions): Promise<{

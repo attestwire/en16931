@@ -47,12 +47,16 @@ export async function generatePdf(invoice, options) {
 async function check(body, contentType, options = {}) {
   const { apiKey = globalThis.process?.env?.ATTESTWIRE_API_KEY, signal = AbortSignal.timeout(30000) } = options;
   if (!apiKey?.trim()) throw new Error('Set ATTESTWIRE_API_KEY on your server.');
-  const response = await fetch('https://api.attestwire.com/v1/validate', {
+  const mode = options.mode;
+  if (mode !== undefined && (!['strict','kosit'].includes(mode) || contentType !== 'application/xml'))
+    throw new TypeError('Choose strict or kosit for XML documents only.');
+  const response = await fetch('https://api.attestwire.com/v1/validate' + (mode ? '?mode=' + mode : ''), {
     method: 'POST', redirect: 'error', credentials: 'omit', signal, body,
     headers: { ...operationHeaders(options, 'node-validate'), authorization: 'Bearer ' + apiKey.trim(), 'content-type': contentType, 'x-attestwire-client': 'node-sdk' },
   });
   const result = await response.json().catch(() => null);
   if (!response.ok) throw new AttestwireError(response.status, result, response.headers.get('retry-after'));
+  if (mode && !result?.verdicts) throw new Error('The server did not return the requested verdicts.');
   if (typeof result?.valid !== 'boolean' || !result.provenance?.ruleset ||
       !['errors', 'warnings', 'information'].every(k => Array.isArray(result[k])))
     throw new Error('Malformed Attestwire validation response.');
@@ -84,7 +88,7 @@ function operationHeaders(options, fallback) {
 export async function compareValidation(input, options = {}) {
   const local = await import('../dist/index.js');
   const file = typeof input === 'string' || input instanceof Uint8Array;
-  const baseline = file ? local.validate(input) : local.validateInput(input);
+  const baseline = file ? local.validate(input, { mode: options.mode }) : local.validateInput(input);
   const hosted = await (file ? validate : validateInput)(input, { ...options, integration: 'compare' });
   const ids = r => [...new Set(r.errors.map(e => e.rule))].sort();
   return { local: { valid: baseline.valid, rules: ids(baseline) }, hosted,
