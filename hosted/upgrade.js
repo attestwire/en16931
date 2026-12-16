@@ -49,6 +49,21 @@ export async function upgrade(args, version) {
     }
     if (command === '--compare' && input && files.length) {
       // The user selects a trusted, already installed package. Never download or install one.
+      const {baseline:oldVersion,changed}=await comparison(input,files,version);
+      console.log(JSON.stringify({ baseline: oldVersion, candidate: version, checked: files.length, changed }));
+      return changed.length ? 1 : 0;
+    }
+    console.error('Use --check-updates [x.y.z] or --compare <trusted-old-package-directory> <fixture>...');
+    return 2;
+  } catch {
+    console.error(command === '--check-updates'
+      ? 'Cannot verify accuracy notices. Check the stable version and feed availability.'
+      : 'Comparison incomplete. Verify the trusted baseline package and XML, PDF or JSON fixtures.');
+    return 2;
+  }
+}
+
+export async function comparison(input,files,version){
       const old = JSON.parse(readFileSync(resolve(input, 'package.json'), 'utf8'));
       if (old.name !== '@attestwire/en16931') throw Error('Unexpected baseline package.');
       parts(old.version);
@@ -63,15 +78,5 @@ export async function upgrade(args, version) {
         const next = snapshot(candidate, bytes, suffix === '.json');
         if (JSON.stringify(previous) !== JSON.stringify(next)) changed.push({ position: i + 1, previous, next });
       }
-      console.log(JSON.stringify({ baseline: old.version, candidate: version, checked: files.length, changed }));
-      return changed.length ? 1 : 0;
-    }
-    console.error('Use --check-updates [x.y.z] or --compare <trusted-old-package-directory> <fixture>...');
-    return 2;
-  } catch {
-    console.error(command === '--check-updates'
-      ? 'Cannot verify accuracy notices. Check the stable version and feed availability.'
-      : 'Comparison incomplete. Verify the trusted baseline package and XML, PDF or JSON fixtures.');
-    return 2;
-  }
+  return {baseline:old.version,candidate:version,checked:files.length,changed};
 }

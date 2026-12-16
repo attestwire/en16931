@@ -3,7 +3,7 @@
 // real process. The version is read from package.json at run time so the CLI
 // cannot report a different version from the one npm installed.
 
-import { readFileSync } from "node:fs";
+import { readFileSync, existsSync } from "node:fs";
 
 import { main } from "./cli.js";
 
@@ -15,7 +15,10 @@ const color =
   Boolean(process.stdout.isTTY) && !("NO_COLOR" in process.env) && process.env.TERM !== "dumb";
 
 const args = process.argv.slice(2);
-if (args[0] === "--check-updates" || args[0] === "--compare") {
+if (["readiness","regression","impact","migrate"].includes(args[0] ?? "") && !existsSync(args[0] ?? "")) {
+  const {tools} = await import("../hosted/tools.js");
+  process.exitCode = await tools(args, version);
+} else if (args[0] === "--check-updates" || args[0] === "--compare") {
   // Keep network and cross-version code out of ordinary validation.
   const { upgrade } = await import("../hosted/upgrade.js");
   process.exitCode = await upgrade(args, version);

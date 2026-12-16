@@ -79,11 +79,13 @@ export async function validate(document, options) {
 
 const channels = ['pdf-lib', 'e-invoice-eu', 'existing-pdf', 'batch', 'compare', 'france', 'node-pdf', 'node-validate', 'verify'];
 function operationHeaders(options, fallback) {
+  if(options.gift && (options.prepaid||options.evaluation))throw Error('Select only one credit source.');
   if (options.evaluation && (options.prepaid || !['node-pdf','existing-pdf','pdf-lib','verify'].includes(fallback)))
     throw new Error('Evaluation requires PDF generation, layout or verification without prepaid credits.');
   return {
     'x-attestwire-integration': channels.includes(options.integration) ? options.integration : fallback,
     ...(options.evaluation === true ? {'attestwire-evaluation':'use'} : {}),
+    ...(options.gift===true ? {'attestwire-credits':'gift'} : {}),
     ...(options.prepaid === true ? { 'attestwire-credits': 'use' } : {}),
   };
 }
@@ -95,8 +97,8 @@ export async function productionOptions({apiKey=globalThis.process?.env?.ATTESTW
     headers:{authorization:'Bearer '+apiKey.trim(),'content-type':'application/json','x-attestwire-client':'node-sdk'},
     body:JSON.stringify({action:'view'})});
   if(!response.ok) throw new AttestwireError(response.status,await response.json().catch(()=>null),response.headers.get('retry-after'));
-  const {choices,mini,trial,evaluation,checklist}=await response.json();
-  return {choices,mini,trial,evaluation,checklist};
+  const {choices,mini,trial,evaluation,checklist,gift,growth}=await response.json();
+  return {choices,mini,trial,evaluation,checklist,gift,growth};
 }
 
 export async function compareValidation(input, options = {}) {
@@ -114,6 +116,7 @@ async function operation(path, body, type, options, channel) {
   if (!apiKey?.trim()) throw new Error('Set ATTESTWIRE_API_KEY on your server.');
   const headers = { ...operationHeaders(options, channel), 'x-attestwire-client': 'node-sdk',
     authorization: 'Bearer ' + apiKey.trim() };
+  if(path==='verify' && options.shareReceipt===true)headers['attestwire-receipt']='share';
   if (type) headers['content-type'] = type;
   if (path !== 'recipient') {
     if (options.processor !== 'hostup-no-dpa') throw new Error('Explicit HostUp consent required. Unavailable under existing DPAs.');

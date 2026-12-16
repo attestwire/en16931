@@ -50,6 +50,25 @@ Completed checks count even when invalid. [See XML, PDF and error handling](#swi
 
 **Need a finished invoice PDF?** [Try a free Factur-X preview](https://api.attestwire.com/docs?utm_source=npm_readme&utm_campaign=pdf_preview#facturx-pdf) or [keep your existing PDF design](https://api.attestwire.com/docs?utm_source=npm_readme&utm_campaign=hosted_proof#hosted-proof) with Attestwire. The core library runs offline. Hosted processing is optional.
 
+## Test your integration locally
+
+Run these commands from a project with this package installed. The default readiness run tests the bundled validator. Supply your own trusted adapter to exercise your integration. It must export a default function accepting XML and returning a boolean or an object with `valid`, optionally asynchronously.
+
+```sh
+npx en16931 readiness
+npx en16931 readiness --adapter ./my-validator.mjs
+npx en16931 regression broken.xml fixed.xml invoice.test.mjs
+node --test invoice.test.mjs
+npx en16931 impact ./trusted-old-package invoices/*.xml
+npx en16931 migrate other integration.js invoice.xml valid
+```
+
+Regression writes a new test using synthetic data for a supported date, buyer reference, identifier, payable or VAT error. Impact runs a trusted installed version against the current version and reports changed rule IDs by file position. Migration reads source locally without running it. Choose `pdf-lib`, `e-invoice-eu` or `other` and supply the prior verdict (`valid` or `invalid`). Compare in the [browser](https://attestwire.com/playground#own) or add [CI checks](https://github.com/attestwire/validate-einvoice-action). Differences exit 1, incomplete runs exit 2.
+
+For recurring impact checks, run `npx en16931 --check-updates` in scheduled CI. It fetches only the public advisory feed. When testing a new version, keep the previous package installed in a trusted separate directory and run `impact` on your fixture set with the new CLI. A changed verdict or finding set fails the check and prints the affected file positions.
+
+For an optional 30-day verification link pass `shareReceipt: true` to `verifyHosted` with the usual processor consent. Anyone with the link can see the file fingerprint and outcomes. [Revoke a receipt](https://api.attestwire.com/docs#production-tools). Check [your account](https://attestwire.com/pricing#upgrade) for milestone offers and savings. Pass `gift: true` on supported individual requests to spend bonus credits separately.
+
 ## Test production features with your existing key
 
 [Check your options](https://attestwire.com/pricing?utm_source=npm_readme#upgrade) for the current account. Some free accounts can verify their email to try three clean PDF generations, two layout conversions and two independent checks over seven days. No card or automatic renewal. Availability varies by account.

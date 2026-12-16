@@ -63,6 +63,12 @@ Options:
                        (about 3,000 invoice lines or 8 MB of XML)
   -v, --version        Print the version
 
+Local production tools:
+  readiness [--adapter trusted.mjs]       Exercise eight synthetic checks
+  regression bad.xml fixed.xml new.test.mjs
+  impact trusted-old-package-dir files...
+  migrate pdf-lib|e-invoice-eu|other source.js invoice.xml valid|invalid
+
 Optional upgrade checks:
   --check-updates [version]   Fetch public advisories only. No file is sent.
   --compare <old-package-dir> <file>...   Compare trusted local versions offline.

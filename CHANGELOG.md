@@ -5,6 +5,10 @@ All notable changes to `@attestwire/en16931`.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.5.0] — 2026-12-15
+
+Added readiness, regression, impact and migrate commands, optional verification receipts and explicit bonus credit use. Local validation remains offline.
+
 ## [1.4.0] — 2026-12-15
 
 Check account options from Node with productionOptions(). Use evaluation

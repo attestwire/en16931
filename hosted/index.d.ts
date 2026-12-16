@@ -3,6 +3,7 @@ export interface Options {
   apiKey?: string;
   prepaid?: boolean;
   evaluation?: boolean;
+  gift?: boolean;
   integration?: 'pdf-lib' | 'e-invoice-eu' | 'existing-pdf';
   signal?: AbortSignal;
   pdf?: { language?: 'en' | 'de' | 'fr'; logo?: string; paymentQr?: boolean; paymentLink?: string };
@@ -41,7 +42,8 @@ export declare function compareValidation(input: InvoiceInput | Xml, options?: X
   local: {valid: boolean; rules: string[]}; hosted: ManagedValidation & { verdicts?: DocumentValidation["verdicts"] }; sameVerdict: boolean;
 }>;
 export declare function preserveLayout(pdf: PdfSource, xml: Xml, options: ProofOptions): Promise<{ bytes: Uint8Array; layout: 'original' | 'image' }>;
-export declare function verifyHosted(data: Xml, options: ProofOptions): Promise<{
+export declare function verifyHosted(data: Xml, options: ProofOptions & {shareReceipt?:boolean}): Promise<{
+  receipt?:{code:string;url:string;expires:number}|null;
   kosit: {accepted: boolean; rules: unknown[]}; veraPDF?: {compliant: boolean; profile: string};
 }>;
 type BatchJob = { operation: 'layout'; pdf: PdfSource; xml: Xml } | { operation: 'verify'; document: Xml } | { operation: 'generate'; invoice: object };
@@ -57,6 +59,8 @@ export declare function checkFrenchInvoice(invoice: import('../dist/index.js').F
 
 export declare function productionOptions(options?: Pick<Options,'apiKey'|'signal'>): Promise<{
   choices: Array<{plan:string;kind:'intro'|'annual'|'bridge';price:string;renew:number;until?:number}>;
+  gift?:{balance:number;subscribed:boolean}|null;
+  growth?:{on:string[];verified:boolean;invited:boolean;invite?:string;awards:{kind:string;amount:number}[];saving:{units:number;cents:number;difference:number}|null}|null;
   mini?:boolean; evaluation?:boolean; trial?:{until:number;remaining:Record<'pdf'|'layout'|'verify',number>} | null;
   checklist?:Record<string,boolean> | null;
 }>;
