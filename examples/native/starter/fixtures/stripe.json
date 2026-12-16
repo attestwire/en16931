@@ -1,0 +1,86 @@
+{
+  "id": "in_test_1",
+  "number": "ACME-0042",
+  "created": 1789000000,
+  "status_transitions": {
+    "finalized_at": 1789003600
+  },
+  "due_date": 1790209600,
+  "currency": "eur",
+  "customer_name": "Beispiel Handels GmbH",
+  "customer_email": "ap@beispiel.example",
+  "customer_address": {
+    "line1": "Hauptstraße 5",
+    "city": "Köln",
+    "postal_code": "50667",
+    "country": "DE"
+  },
+  "customer_tax_ids": [
+    {
+      "type": "eu_vat",
+      "value": "DE123456789"
+    }
+  ],
+  "lines": {
+    "data": [
+      {
+        "id": "il_seat",
+        "description": "Pro plan, per seat",
+        "amount": 9800,
+        "quantity": 2,
+        "pricing": {
+          "unit_amount_decimal": "4900"
+        },
+        "discount_amounts": [
+          {
+            "amount": 980
+          }
+        ],
+        "taxes": [
+          {
+            "amount": 1676,
+            "tax_behavior": "exclusive",
+            "taxability_reason": "standard_rated",
+            "taxable_amount": 8820,
+            "tax_rate_details": {
+              "tax_rate": {
+                "id": "txr_de19",
+                "percentage": 19
+              }
+            }
+          }
+        ],
+        "period": {
+          "start": 1786000000,
+          "end": 1788592000
+        }
+      },
+      {
+        "id": "il_book",
+        "description": "Printed handbook",
+        "amount": 1250,
+        "quantity": 1,
+        "pricing": {
+          "unit_amount_decimal": "1250"
+        },
+        "taxes": [
+          {
+            "amount": 88,
+            "tax_behavior": "exclusive",
+            "taxability_reason": "reduced_rated",
+            "taxable_amount": 1250,
+            "tax_rate_details": {
+              "tax_rate": {
+                "id": "txr_de7",
+                "percentage": 7
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "has_more": false
+  },
+  "total": 11834,
+  "amount_remaining": 11834
+}

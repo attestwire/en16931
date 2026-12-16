@@ -1,0 +1,141 @@
+{
+  "name": "Attestwire · Prepare a correction queue",
+  "nodes": [
+    {
+      "id": "a66cf5b5-b8e9-4740-81de-c1c16edf1052",
+      "name": "Manual test",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "9e243b29-d80d-405d-b2be-6616c99ae814",
+      "name": "Synthetic input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const input = \"<?xml version=\\\"1.0\\\" encoding=\\\"UTF-8\\\"?>\\n<ubl:Invoice xmlns:ubl=\\\"urn:oasis:names:specification:ubl:schema:xsd:Invoice-2\\\" xmlns:cac=\\\"urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2\\\" xmlns:cbc=\\\"urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2\\\">\\n  <cbc:CustomizationID>urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0</cbc:CustomizationID>\\n  <cbc:ProfileID>urn:fdc:peppol.eu:2017:poacc:billing:01:1.0</cbc:ProfileID>\\n  <cbc:ID>2026-000142</cbc:ID>\\n  <cbc:IssueDate>2026-08-09</cbc:IssueDate>\\n  <cbc:DueDate>2026-09-08</cbc:DueDate>\\n  <cbc:InvoiceTypeCode>380</cbc:InvoiceTypeCode>\\n  <cbc:DocumentCurrencyCode>EUR</cbc:DocumentCurrencyCode>\\n  <cbc:BuyerReference>04011000-1234512345-06</cbc:BuyerReference>\\n  <cac:OrderReference>\\n    <cbc:ID>BEST-2026-0451</cbc:ID>\\n  </cac:OrderReference>\\n  <cac:AccountingSupplierParty>\\n    <cac:Party>\\n      <cbc:EndpointID schemeID=\\\"9930\\\">DE123456789</cbc:EndpointID>\\n      <cac:PartyName>\\n        <cbc:Name>Musterlieferant GmbH</cbc:Name>\\n      </cac:PartyName>\\n      <cac:PostalAddress>\\n        <cbc:StreetName>Hauptstraße 1</cbc:StreetName>\\n        <cbc:CityName>Berlin</cbc:CityName>\\n        <cbc:PostalZone>10115</cbc:PostalZone>\\n        <cac:Country>\\n          <cbc:IdentificationCode>DE</cbc:IdentificationCode>\\n        </cac:Country>\\n      </cac:PostalAddress>\\n      <cac:PartyTaxScheme>\\n        <cbc:CompanyID>DE123456789</cbc:CompanyID>\\n        <cac:TaxScheme>\\n          <cbc:ID>VAT</cbc:ID>\\n        </cac:TaxScheme>\\n      </cac:PartyTaxScheme>\\n      <cac:PartyTaxScheme>\\n        <cbc:CompanyID>181/815/08155</cbc:CompanyID>\\n        <cac:TaxScheme>\\n          <cbc:ID>FC</cbc:ID>\\n        </cac:TaxScheme>\\n      </cac:PartyTaxScheme>\\n      <cac:PartyLegalEntity>\\n        <cbc:RegistrationName>Musterlieferant GmbH</cbc:RegistrationName>\\n        <cbc:CompanyID>HRB 12345 B</cbc:CompanyID>\\n      </cac:PartyLegalEntity>\\n      <cac:Contact>\\n        <cbc:Name>Buchhaltung</cbc:Name>\\n        <cbc:Telephone>+49 30 1234567</cbc:Telephone>\\n        <cbc:ElectronicMail>rechnungen@musterlieferant.example</cbc:ElectronicMail>\\n      </cac:Contact>\\n    </cac:Party>\\n  </cac:AccountingSupplierParty>\\n  <cac:AccountingCustomerParty>\\n    <cac:Party>\\n      <cbc:EndpointID schemeID=\\\"0204\\\">04011000-1234512345-06</cbc:EndpointID>\\n      <cac:PartyName>\\n        <cbc:Name>Bundesamt für Musterangelegenheiten</cbc:Name>\\n      </cac:PartyName>\\n      <cac:PostalAddress>\\n        <cbc:StreetName>Behördenweg 9</cbc:StreetName>\\n        <cbc:CityName>München</cbc:CityName>\\n        <cbc:PostalZone>80331</cbc:PostalZone>\\n        <cac:Country>\\n          <cbc:IdentificationCode>DE</cbc:IdentificationCode>\\n        </cac:Country>\\n      </cac:PostalAddress>\\n      <cac:PartyTaxScheme>\\n        <cbc:CompanyID>DE987654321</cbc:CompanyID>\\n        <cac:TaxScheme>\\n          <cbc:ID>VAT</cbc:ID>\\n        </cac:TaxScheme>\\n      </cac:PartyTaxScheme>\\n      <cac:PartyLegalEntity>\\n        <cbc:RegistrationName>Bundesamt für Musterangelegenheiten</cbc:RegistrationName>\\n      </cac:PartyLegalEntity>\\n    </cac:Party>\\n  </cac:AccountingCustomerParty>\\n  <cac:Delivery>\\n    <cbc:ActualDeliveryDate>2026-08-07</cbc:ActualDeliveryDate>\\n  </cac:Delivery>\\n  <cac:PaymentMeans>\\n    <cbc:PaymentMeansCode name=\\\"SEPA credit transfer\\\">58</cbc:PaymentMeansCode>\\n    <cbc:PaymentID>2026-000142</cbc:PaymentID>\\n    <cac:PayeeFinancialAccount>\\n      <cbc:ID>DE02120300000000202051</cbc:ID>\\n      <cbc:Name>Musterlieferant GmbH</cbc:Name>\\n      <cac:FinancialInstitutionBranch>\\n        <cbc:ID>BYLADEM1001</cbc:ID>\\n      </cac:FinancialInstitutionBranch>\\n    </cac:PayeeFinancialAccount>\\n  </cac:PaymentMeans>\\n  <cac:PaymentTerms>\\n    <cbc:Note>Zahlbar innerhalb von 30 Tagen ohne Abzug.</cbc:Note>\\n  </cac:PaymentTerms>\\n  <cac:TaxTotal>\\n    <cbc:TaxAmount currencyID=\\\"EUR\\\">291.99</cbc:TaxAmount>\\n    <cac:TaxSubtotal>\\n      <cbc:TaxableAmount currencyID=\\\"EUR\\\">1500.00</cbc:TaxableAmount>\\n      <cbc:TaxAmount currencyID=\\\"EUR\\\">285.00</cbc:TaxAmount>\\n      <cac:TaxCategory>\\n        <cbc:ID>S</cbc:ID>\\n        <cbc:Percent>19.00</cbc:Percent>\\n        <cac:TaxScheme>\\n          <cbc:ID>VAT</cbc:ID>\\n        </cac:TaxScheme>\\n      </cac:TaxCategory>\\n    </cac:TaxSubtotal>\\n    <cac:TaxSubtotal>\\n      <cbc:TaxableAmount currencyID=\\\"EUR\\\">99.80</cbc:TaxableAmount>\\n      <cbc:TaxAmount currencyID=\\\"EUR\\\">6.99</cbc:TaxAmount>\\n      <cac:TaxCategory>\\n        <cbc:ID>S</cbc:ID>\\n        <cbc:Percent>7.00</cbc:Percent>\\n        <cac:TaxScheme>\\n          <cbc:ID>VAT</cbc:ID>\\n        </cac:TaxScheme>\\n      </cac:TaxCategory>\\n    </cac:TaxSubtotal>\\n  </cac:TaxTotal>\\n  <cac:LegalMonetaryTotal>\\n    <cbc:LineExtensionAmount currencyID=\\\"EUR\\\">1599.80</cbc:LineExtensionAmount>\\n    <cbc:TaxExclusiveAmount currencyID=\\\"EUR\\\">1599.80</cbc:TaxExclusiveAmount>\\n    <cbc:TaxInclusiveAmount currencyID=\\\"EUR\\\">1891.79</cbc:TaxInclusiveAmount>\\n    <cbc:PayableAmount currencyID=\\\"EUR\\\">1891.79</cbc:PayableAmount>\\n  </cac:LegalMonetaryTotal>\\n  <cac:InvoiceLine>\\n    <cbc:ID>1</cbc:ID>\\n    <cbc:InvoicedQuantity unitCode=\\\"HUR\\\">10.0000</cbc:InvoicedQuantity>\\n    <cbc:LineExtensionAmount currencyID=\\\"EUR\\\">1500.00</cbc:LineExtensionAmount>\\n    <cac:Item>\\n      <cbc:Description>Fachliche Beratung zur Einführung der elektronischen Rechnungsstellung.</cbc:Description>\\n      <cbc:Name>Senior-Beratungsleistung</cbc:Name>\\n      <cac:ClassifiedTaxCategory>\\n        <cbc:ID>S</cbc:ID>\\n        <cbc:Percent>19.00</cbc:Percent>\\n        <cac:TaxScheme>\\n          <cbc:ID>VAT</cbc:ID>\\n        </cac:TaxScheme>\\n      </cac:ClassifiedTaxCategory>\\n    </cac:Item>\\n    <cac:Price>\\n      <cbc:PriceAmount currencyID=\\\"EUR\\\">150.00</cbc:PriceAmount>\\n    </cac:Price>\\n  </cac:InvoiceLine>\\n  <cac:InvoiceLine>\\n    <cbc:ID>2</cbc:ID>\\n    <cbc:InvoicedQuantity unitCode=\\\"C62\\\">4.0000</cbc:InvoicedQuantity>\\n    <cbc:LineExtensionAmount currencyID=\\\"EUR\\\">99.80</cbc:LineExtensionAmount>\\n    <cac:Item>\\n      <cbc:Name>Projekthandbuch (gedruckt)</cbc:Name>\\n      <cac:ClassifiedTaxCategory>\\n        <cbc:ID>S</cbc:ID>\\n        <cbc:Percent>7.00</cbc:Percent>\\n        <cac:TaxScheme>\\n          <cbc:ID>VAT</cbc:ID>\\n        </cac:TaxScheme>\\n      </cac:ClassifiedTaxCategory>\\n    </cac:Item>\\n    <cac:Price>\\n      <cbc:PriceAmount currencyID=\\\"EUR\\\">24.95</cbc:PriceAmount>\\n    </cac:Price>\\n  </cac:InvoiceLine>\\n</ubl:Invoice>\\n\";\nreturn [{json:{input,sample:true}}];"
+      }
+    },
+    {
+      "id": "a69d57b5-17b9-4c33-86e9-eda94e1db5d3",
+      "name": "Attestwire",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        460,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.attestwire.com/v1/validate",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Attestwire-Integration",
+              "value": "n8n"
+            },
+            {
+              "name": "X-Attestwire-Client",
+              "value": "={{ $json.sample === true ? 'guided-sample' : 'n8n' }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/xml",
+        "body": "={{ $json.input }}",
+        "options": {
+          "timeout": 35000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "00966af0-1a7c-4166-829b-556d5e954757",
+      "name": "Setup",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -280
+      ],
+      "parameters": {
+        "width": 720,
+        "height": 230,
+        "content": "## Prepare a correction queue\n[Get a free key](https://attestwire.com/pricing?via=n8n#keyform). Set HTTP Header Auth on Attestwire to Authorization with value Bearer YOUR_KEY. Do not paste secrets into the workflow. Each completed sample consumes allowance. No automatic delivery. Replace the sample step with input items containing input and sample=false before live use. Disable saving real invoice execution data. Use one XML string per item."
+      }
+    },
+    {
+      "id": "69da2d1f-bd84-4897-b469-f0565a2f000c",
+      "name": "Review results",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        680,
+        0
+      ],
+      "parameters": {
+        "jsCode": "return $input.all().map(({json:r},i)=>{if(typeof r.valid!=='boolean')throw Error('No verdict');return {json:{position:i+1,valid:r.valid,rules:r.errors.map(e=>e.rule),action:r.valid?'ready':'review'}}}).filter(row=>!row.json.valid);"
+      }
+    }
+  ],
+  "connections": {
+    "Manual test": {
+      "main": [
+        [
+          {
+            "node": "Synthetic input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Synthetic input": {
+      "main": [
+        [
+          {
+            "node": "Attestwire",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Attestwire": {
+      "main": [
+        [
+          {
+            "node": "Review results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false
+  },
+  "active": false,
+  "pinData": {}
+}

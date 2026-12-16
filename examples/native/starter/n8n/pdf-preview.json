@@ -1,0 +1,123 @@
+{
+  "name": "Attestwire · Generate a Factur-X PDF preview",
+  "nodes": [
+    {
+      "id": "1776770d-5299-4259-9237-a54736b87137",
+      "name": "Manual test",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "04304c29-1c1d-4bbe-8b80-9507f5a7e5cf",
+      "name": "Synthetic input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const input = {\"profile\": \"facturx-en16931\", \"invoiceNumber\": \"INV-2026-0042\", \"issueDate\": \"2026-08-09\", \"dueDate\": \"2026-09-08\", \"deliveryDate\": \"2026-07-31\", \"currency\": \"EUR\", \"buyerReference\": \"04011000-1234512345-06\", \"seller\": {\"name\": \"Nordwind Software GmbH\", \"vatId\": \"DE123456789\", \"address\": {\"line1\": \"Hafenstraße 12\", \"city\": \"Hamburg\", \"postalCode\": \"20095\", \"countryCode\": \"DE\"}, \"electronicAddress\": {\"schemeId\": \"9930\", \"value\": \"DE123456789\"}, \"contact\": {\"name\": \"Buchhaltung\", \"phone\": \"+49 40 1234567\", \"email\": \"rechnungen@nordwind.example\"}}, \"buyer\": {\"name\": \"Stadt Musterstadt\", \"address\": {\"line1\": \"Rathausplatz 1\", \"city\": \"Musterstadt\", \"postalCode\": \"80331\", \"countryCode\": \"DE\"}, \"electronicAddress\": {\"schemeId\": \"0204\", \"value\": \"04011000-1234512345-06\"}}, \"payment\": {\"meansCode\": \"58\", \"iban\": \"DE02120300000000202051\", \"accountName\": \"Nordwind Software GmbH\"}, \"paymentTerms\": \"Net 30 days\", \"lines\": [{\"id\": \"1\", \"description\": \"Implementation services, July 2026\", \"quantity\": 12, \"unitCode\": \"HUR\", \"unitPrice\": 145, \"vatCategory\": \"S\", \"vatRate\": 19}]};\nreturn [{json:{input,sample:true}}];"
+      }
+    },
+    {
+      "id": "f95e54c9-9b1a-49c2-b1d2-ca607a9b89f1",
+      "name": "Attestwire",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        460,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.attestwire.com/v1/generate?format=pdf",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Attestwire-Integration",
+              "value": "n8n"
+            },
+            {
+              "name": "X-Attestwire-Client",
+              "value": "={{ $json.sample === true ? 'guided-sample' : 'n8n' }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ JSON.stringify($json.input) }}",
+        "options": {
+          "timeout": 35000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "data"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "606d1201-4f64-4b16-bcdd-f4a9f00d9708",
+      "name": "Setup",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -280
+      ],
+      "parameters": {
+        "width": 720,
+        "height": 230,
+        "content": "## Generate a Factur-X PDF preview\n[Get a free key](https://attestwire.com/pricing?via=n8n#keyform). Set HTTP Header Auth on Attestwire to Authorization with value Bearer YOUR_KEY. Do not paste secrets into the workflow. Each completed sample consumes allowance. No automatic delivery. Replace the sample step with input items containing input and sample=false before live use. Disable saving real invoice execution data. Use one mapped InvoiceInput per item. Paid plans can use monthly quota. Free PDF output is watermarked."
+      }
+    }
+  ],
+  "connections": {
+    "Manual test": {
+      "main": [
+        [
+          {
+            "node": "Synthetic input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Synthetic input": {
+      "main": [
+        [
+          {
+            "node": "Attestwire",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false
+  },
+  "active": false,
+  "pinData": {}
+}

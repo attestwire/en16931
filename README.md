@@ -10,6 +10,8 @@
 
 **[Check an invoice in your browser](https://attestwire.com/playground?utm_source=npm_readme&utm_campaign=npm_checker#own)** · Free, no signup. Your file stays on your device.
 
+**Start with a working example** · [Stripe and pdf-lib](https://attestwire.com/start?via=npm_readme) · [n8n workflows](https://attestwire.com/n8n?via=npm_readme) · [473-case comparison](https://attestwire.com/validator-benchmark?via=npm_readme) · [Get a free API key](https://attestwire.com/pricing?via=npm_readme#keyform)
+
 ## Keep production rules up to date with managed validation
 
 An installed validator runs the rules you shipped. If a rule changes between releases, your next managed check uses the deployed ruleset. Keep local checks in your editor and CI, then compare one representative invoice before switching production.

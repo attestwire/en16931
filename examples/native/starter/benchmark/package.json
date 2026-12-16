@@ -1,0 +1,1 @@
+{"name":"attestwire-comparison","private":true,"type":"module","dependencies":{"@attestwire/en16931":"1.5.0","prior":"npm:@attestwire/en16931@0.14.1","@conformo/validate":"0.2.3"}}

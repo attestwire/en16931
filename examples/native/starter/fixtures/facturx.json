@@ -1,0 +1,58 @@
+{
+  "profile": "facturx-en16931",
+  "invoiceNumber": "INV-2026-0042",
+  "issueDate": "2026-08-09",
+  "dueDate": "2026-09-08",
+  "deliveryDate": "2026-07-31",
+  "currency": "EUR",
+  "buyerReference": "04011000-1234512345-06",
+  "seller": {
+    "name": "Nordwind Software GmbH",
+    "vatId": "DE123456789",
+    "address": {
+      "line1": "Hafenstraße 12",
+      "city": "Hamburg",
+      "postalCode": "20095",
+      "countryCode": "DE"
+    },
+    "electronicAddress": {
+      "schemeId": "9930",
+      "value": "DE123456789"
+    },
+    "contact": {
+      "name": "Buchhaltung",
+      "phone": "+49 40 1234567",
+      "email": "rechnungen@nordwind.example"
+    }
+  },
+  "buyer": {
+    "name": "Stadt Musterstadt",
+    "address": {
+      "line1": "Rathausplatz 1",
+      "city": "Musterstadt",
+      "postalCode": "80331",
+      "countryCode": "DE"
+    },
+    "electronicAddress": {
+      "schemeId": "0204",
+      "value": "04011000-1234512345-06"
+    }
+  },
+  "payment": {
+    "meansCode": "58",
+    "iban": "DE02120300000000202051",
+    "accountName": "Nordwind Software GmbH"
+  },
+  "paymentTerms": "Net 30 days",
+  "lines": [
+    {
+      "id": "1",
+      "description": "Implementation services, July 2026",
+      "quantity": 12,
+      "unitCode": "HUR",
+      "unitPrice": 145,
+      "vatCategory": "S",
+      "vatRate": 19
+    }
+  ]
+}

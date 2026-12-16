@@ -1,0 +1,12 @@
+# Attestwire invoice starter
+Use Node 22. From the extracted directory, run `npm ci --ignore-scripts` or `npm install --ignore-scripts` if your copy has no lockfile, then `npm test`. All three examples run locally. Docker alternative: build with `docker build -t invoice-check .`, then run `docker run --rm --network=none invoice-check`. Copy examples/ci.yml into .github/workflows if your GitHub plan includes the runner time.
+
+* Stripe: run `node examples/stripe.mjs`. For real data pass a finalized Stripe invoice JSON file, a mapping JSON file with your seller, payment and buyerReference, and a new output file. Verify webhooks before passing data. Review all values and taxes. The Stripe mapper is separate from the top-level validator which rechecks its output.
+* pdf-lib: `node examples/pdf.mjs input.pdf`. An ordinary PDF is expected to fail a hybrid invoice check. Only with permission to use hosted processing outside a DPA, an eligible plan, and matching CII XML, run `node examples/pdf.mjs input.pdf matching.xml --hostup-no-dpa`. Uses one hosted conversion. Do not modify signed PDFs.
+* PHP with cURL and Python 3: set ATTESTWIRE_API_KEY securely in your environment and run `python3 examples/check.py fixtures/valid.xml` or `php examples/check.php fixtures/valid.xml`. These explicitly upload XML and consume one API check.
+* Consultants: `node examples/partner.mjs "Agency name" fixtures/*.xml` creates a private report by position, with no invoice fields. Keep each client's files in a separate working directory. Share individual verification links only with permission.
+* n8n: import a single JSON file, open the HTTP Request node and select a Header Auth credential (Authorization, Bearer YOUR_KEY). Run the synthetic example manually. No customer messages, financial transactions or scheduled jobs are configured. Use one item per document. Replace the sample with a trusted trigger supplying input (XML string or mapped invoice JSON) and sample=false. Connect a reviewed output to your own storage or delivery step. Check execution retention and processor terms before using real documents.
+* Agent instructions in agent/SKILL.md keep local checks private. For MCP tools use https://api.attestwire.com/docs#mcp.
+* Comparison: see benchmark/README.md. For updates use `npx en16931 --check-updates` and compare trusted installed versions against private fixtures.
+
+[Request a free key](https://attestwire.com/pricing?via=starter-kit#keyform). No card. A local verdict does not guarantee recipient acceptance.
