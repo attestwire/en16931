@@ -1,0 +1,1338 @@
+{
+  "sale": {
+    "sales": {
+      "move": {
+        "id": 1,
+        "name": "INV/2026/00001",
+        "state": "posted",
+        "move_type": "out_invoice",
+        "payment_state": "reversed",
+        "invoice_date": "2026-12-10",
+        "invoice_date_due": "2026-12-31",
+        "invoice_line_ids": [
+          1,
+          2
+        ],
+        "partner_id": [
+          9,
+          "Example Buyer"
+        ],
+        "company_id": [
+          3,
+          "Demo GmbH"
+        ],
+        "currency_id": [
+          126,
+          "EUR"
+        ],
+        "company_currency_id": [
+          126,
+          "EUR"
+        ],
+        "invoice_currency_rate": 1.0,
+        "amount_untaxed": 120.0,
+        "amount_tax": 20.4,
+        "amount_total": 140.4,
+        "amount_residual": 0.0,
+        "amount_total_signed": 140.4,
+        "amount_untaxed_signed": 120.0,
+        "amount_tax_signed": 20.4,
+        "reversed_entry_id": false
+      },
+      "lines": [
+        {
+          "id": 1,
+          "move_id": [
+            1,
+            "INV/2026/00001"
+          ],
+          "name": "Design and testing",
+          "display_type": "product",
+          "product_uom_id": [
+            4,
+            "Hours"
+          ],
+          "quantity": 2.0,
+          "price_unit": 50.0,
+          "discount": 0.0,
+          "tax_ids": [
+            16
+          ],
+          "price_subtotal": 100.0,
+          "price_total": 119.0
+        },
+        {
+          "id": 2,
+          "move_id": [
+            1,
+            "INV/2026/00001"
+          ],
+          "name": "Manual",
+          "display_type": "product",
+          "product_uom_id": [
+            1,
+            "Units"
+          ],
+          "quantity": 1.0,
+          "price_unit": 20.0,
+          "discount": 0.0,
+          "tax_ids": [
+            17
+          ],
+          "price_subtotal": 20.0,
+          "price_total": 21.4
+        }
+      ],
+      "taxes": [
+        {
+          "id": 16,
+          "company_id": [
+            3,
+            "Demo GmbH"
+          ],
+          "type_tax_use": "sale",
+          "amount": 19.0,
+          "amount_type": "percent",
+          "price_include": false,
+          "include_base_amount": false
+        },
+        {
+          "id": 17,
+          "company_id": [
+            3,
+            "Demo GmbH"
+          ],
+          "type_tax_use": "sale",
+          "amount": 7.0,
+          "amount_type": "percent",
+          "price_include": false,
+          "include_base_amount": false
+        }
+      ]
+    },
+    "journal": [
+      {
+        "id": 1,
+        "debit": 0.0,
+        "credit": 100.0,
+        "balance": -100.0,
+        "amount_currency": -100.0,
+        "account_id": [
+          670,
+          "2315 Disposals of tangible fixed assets (net carrying amount for book gain)"
+        ],
+        "display_type": "product"
+      },
+      {
+        "id": 2,
+        "debit": 0.0,
+        "credit": 20.0,
+        "balance": -20.0,
+        "amount_currency": -20.0,
+        "account_id": [
+          670,
+          "2315 Disposals of tangible fixed assets (net carrying amount for book gain)"
+        ],
+        "display_type": "product"
+      },
+      {
+        "id": 3,
+        "debit": 0.0,
+        "credit": 19.0,
+        "balance": -19.0,
+        "amount_currency": -19.0,
+        "account_id": [
+          542,
+          "1776 VAT, 19 %"
+        ],
+        "display_type": "tax"
+      },
+      {
+        "id": 4,
+        "debit": 0.0,
+        "credit": 1.4,
+        "balance": -1.4,
+        "amount_currency": -1.4,
+        "account_id": [
+          539,
+          "1771 VAT 7%"
+        ],
+        "display_type": "tax"
+      },
+      {
+        "id": 5,
+        "debit": 140.4,
+        "credit": 0.0,
+        "balance": 140.4,
+        "amount_currency": 140.4,
+        "account_id": [
+          334,
+          "1410 Trade receivables, no separate receivables/payables accounting"
+        ],
+        "display_type": "payment_term"
+      }
+    ]
+  },
+  "credit": {
+    "sales": {
+      "move": {
+        "id": 2,
+        "name": "RINV/2026/00001",
+        "state": "posted",
+        "move_type": "out_refund",
+        "payment_state": "paid",
+        "invoice_date": "2026-12-12",
+        "invoice_date_due": "2026-12-16",
+        "invoice_line_ids": [
+          6,
+          7
+        ],
+        "partner_id": [
+          9,
+          "Example Buyer"
+        ],
+        "company_id": [
+          3,
+          "Demo GmbH"
+        ],
+        "currency_id": [
+          126,
+          "EUR"
+        ],
+        "company_currency_id": [
+          126,
+          "EUR"
+        ],
+        "invoice_currency_rate": 1.0,
+        "amount_untaxed": 120.0,
+        "amount_tax": 20.4,
+        "amount_total": 140.4,
+        "amount_residual": 0.0,
+        "amount_total_signed": -140.4,
+        "amount_untaxed_signed": -120.0,
+        "amount_tax_signed": -20.4,
+        "reversed_entry_id": [
+          1,
+          "INV/2026/00001"
+        ]
+      },
+      "lines": [
+        {
+          "id": 6,
+          "move_id": [
+            2,
+            "RINV/2026/00001"
+          ],
+          "name": "Design and testing",
+          "display_type": "product",
+          "product_uom_id": [
+            4,
+            "Hours"
+          ],
+          "quantity": 2.0,
+          "price_unit": 50.0,
+          "discount": 0.0,
+          "tax_ids": [
+            16
+          ],
+          "price_subtotal": 100.0,
+          "price_total": 119.0
+        },
+        {
+          "id": 7,
+          "move_id": [
+            2,
+            "RINV/2026/00001"
+          ],
+          "name": "Manual",
+          "display_type": "product",
+          "product_uom_id": [
+            1,
+            "Units"
+          ],
+          "quantity": 1.0,
+          "price_unit": 20.0,
+          "discount": 0.0,
+          "tax_ids": [
+            17
+          ],
+          "price_subtotal": 20.0,
+          "price_total": 21.4
+        }
+      ],
+      "taxes": [
+        {
+          "id": 16,
+          "company_id": [
+            3,
+            "Demo GmbH"
+          ],
+          "type_tax_use": "sale",
+          "amount": 19.0,
+          "amount_type": "percent",
+          "price_include": false,
+          "include_base_amount": false
+        },
+        {
+          "id": 17,
+          "company_id": [
+            3,
+            "Demo GmbH"
+          ],
+          "type_tax_use": "sale",
+          "amount": 7.0,
+          "amount_type": "percent",
+          "price_include": false,
+          "include_base_amount": false
+        }
+      ],
+      "original": {
+        "id": 1,
+        "name": "INV/2026/00001",
+        "state": "posted",
+        "move_type": "out_invoice",
+        "partner_id": [
+          9,
+          "Example Buyer"
+        ],
+        "company_id": [
+          3,
+          "Demo GmbH"
+        ],
+        "currency_id": [
+          126,
+          "EUR"
+        ]
+      }
+    },
+    "journal": [
+      {
+        "id": 6,
+        "debit": 100.0,
+        "credit": 0.0,
+        "balance": 100.0,
+        "amount_currency": 100.0,
+        "account_id": [
+          670,
+          "2315 Disposals of tangible fixed assets (net carrying amount for book gain)"
+        ],
+        "display_type": "product"
+      },
+      {
+        "id": 7,
+        "debit": 20.0,
+        "credit": 0.0,
+        "balance": 20.0,
+        "amount_currency": 20.0,
+        "account_id": [
+          670,
+          "2315 Disposals of tangible fixed assets (net carrying amount for book gain)"
+        ],
+        "display_type": "product"
+      },
+      {
+        "id": 10,
+        "debit": 0.0,
+        "credit": 140.4,
+        "balance": -140.4,
+        "amount_currency": -140.4,
+        "account_id": [
+          334,
+          "1410 Trade receivables, no separate receivables/payables accounting"
+        ],
+        "display_type": "payment_term"
+      },
+      {
+        "id": 11,
+        "debit": 19.0,
+        "credit": 0.0,
+        "balance": 19.0,
+        "amount_currency": 19.0,
+        "account_id": [
+          542,
+          "1776 VAT, 19 %"
+        ],
+        "display_type": "tax"
+      },
+      {
+        "id": 12,
+        "debit": 1.4,
+        "credit": 0.0,
+        "balance": 1.4,
+        "amount_currency": 1.4,
+        "account_id": [
+          539,
+          "1771 VAT 7%"
+        ],
+        "display_type": "tax"
+      }
+    ]
+  },
+  "partial": {
+    "sales": {
+      "move": {
+        "id": 4,
+        "name": "RINV/2026/00002",
+        "state": "posted",
+        "move_type": "out_refund",
+        "payment_state": "paid",
+        "invoice_date": "2026-12-12",
+        "invoice_date_due": "2026-12-16",
+        "invoice_line_ids": [
+          19
+        ],
+        "partner_id": [
+          9,
+          "Example Buyer"
+        ],
+        "company_id": [
+          3,
+          "Demo GmbH"
+        ],
+        "currency_id": [
+          126,
+          "EUR"
+        ],
+        "company_currency_id": [
+          126,
+          "EUR"
+        ],
+        "invoice_currency_rate": 1.0,
+        "amount_untaxed": 20.0,
+        "amount_tax": 1.4,
+        "amount_total": 21.4,
+        "amount_residual": 0.0,
+        "amount_total_signed": -21.4,
+        "amount_untaxed_signed": -20.0,
+        "amount_tax_signed": -1.4,
+        "reversed_entry_id": [
+          3,
+          "INV/2026/00002"
+        ]
+      },
+      "lines": [
+        {
+          "id": 19,
+          "move_id": [
+            4,
+            "RINV/2026/00002"
+          ],
+          "name": "Manual",
+          "display_type": "product",
+          "product_uom_id": [
+            1,
+            "Units"
+          ],
+          "quantity": 1.0,
+          "price_unit": 20.0,
+          "discount": 0.0,
+          "tax_ids": [
+            17
+          ],
+          "price_subtotal": 20.0,
+          "price_total": 21.4
+        }
+      ],
+      "taxes": [
+        {
+          "id": 17,
+          "company_id": [
+            3,
+            "Demo GmbH"
+          ],
+          "type_tax_use": "sale",
+          "amount": 7.0,
+          "amount_type": "percent",
+          "price_include": false,
+          "include_base_amount": false
+        }
+      ],
+      "original": {
+        "id": 3,
+        "name": "INV/2026/00002",
+        "state": "posted",
+        "move_type": "out_invoice",
+        "partner_id": [
+          9,
+          "Example Buyer"
+        ],
+        "company_id": [
+          3,
+          "Demo GmbH"
+        ],
+        "currency_id": [
+          126,
+          "EUR"
+        ]
+      }
+    },
+    "journal": [
+      {
+        "id": 19,
+        "debit": 20.0,
+        "credit": 0.0,
+        "balance": 20.0,
+        "amount_currency": 20.0,
+        "account_id": [
+          670,
+          "2315 Disposals of tangible fixed assets (net carrying amount for book gain)"
+        ],
+        "display_type": "product"
+      },
+      {
+        "id": 22,
+        "debit": 0.0,
+        "credit": 21.4,
+        "balance": -21.4,
+        "amount_currency": -21.4,
+        "account_id": [
+          334,
+          "1410 Trade receivables, no separate receivables/payables accounting"
+        ],
+        "display_type": "payment_term"
+      },
+      {
+        "id": 24,
+        "debit": 1.4,
+        "credit": 0.0,
+        "balance": 1.4,
+        "amount_currency": 1.4,
+        "account_id": [
+          539,
+          "1771 VAT 7%"
+        ],
+        "display_type": "tax"
+      }
+    ]
+  },
+  "fx": {
+    "sales": {
+      "move": {
+        "id": 5,
+        "name": "INV/2026/00003",
+        "state": "posted",
+        "move_type": "out_invoice",
+        "payment_state": "not_paid",
+        "invoice_date": "2026-12-10",
+        "invoice_date_due": "2026-12-31",
+        "invoice_line_ids": [
+          25,
+          26
+        ],
+        "partner_id": [
+          9,
+          "Example Buyer"
+        ],
+        "company_id": [
+          3,
+          "Demo GmbH"
+        ],
+        "currency_id": [
+          1,
+          "USD"
+        ],
+        "company_currency_id": [
+          126,
+          "EUR"
+        ],
+        "invoice_currency_rate": 1.25,
+        "amount_untaxed": 120.0,
+        "amount_tax": 20.4,
+        "amount_total": 140.4,
+        "amount_residual": 140.4,
+        "amount_total_signed": 112.32,
+        "amount_untaxed_signed": 96.0,
+        "amount_tax_signed": 16.32,
+        "reversed_entry_id": false
+      },
+      "lines": [
+        {
+          "id": 25,
+          "move_id": [
+            5,
+            "INV/2026/00003"
+          ],
+          "name": "Design and testing",
+          "display_type": "product",
+          "product_uom_id": [
+            4,
+            "Hours"
+          ],
+          "quantity": 2.0,
+          "price_unit": 50.0,
+          "discount": 0.0,
+          "tax_ids": [
+            16
+          ],
+          "price_subtotal": 100.0,
+          "price_total": 119.0
+        },
+        {
+          "id": 26,
+          "move_id": [
+            5,
+            "INV/2026/00003"
+          ],
+          "name": "Manual",
+          "display_type": "product",
+          "product_uom_id": [
+            1,
+            "Units"
+          ],
+          "quantity": 1.0,
+          "price_unit": 20.0,
+          "discount": 0.0,
+          "tax_ids": [
+            17
+          ],
+          "price_subtotal": 20.0,
+          "price_total": 21.4
+        }
+      ],
+      "taxes": [
+        {
+          "id": 16,
+          "company_id": [
+            3,
+            "Demo GmbH"
+          ],
+          "type_tax_use": "sale",
+          "amount": 19.0,
+          "amount_type": "percent",
+          "price_include": false,
+          "include_base_amount": false
+        },
+        {
+          "id": 17,
+          "company_id": [
+            3,
+            "Demo GmbH"
+          ],
+          "type_tax_use": "sale",
+          "amount": 7.0,
+          "amount_type": "percent",
+          "price_include": false,
+          "include_base_amount": false
+        }
+      ]
+    },
+    "journal": [
+      {
+        "id": 25,
+        "debit": 0.0,
+        "credit": 80.0,
+        "balance": -80.0,
+        "amount_currency": -100.0,
+        "account_id": [
+          670,
+          "2315 Disposals of tangible fixed assets (net carrying amount for book gain)"
+        ],
+        "display_type": "product"
+      },
+      {
+        "id": 26,
+        "debit": 0.0,
+        "credit": 16.0,
+        "balance": -16.0,
+        "amount_currency": -20.0,
+        "account_id": [
+          670,
+          "2315 Disposals of tangible fixed assets (net carrying amount for book gain)"
+        ],
+        "display_type": "product"
+      },
+      {
+        "id": 27,
+        "debit": 0.0,
+        "credit": 15.2,
+        "balance": -15.2,
+        "amount_currency": -19.0,
+        "account_id": [
+          542,
+          "1776 VAT, 19 %"
+        ],
+        "display_type": "tax"
+      },
+      {
+        "id": 28,
+        "debit": 0.0,
+        "credit": 1.12,
+        "balance": -1.12,
+        "amount_currency": -1.4,
+        "account_id": [
+          539,
+          "1771 VAT 7%"
+        ],
+        "display_type": "tax"
+      },
+      {
+        "id": 29,
+        "debit": 112.32,
+        "credit": 0.0,
+        "balance": 112.32,
+        "amount_currency": 140.4,
+        "account_id": [
+          334,
+          "1410 Trade receivables, no separate receivables/payables accounting"
+        ],
+        "display_type": "payment_term"
+      }
+    ]
+  },
+  "fraction": {
+    "sales": {
+      "move": {
+        "id": 6,
+        "name": "INV/2026/00004",
+        "state": "posted",
+        "move_type": "out_invoice",
+        "payment_state": "not_paid",
+        "invoice_date": "2026-12-10",
+        "invoice_date_due": "2026-12-31",
+        "invoice_line_ids": [
+          30
+        ],
+        "partner_id": [
+          9,
+          "Example Buyer"
+        ],
+        "company_id": [
+          3,
+          "Demo GmbH"
+        ],
+        "currency_id": [
+          126,
+          "EUR"
+        ],
+        "company_currency_id": [
+          126,
+          "EUR"
+        ],
+        "invoice_currency_rate": 1.0,
+        "amount_untaxed": 50.0,
+        "amount_tax": 9.5,
+        "amount_total": 59.5,
+        "amount_residual": 59.5,
+        "amount_total_signed": 59.5,
+        "amount_untaxed_signed": 50.0,
+        "amount_tax_signed": 9.5,
+        "reversed_entry_id": false
+      },
+      "lines": [
+        {
+          "id": 30,
+          "move_id": [
+            6,
+            "INV/2026/00004"
+          ],
+          "name": "Design and testing",
+          "display_type": "product",
+          "product_uom_id": [
+            4,
+            "Hours"
+          ],
+          "quantity": 0.5,
+          "price_unit": 100.0,
+          "discount": 0.0,
+          "tax_ids": [
+            16
+          ],
+          "price_subtotal": 50.0,
+          "price_total": 59.5
+        }
+      ],
+      "taxes": [
+        {
+          "id": 16,
+          "company_id": [
+            3,
+            "Demo GmbH"
+          ],
+          "type_tax_use": "sale",
+          "amount": 19.0,
+          "amount_type": "percent",
+          "price_include": false,
+          "include_base_amount": false
+        }
+      ]
+    },
+    "journal": [
+      {
+        "id": 30,
+        "debit": 0.0,
+        "credit": 50.0,
+        "balance": -50.0,
+        "amount_currency": -50.0,
+        "account_id": [
+          670,
+          "2315 Disposals of tangible fixed assets (net carrying amount for book gain)"
+        ],
+        "display_type": "product"
+      },
+      {
+        "id": 31,
+        "debit": 0.0,
+        "credit": 9.5,
+        "balance": -9.5,
+        "amount_currency": -9.5,
+        "account_id": [
+          542,
+          "1776 VAT, 19 %"
+        ],
+        "display_type": "tax"
+      },
+      {
+        "id": 32,
+        "debit": 59.5,
+        "credit": 0.0,
+        "balance": 59.5,
+        "amount_currency": 59.5,
+        "account_id": [
+          334,
+          "1410 Trade receivables, no separate receivables/payables accounting"
+        ],
+        "display_type": "payment_term"
+      }
+    ]
+  },
+  "deposit": {
+    "sales": {
+      "move": {
+        "id": 7,
+        "name": "INV/2026/00005",
+        "state": "posted",
+        "move_type": "out_invoice",
+        "payment_state": "partial",
+        "invoice_date": "2026-12-10",
+        "invoice_date_due": "2026-12-31",
+        "invoice_line_ids": [
+          33,
+          34
+        ],
+        "partner_id": [
+          9,
+          "Example Buyer"
+        ],
+        "company_id": [
+          3,
+          "Demo GmbH"
+        ],
+        "currency_id": [
+          126,
+          "EUR"
+        ],
+        "company_currency_id": [
+          126,
+          "EUR"
+        ],
+        "invoice_currency_rate": 1.0,
+        "amount_untaxed": 120.0,
+        "amount_tax": 20.4,
+        "amount_total": 140.4,
+        "amount_residual": 120.4,
+        "amount_total_signed": 140.4,
+        "amount_untaxed_signed": 120.0,
+        "amount_tax_signed": 20.4,
+        "reversed_entry_id": false
+      },
+      "lines": [
+        {
+          "id": 33,
+          "move_id": [
+            7,
+            "INV/2026/00005"
+          ],
+          "name": "Design and testing",
+          "display_type": "product",
+          "product_uom_id": [
+            4,
+            "Hours"
+          ],
+          "quantity": 2.0,
+          "price_unit": 50.0,
+          "discount": 0.0,
+          "tax_ids": [
+            16
+          ],
+          "price_subtotal": 100.0,
+          "price_total": 119.0
+        },
+        {
+          "id": 34,
+          "move_id": [
+            7,
+            "INV/2026/00005"
+          ],
+          "name": "Manual",
+          "display_type": "product",
+          "product_uom_id": [
+            1,
+            "Units"
+          ],
+          "quantity": 1.0,
+          "price_unit": 20.0,
+          "discount": 0.0,
+          "tax_ids": [
+            17
+          ],
+          "price_subtotal": 20.0,
+          "price_total": 21.4
+        }
+      ],
+      "taxes": [
+        {
+          "id": 16,
+          "company_id": [
+            3,
+            "Demo GmbH"
+          ],
+          "type_tax_use": "sale",
+          "amount": 19.0,
+          "amount_type": "percent",
+          "price_include": false,
+          "include_base_amount": false
+        },
+        {
+          "id": 17,
+          "company_id": [
+            3,
+            "Demo GmbH"
+          ],
+          "type_tax_use": "sale",
+          "amount": 7.0,
+          "amount_type": "percent",
+          "price_include": false,
+          "include_base_amount": false
+        }
+      ]
+    },
+    "journal": [
+      {
+        "id": 33,
+        "debit": 0.0,
+        "credit": 100.0,
+        "balance": -100.0,
+        "amount_currency": -100.0,
+        "account_id": [
+          670,
+          "2315 Disposals of tangible fixed assets (net carrying amount for book gain)"
+        ],
+        "display_type": "product"
+      },
+      {
+        "id": 34,
+        "debit": 0.0,
+        "credit": 20.0,
+        "balance": -20.0,
+        "amount_currency": -20.0,
+        "account_id": [
+          670,
+          "2315 Disposals of tangible fixed assets (net carrying amount for book gain)"
+        ],
+        "display_type": "product"
+      },
+      {
+        "id": 35,
+        "debit": 0.0,
+        "credit": 19.0,
+        "balance": -19.0,
+        "amount_currency": -19.0,
+        "account_id": [
+          542,
+          "1776 VAT, 19 %"
+        ],
+        "display_type": "tax"
+      },
+      {
+        "id": 36,
+        "debit": 0.0,
+        "credit": 1.4,
+        "balance": -1.4,
+        "amount_currency": -1.4,
+        "account_id": [
+          539,
+          "1771 VAT 7%"
+        ],
+        "display_type": "tax"
+      },
+      {
+        "id": 37,
+        "debit": 140.4,
+        "credit": 0.0,
+        "balance": 140.4,
+        "amount_currency": 140.4,
+        "account_id": [
+          334,
+          "1410 Trade receivables, no separate receivables/payables accounting"
+        ],
+        "display_type": "payment_term"
+      }
+    ]
+  },
+  "open": {
+    "sales": {
+      "move": {
+        "id": 11,
+        "name": "INV/2026/00007",
+        "state": "posted",
+        "move_type": "out_invoice",
+        "payment_state": "not_paid",
+        "invoice_date": "2026-12-10",
+        "invoice_date_due": "2026-12-31",
+        "invoice_line_ids": [
+          47,
+          48
+        ],
+        "partner_id": [
+          9,
+          "Example Buyer"
+        ],
+        "company_id": [
+          3,
+          "Demo GmbH"
+        ],
+        "currency_id": [
+          126,
+          "EUR"
+        ],
+        "company_currency_id": [
+          126,
+          "EUR"
+        ],
+        "invoice_currency_rate": 1.0,
+        "amount_untaxed": 120.0,
+        "amount_tax": 20.4,
+        "amount_total": 140.4,
+        "amount_residual": 140.4,
+        "amount_total_signed": 140.4,
+        "amount_untaxed_signed": 120.0,
+        "amount_tax_signed": 20.4,
+        "reversed_entry_id": false
+      },
+      "lines": [
+        {
+          "id": 47,
+          "move_id": [
+            11,
+            "INV/2026/00007"
+          ],
+          "name": "Design and testing",
+          "display_type": "product",
+          "product_uom_id": [
+            4,
+            "Hours"
+          ],
+          "quantity": 2.0,
+          "price_unit": 50.0,
+          "discount": 0.0,
+          "tax_ids": [
+            16
+          ],
+          "price_subtotal": 100.0,
+          "price_total": 119.0
+        },
+        {
+          "id": 48,
+          "move_id": [
+            11,
+            "INV/2026/00007"
+          ],
+          "name": "Manual",
+          "display_type": "product",
+          "product_uom_id": [
+            1,
+            "Units"
+          ],
+          "quantity": 1.0,
+          "price_unit": 20.0,
+          "discount": 0.0,
+          "tax_ids": [
+            17
+          ],
+          "price_subtotal": 20.0,
+          "price_total": 21.4
+        }
+      ],
+      "taxes": [
+        {
+          "id": 16,
+          "company_id": [
+            3,
+            "Demo GmbH"
+          ],
+          "type_tax_use": "sale",
+          "amount": 19.0,
+          "amount_type": "percent",
+          "price_include": false,
+          "include_base_amount": false
+        },
+        {
+          "id": 17,
+          "company_id": [
+            3,
+            "Demo GmbH"
+          ],
+          "type_tax_use": "sale",
+          "amount": 7.0,
+          "amount_type": "percent",
+          "price_include": false,
+          "include_base_amount": false
+        }
+      ]
+    },
+    "journal": [
+      {
+        "id": 47,
+        "debit": 0.0,
+        "credit": 100.0,
+        "balance": -100.0,
+        "amount_currency": -100.0,
+        "account_id": [
+          670,
+          "2315 Disposals of tangible fixed assets (net carrying amount for book gain)"
+        ],
+        "display_type": "product"
+      },
+      {
+        "id": 48,
+        "debit": 0.0,
+        "credit": 20.0,
+        "balance": -20.0,
+        "amount_currency": -20.0,
+        "account_id": [
+          670,
+          "2315 Disposals of tangible fixed assets (net carrying amount for book gain)"
+        ],
+        "display_type": "product"
+      },
+      {
+        "id": 49,
+        "debit": 0.0,
+        "credit": 19.0,
+        "balance": -19.0,
+        "amount_currency": -19.0,
+        "account_id": [
+          542,
+          "1776 VAT, 19 %"
+        ],
+        "display_type": "tax"
+      },
+      {
+        "id": 50,
+        "debit": 0.0,
+        "credit": 1.4,
+        "balance": -1.4,
+        "amount_currency": -1.4,
+        "account_id": [
+          539,
+          "1771 VAT 7%"
+        ],
+        "display_type": "tax"
+      },
+      {
+        "id": 51,
+        "debit": 140.4,
+        "credit": 0.0,
+        "balance": 140.4,
+        "amount_currency": 140.4,
+        "account_id": [
+          334,
+          "1410 Trade receivables, no separate receivables/payables accounting"
+        ],
+        "display_type": "payment_term"
+      }
+    ]
+  },
+  "advance": {
+    "sales": {
+      "move": {
+        "id": 10,
+        "name": "INV/2026/00006",
+        "state": "posted",
+        "move_type": "out_invoice",
+        "payment_state": "partial",
+        "invoice_date": "2026-12-10",
+        "invoice_date_due": "2026-12-31",
+        "invoice_line_ids": [
+          42,
+          43
+        ],
+        "partner_id": [
+          9,
+          "Example Buyer"
+        ],
+        "company_id": [
+          3,
+          "Demo GmbH"
+        ],
+        "currency_id": [
+          126,
+          "EUR"
+        ],
+        "company_currency_id": [
+          126,
+          "EUR"
+        ],
+        "invoice_currency_rate": 1.0,
+        "amount_untaxed": 120.0,
+        "amount_tax": 20.4,
+        "amount_total": 140.4,
+        "amount_residual": 120.4,
+        "amount_total_signed": 140.4,
+        "amount_untaxed_signed": 120.0,
+        "amount_tax_signed": 20.4,
+        "reversed_entry_id": false
+      },
+      "lines": [
+        {
+          "id": 42,
+          "move_id": [
+            10,
+            "INV/2026/00006"
+          ],
+          "name": "Design and testing",
+          "display_type": "product",
+          "product_uom_id": [
+            4,
+            "Hours"
+          ],
+          "quantity": 2.0,
+          "price_unit": 50.0,
+          "discount": 0.0,
+          "tax_ids": [
+            16
+          ],
+          "price_subtotal": 100.0,
+          "price_total": 119.0
+        },
+        {
+          "id": 43,
+          "move_id": [
+            10,
+            "INV/2026/00006"
+          ],
+          "name": "Manual",
+          "display_type": "product",
+          "product_uom_id": [
+            1,
+            "Units"
+          ],
+          "quantity": 1.0,
+          "price_unit": 20.0,
+          "discount": 0.0,
+          "tax_ids": [
+            17
+          ],
+          "price_subtotal": 20.0,
+          "price_total": 21.4
+        }
+      ],
+      "taxes": [
+        {
+          "id": 16,
+          "company_id": [
+            3,
+            "Demo GmbH"
+          ],
+          "type_tax_use": "sale",
+          "amount": 19.0,
+          "amount_type": "percent",
+          "price_include": false,
+          "include_base_amount": false
+        },
+        {
+          "id": 17,
+          "company_id": [
+            3,
+            "Demo GmbH"
+          ],
+          "type_tax_use": "sale",
+          "amount": 7.0,
+          "amount_type": "percent",
+          "price_include": false,
+          "include_base_amount": false
+        }
+      ]
+    },
+    "journal": [
+      {
+        "id": 42,
+        "debit": 0.0,
+        "credit": 100.0,
+        "balance": -100.0,
+        "amount_currency": -100.0,
+        "account_id": [
+          670,
+          "2315 Disposals of tangible fixed assets (net carrying amount for book gain)"
+        ],
+        "display_type": "product"
+      },
+      {
+        "id": 43,
+        "debit": 0.0,
+        "credit": 20.0,
+        "balance": -20.0,
+        "amount_currency": -20.0,
+        "account_id": [
+          670,
+          "2315 Disposals of tangible fixed assets (net carrying amount for book gain)"
+        ],
+        "display_type": "product"
+      },
+      {
+        "id": 44,
+        "debit": 0.0,
+        "credit": 19.0,
+        "balance": -19.0,
+        "amount_currency": -19.0,
+        "account_id": [
+          542,
+          "1776 VAT, 19 %"
+        ],
+        "display_type": "tax"
+      },
+      {
+        "id": 45,
+        "debit": 0.0,
+        "credit": 1.4,
+        "balance": -1.4,
+        "amount_currency": -1.4,
+        "account_id": [
+          539,
+          "1771 VAT 7%"
+        ],
+        "display_type": "tax"
+      },
+      {
+        "id": 46,
+        "debit": 140.4,
+        "credit": 0.0,
+        "balance": 140.4,
+        "amount_currency": 140.4,
+        "account_id": [
+          334,
+          "1410 Trade receivables, no separate receivables/payables accounting"
+        ],
+        "display_type": "payment_term"
+      }
+    ],
+    "payment": {
+      "id": 2,
+      "date": "2026-12-08",
+      "amount": 20.0,
+      "state": "paid",
+      "partner_id": [
+        9,
+        "Example Buyer"
+      ],
+      "currency_id": [
+        126,
+        "EUR"
+      ],
+      "move_id": [
+        9,
+        "PBNK1/2026/00002"
+      ]
+    }
+  }
+}

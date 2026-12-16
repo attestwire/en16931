@@ -1,10 +1,12 @@
 export interface QuotaNotice { message: string; upgradeUrl: string }
 export interface Options {
   apiKey?: string;
+  /** Exclude a metered test request from activation reporting. */
+  guidedSample?: boolean;
   prepaid?: boolean;
   evaluation?: boolean;
   gift?: boolean;
-  integration?: 'pdf-lib' | 'e-invoice-eu' | 'existing-pdf';
+  integration?: 'erpnext' | 'odoo' | 'invoiceshelf' | 'dolibarr' | 'pdf-lib' | 'e-invoice-eu' | 'existing-pdf';
   signal?: AbortSignal;
   pdf?: { language?: 'en' | 'de' | 'fr'; logo?: string; paymentQr?: boolean; paymentLink?: string };
 }
@@ -28,7 +30,7 @@ export interface ManagedValidation extends ValidationResult {
   findings_truncated?: { total: number; returned: number; cap: number };
 }
 export type XmlGenerationOptions = Omit<ValidationOptions, 'integration' | 'evaluation'> & {
-  integration?: Options['integration'] | 'erpnext';
+  integration?: Options['integration'];
   checkMapping?: 'erpnext';
 };
 export interface GeneratedXml extends Pick<ManagedValidation, 'profile' | 'warnings' | 'information' | 'provenance' | 'findings_truncated'> {

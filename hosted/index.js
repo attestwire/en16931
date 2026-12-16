@@ -1,3 +1,4 @@
+import { mappedSource } from '../adapters/accounting.js';
 // Server-side only. Never retry a metered POST automatically.
 export class AttestwireError extends Error {
   constructor(status, details, retryAfter) {
@@ -27,7 +28,7 @@ export async function generateXmlWithDetails(invoice, options = {}) {
   const query = checkMapping === 'erpnext' ? '?check_mapping=erpnext' : '';
   const response = await fetch('https://api.attestwire.com/v1/generate' + query, {
     method: 'POST', redirect: 'error', credentials: 'omit', signal,
-    headers: { ...operationHeaders(options, checkMapping ?? 'node-xml'), 'x-attestwire-client': 'node-sdk',
+    headers: { ...operationHeaders(options, checkMapping ?? mappedSource(invoice) ?? 'node-xml'), 'x-attestwire-client': options.guidedSample === true ? 'guided-sample' : 'node-sdk',
       authorization: 'Bearer ' + apiKey.trim(), 'content-type': 'application/json' },
     body: JSON.stringify(invoice),
   });
@@ -51,7 +52,7 @@ export async function generatePdfWithDetails(invoice, options = {}) {
     throw new TypeError('Set profile to "facturx-en16931" or omit it to create a PDF. No request was sent.');
   const response = await fetch('https://api.attestwire.com/v1/generate?format=pdf', {
     method: 'POST', redirect: 'error', credentials: 'omit', signal,
-    headers: { ...operationHeaders(options, 'node-pdf'), 'x-attestwire-client': 'node-sdk', authorization: 'Bearer ' + apiKey.trim(), 'content-type': 'application/json' },
+    headers: { ...operationHeaders(options, 'node-pdf'), 'x-attestwire-client': options.guidedSample === true ? 'guided-sample' : 'node-sdk', authorization: 'Bearer ' + apiKey.trim(), 'content-type': 'application/json' },
     body: JSON.stringify({ invoice: { ...invoice, profile: 'facturx-en16931' }, pdf }),
   });
   if (!response.ok) {
@@ -79,7 +80,7 @@ async function check(body, contentType, options = {}) {
     throw new TypeError('Choose strict or kosit for XML documents only.');
   const response = await fetch('https://api.attestwire.com/v1/validate' + (mode ? '?mode=' + mode : ''), {
     method: 'POST', redirect: 'error', credentials: 'omit', signal, body,
-    headers: { ...operationHeaders(options, 'node-validate'), authorization: 'Bearer ' + apiKey.trim(), 'content-type': contentType, 'x-attestwire-client': 'node-sdk' },
+    headers: { ...operationHeaders(options, 'node-validate'), authorization: 'Bearer ' + apiKey.trim(), 'content-type': contentType, 'x-attestwire-client': options.guidedSample === true ? 'guided-sample' : 'node-sdk' },
   });
   const result = await response.json().catch(() => null);
   if (!response.ok) throw new AttestwireError(response.status, result, response.headers.get('retry-after'));
@@ -93,7 +94,7 @@ async function check(body, contentType, options = {}) {
 export async function validateInput(invoice, options) {
   if (!invoice || typeof invoice !== 'object' || Array.isArray(invoice) || ArrayBuffer.isView(invoice))
     throw new TypeError('Expected an invoice object.');
-  return check(JSON.stringify(invoice), 'application/json', options);
+  return check(JSON.stringify(invoice), 'application/json', { integration: mappedSource(invoice), ...options });
 }
 
 export async function validate(document, options) {
@@ -104,7 +105,7 @@ export async function validate(document, options) {
   return check(document, pdf ? 'application/pdf' : 'application/xml', options);
 }
 
-const channels = ['erpnext','woocommerce','shopify','vies','n8n','pdf-lib', 'e-invoice-eu', 'existing-pdf', 'batch', 'compare', 'france', 'node-pdf', 'node-validate', 'verify'];
+const channels = ['erpnext','odoo','invoiceshelf','dolibarr','woocommerce','shopify','vies','n8n','pdf-lib', 'e-invoice-eu', 'existing-pdf', 'batch', 'compare', 'france', 'node-pdf', 'node-validate', 'verify'];
 function operationHeaders(options, fallback) {
   if(options.gift && (options.prepaid||options.evaluation))throw Error('Select only one credit source.');
   if (options.evaluation && (options.prepaid || !['node-pdf','existing-pdf','pdf-lib','verify'].includes(fallback)))

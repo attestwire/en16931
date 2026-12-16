@@ -5,6 +5,13 @@ All notable changes to `@attestwire/en16931`.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.10.0] — 2026-12-16
+
+### Added
+
+- Check supported Odoo, InvoiceShelf and Dolibarr sales locally before exporting XRechnung XML. Each adapter includes a fictional example.
+- Hosted generation and JSON validation can identify the accounting adapter used for a mapped invoice. Local checks stay offline.
+
 ## [1.9.0] — 2026-12-16
 
 ### Added

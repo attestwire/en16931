@@ -1,0 +1,125 @@
+{
+  "sales": {
+    "id": "4",
+    "entity": "1",
+    "ref": "ATW-4-mixed",
+    "status": "1",
+    "type": "0",
+    "socid": "2",
+    "paye": "0",
+    "date": 1797379200,
+    "date_lim_reglement": 1799971200,
+    "totalpaid": 0,
+    "totalcreditnotes": null,
+    "totaldeposits": null,
+    "remaintopay": "140.4",
+    "fk_facture_source": null,
+    "mode_reglement_code": "VIR",
+    "revenuestamp": "0.00000000",
+    "retained_warranty": "0",
+    "specimen": 0,
+    "total_ht": "120.00000000",
+    "total_tva": "20.40000000",
+    "total_ttc": "140.40000000",
+    "total_localtax1": "0.00000000",
+    "total_localtax2": "0.00000000",
+    "multicurrency_total_ht": "120.00000000",
+    "multicurrency_total_tva": "20.40000000",
+    "multicurrency_total_ttc": "140.40000000",
+    "multicurrency_code": "EUR",
+    "multicurrency_tx": "1.00000000",
+    "lines": [
+      {
+        "id": "6",
+        "fk_facture": "4",
+        "desc": "Consulting",
+        "qty": "0.5",
+        "subprice": "200.00000000",
+        "multicurrency_subprice": "200.00000000",
+        "remise_percent": "0",
+        "tva_tx": "19.0000",
+        "info_bits": "0",
+        "special_code": "0",
+        "fk_remise_except": null,
+        "situation_percent": "100",
+        "total_ht": "100.00000000",
+        "total_tva": "19.00000000",
+        "total_ttc": "119.00000000",
+        "total_localtax1": "0.00000000",
+        "total_localtax2": "0.00000000",
+        "multicurrency_total_ht": "100.00000000",
+        "multicurrency_total_tva": "19.00000000",
+        "multicurrency_total_ttc": "119.00000000"
+      },
+      {
+        "id": "7",
+        "fk_facture": "4",
+        "desc": "Book",
+        "qty": "1",
+        "subprice": "20.00000000",
+        "multicurrency_subprice": "20.00000000",
+        "remise_percent": "0",
+        "tva_tx": "7.0000",
+        "info_bits": "0",
+        "special_code": "0",
+        "fk_remise_except": null,
+        "situation_percent": "100",
+        "total_ht": "20.00000000",
+        "total_tva": "1.40000000",
+        "total_ttc": "21.40000000",
+        "total_localtax1": "0.00000000",
+        "total_localtax2": "0.00000000",
+        "multicurrency_total_ht": "20.00000000",
+        "multicurrency_total_tva": "1.40000000",
+        "multicurrency_total_ttc": "21.40000000"
+      }
+    ]
+  },
+  "settings": {
+    "buyerReference": "04011000-1234512345-06",
+    "seller": {
+      "contact": {
+        "name": "Accounts",
+        "phone": "+49301234567",
+        "email": "accounts@seller.example"
+      },
+      "address": {
+        "line1": "Street 1",
+        "city": "Berlin",
+        "postalCode": "10115",
+        "countryCode": "DE"
+      },
+      "electronicAddress": {
+        "schemeId": "EM",
+        "value": "accounts@seller.example"
+      },
+      "name": "Dolibarr Demo GmbH",
+      "vatId": "DE123456789"
+    },
+    "buyer": {
+      "address": {
+        "line1": "Road 9",
+        "city": "Bonn",
+        "postalCode": "53111",
+        "countryCode": "DE"
+      },
+      "electronicAddress": {
+        "schemeId": "0204",
+        "value": "04011000-1234512345-06"
+      },
+      "name": "Buyer Demo GmbH"
+    },
+    "payment": {
+      "meansCode": "58",
+      "iban": "DE02120300000000202051"
+    },
+    "companyCurrency": "EUR",
+    "entity": "1",
+    "socid": "2",
+    "timeZone": "UTC",
+    "units": {
+      "6": "HUR",
+      "7": "C62"
+    }
+  }
+}

@@ -1,6 +1,6 @@
 {
   "name": "@attestwire/en16931",
-  "version": "1.9.0",
+  "version": "1.10.0",
   "description": "Validate EN 16931 e-invoices — XRechnung, ZUGFeRD, Factur-X, Peppol BIS 3.0 — and generate the UBL/CII XML. 343 official rules, errors that explain the fix, zero dependencies, runs in the browser, no Java.",
   "type": "module",
   "license": "MIT",
@@ -55,6 +55,18 @@
       "types": "./hosted/index.d.ts",
       "import": "./hosted/index.js"
     },
+    "./odoo": {
+      "types": "./adapters/odoo.d.ts",
+      "import": "./adapters/odoo.js"
+    },
+    "./invoiceshelf": {
+      "types": "./adapters/invoiceshelf.d.ts",
+      "import": "./adapters/invoiceshelf.js"
+    },
+    "./dolibarr": {
+      "types": "./adapters/dolibarr.d.ts",
+      "import": "./adapters/dolibarr.js"
+    },
     "./erpnext": {
       "types": "./adapters/erpnext.d.ts",
       "import": "./adapters/erpnext.js"
@@ -93,7 +105,7 @@
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json && tsc -p tsconfig.cli.json",
-    "test": "vitest run",
+    "test": "vitest run && node --test examples/native/odoo/checks.mjs examples/native/invoiceshelf/checks.mjs examples/native/dolibarr/checks.mjs",
     "fixtures": "npm run build && node scripts/emit-fixtures.mjs",
     "codelists": "node scripts/build-codelists.mjs",
     "kosit": "./scripts/kosit-check.sh",

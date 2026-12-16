@@ -101,6 +101,47 @@ import { generateXmlWithDetails } from '@attestwire/en16931/hosted';
 const { xml, warnings, provenance } = await generateXmlWithDetails(invoice);
 ```
 
+## Accounting software
+
+Check a sale before you export XRechnung XML. Each adapter compares the lines, VAT and totals with the accounting record. Run a fictional sale locally with Node.js 22.15 or later from your project folder. No key or document allowance needed.
+
+```sh
+node node_modules/@attestwire/en16931/examples/native/odoo/check.mjs
+```
+
+Replace `odoo` with `invoiceshelf` or `dolibarr` for your system. Look for the local check result and amount due. For [ERPNext](#erpnext), see the next section.
+
+| Accounting system | Your next step |
+|---|---|
+| [Odoo](https://github.com/attestwire/en16931/blob/main/examples/native/odoo/README.md) | Check the posted invoice (`account.move`), invoice lines and taxes. [Get a free key](https://attestwire.com/pricing?via=odoo&utm_content=odoo#keyform) |
+| [InvoiceShelf](https://github.com/attestwire/en16931/blob/main/examples/native/invoiceshelf/README.md) | Check the invoice resource and payment amounts. [Get a free key](https://attestwire.com/pricing?via=invoiceshelf&utm_content=invoiceshelf#keyform) |
+| [Dolibarr](https://github.com/attestwire/en16931/blob/main/examples/native/dolibarr/README.md) | Check the invoice and company currency. [Get a free key](https://attestwire.com/pricing?via=dolibarr&utm_content=dolibarr#keyform) |
+
+These are JavaScript adapters. You do not need to install a module in your accounting system. Each guide shows the supported records and settings. Use read-only access on your server. Start with the sample `fixture.json` next to the guide. Replace its fictional values with the fields from your own accounting record and confirmed settings. Keep credentials separate.
+
+```js
+import { mapInvoice } from '@attestwire/en16931/odoo';
+import { validateInput } from '@attestwire/en16931';
+
+const invoice = mapInvoice(sales, settings);
+const result = validateInput(invoice);
+if (!result.valid) throw new Error(result.errors[0].fix);
+```
+
+Review the mapped invoice and warnings. If the figures disagree, check the accounting record before exporting. The adapter does not update it.
+
+**Optional hosted export.** Save your key as `ATTESTWIRE_API_KEY` on your server. This call sends the mapped invoice to Attestwire. A successful export uses one document and includes the validation result. An HTTP 422 rejection uses none.
+
+When testing with your own API key, add `guidedSample: true` to the hosted options. This excludes the request from activation reporting. The usual document charge still applies.
+
+```js
+import { generateXmlWithDetails } from '@attestwire/en16931/hosted';
+
+const { xml, warnings } = await generateXmlWithDetails(invoice);
+```
+
+Review the warnings before delivering the XML. Hosted XML generation and hosted JSON validation send the integration name for usage reporting when you pass the original mapped object. If you saved and reloaded it, pass the name explicitly as the second argument, for example `{ integration: 'odoo' }`. Local mapping and checks send nothing.
+
 ## ERPNext
 
 Check a submitted ERPNext v15 sale or linked return before you export XRechnung XML. Try the fictional invoice from your project folder with Node.js 22.15 or later. The check runs locally and uses no documents.

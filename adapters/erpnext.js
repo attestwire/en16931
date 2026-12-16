@@ -168,7 +168,9 @@ function accounting(s, settings, sign, gross, tax) {
   };
 }
 
-export function mapInvoice({data:s}, c) {
+import { accountingAdapter } from './accounting.js';
+export const mapInvoice = accountingAdapter('erpnext', mapSale);
+function mapSale({data:s}, c) {
   ensure(s && typeof s === 'object' && c && typeof c === 'object','Provide the sales invoice and settings.');
   flags(s,['is_return','is_pos','is_internal_customer','is_debit_note','is_consolidated','update_outstanding_for_self']);
   ensure(s?.doctype === 'Sales Invoice' && s.docstatus === 1 && !s.is_pos && !s.is_internal_customer &&

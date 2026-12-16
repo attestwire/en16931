@@ -1,0 +1,162 @@
+{
+  "sales": {
+    "move": {
+      "id": 11,
+      "name": "INV/2026/00007",
+      "state": "posted",
+      "move_type": "out_invoice",
+      "payment_state": "not_paid",
+      "invoice_date": "2026-12-10",
+      "invoice_date_due": "2026-12-31",
+      "invoice_line_ids": [
+        47,
+        48
+      ],
+      "partner_id": [
+        9,
+        "Example Buyer"
+      ],
+      "company_id": [
+        3,
+        "Demo GmbH"
+      ],
+      "currency_id": [
+        126,
+        "EUR"
+      ],
+      "company_currency_id": [
+        126,
+        "EUR"
+      ],
+      "invoice_currency_rate": 1,
+      "amount_untaxed": 120,
+      "amount_tax": 20.4,
+      "amount_total": 140.4,
+      "amount_residual": 140.4,
+      "amount_total_signed": 140.4,
+      "amount_untaxed_signed": 120,
+      "amount_tax_signed": 20.4,
+      "reversed_entry_id": false
+    },
+    "lines": [
+      {
+        "id": 47,
+        "move_id": [
+          11,
+          "INV/2026/00007"
+        ],
+        "name": "Design and testing",
+        "display_type": "product",
+        "product_uom_id": [
+          4,
+          "Hours"
+        ],
+        "quantity": 2,
+        "price_unit": 50,
+        "discount": 0,
+        "tax_ids": [
+          16
+        ],
+        "price_subtotal": 100,
+        "price_total": 119
+      },
+      {
+        "id": 48,
+        "move_id": [
+          11,
+          "INV/2026/00007"
+        ],
+        "name": "Manual",
+        "display_type": "product",
+        "product_uom_id": [
+          1,
+          "Units"
+        ],
+        "quantity": 1,
+        "price_unit": 20,
+        "discount": 0,
+        "tax_ids": [
+          17
+        ],
+        "price_subtotal": 20,
+        "price_total": 21.4
+      }
+    ],
+    "taxes": [
+      {
+        "id": 16,
+        "company_id": [
+          3,
+          "Demo GmbH"
+        ],
+        "type_tax_use": "sale",
+        "amount": 19,
+        "amount_type": "percent",
+        "price_include": false,
+        "include_base_amount": false
+      },
+      {
+        "id": 17,
+        "company_id": [
+          3,
+          "Demo GmbH"
+        ],
+        "type_tax_use": "sale",
+        "amount": 7,
+        "amount_type": "percent",
+        "price_include": false,
+        "include_base_amount": false
+      }
+    ]
+  },
+  "settings": {
+    "companyId": 3,
+    "partnerId": 9,
+    "companyCurrency": "EUR",
+    "taxRates": {
+      "16": 19,
+      "17": 7
+    },
+    "units": {
+      "1": "C62",
+      "4": "HUR"
+    },
+    "buyerReference": "04011000-1234512345-06",
+    "seller": {
+      "name": "Demo GmbH",
+      "vatId": "DE123456789",
+      "contact": {
+        "name": "Accounts",
+        "phone": "+49301234567",
+        "email": "accounts@seller.example"
+      },
+      "address": {
+        "line1": "Street 1",
+        "city": "Berlin",
+        "postalCode": "10115",
+        "countryCode": "DE"
+      },
+      "electronicAddress": {
+        "schemeId": "EM",
+        "value": "accounts@seller.example"
+      }
+    },
+    "buyer": {
+      "name": "Example Buyer",
+      "address": {
+        "line1": "Road 9",
+        "city": "Bonn",
+        "postalCode": "53111",
+        "countryCode": "DE"
+      },
+      "electronicAddress": {
+        "schemeId": "0204",
+        "value": "04011000-1234512345-06"
+      }
+    },
+    "payment": {
+      "meansCode": "58",
+      "iban": "DE02120300000000202051"
+    }
+  }
+}
