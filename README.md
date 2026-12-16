@@ -26,7 +26,7 @@ Recovery sends the number to Attestwire and EU VIES. Encrypted jobs expire in 24
 
 ## Keep production rules up to date with managed validation
 
-An installed validator runs the rules you shipped. If a rule changes between releases, your next managed check uses the deployed ruleset. Keep local checks in your editor and CI, then compare one representative invoice before switching production.
+Once you switch to managed validation, you can pick up rule corrections without releasing a new version of your app. Managed checks send the invoice to Attestwire. For invoices that must stay on your systems, use the local library and update it when the rules change. If a rule changes between releases, your next managed check uses the deployed ruleset. Keep local checks in your editor and CI, then compare one representative invoice before switching production.
 
 **[Run your first managed check without writing code](https://attestwire.com/pricing?utm_source=npm_readme&utm_campaign=npm_direct#keyform)**. Create a key, let the free example run, then choose whether to send your own XML or hybrid PDF. For PDFs this checks the embedded XML.
 

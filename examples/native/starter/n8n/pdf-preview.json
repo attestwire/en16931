@@ -79,12 +79,12 @@
       "typeVersion": 1,
       "position": [
         0,
-        -280
+        -610
       ],
       "parameters": {
-        "width": 720,
-        "height": 230,
-        "content": "## Generate a Factur-X PDF preview\n[Get a free key](https://attestwire.com/pricing?via=n8n-template#keyform). Set HTTP Header Auth on Attestwire to Authorization with value Bearer YOUR_KEY. Do not paste secrets into the workflow. Each completed sample consumes allowance. No automatic delivery. Replace the sample step with input items containing input and sample=false before live use. Disable saving real invoice execution data. Use one mapped InvoiceInput per item. Paid plans can use monthly quota. Free PDF output is watermarked."
+        "width": 520,
+        "height": 510,
+        "content": "## Generate a Factur-X PDF preview\n1. [Get a free Attestwire API key](https://attestwire.com/pricing?via=n8n-pdf#keyform). Enter your email and select **Create my free API key**. No card needed.\n2. Select **Copy authorization value**. It includes your key and the required prefix.\n3. In the Attestwire step, create a **Header Auth** credential. Set **Name** to `Authorization`, paste into **Value** and save. Keep the key out of the workflow itself.\n4. Run the example. The example goes to Attestwire. A completed sample uses one document.\n\nBefore live use, disable execution data saving and replace the sample step. Set sample to false. Put one invoice object in input. Free PDF previews have a watermark."
       }
     }
   ],

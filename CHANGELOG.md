@@ -5,6 +5,13 @@ All notable changes to `@attestwire/en16931`.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.7.1] — 2026-12-16
+
+### Fixed
+
+- Preserve fractional unit prices beyond eight decimal places in UBL and CII so large quantities agree with the invoice line total.
+- Start each n8n workflow from a direct free key link. Copy the complete authorization value in one step. Existing API keys continue to work.
+
 ## [1.7.0] — 2026-12-16
 
 - Add recoverVat to the hosted entry point for background VIES checks and dated evidence. Existing local and hosted calls are unchanged.

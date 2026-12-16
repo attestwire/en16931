@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  MAX_PRICE_DECIMALS,
   computeTotals,
   effectiveRate,
   formatAmount,
@@ -599,15 +598,16 @@ describe("formatPrice: a unit price is not a monetary amount (finding 7)", () =>
 
   it("does not leak floating-point noise into the document", () => {
     expect(formatPrice(0.1 + 0.2)).toBe("0.30");
-    expect(formatPrice(1 / 3)).toBe(`0.${"3".repeat(MAX_PRICE_DECIMALS)}`);
+    expect(Number(formatPrice(1 / 3))).toBe(1 / 3);
   });
 
   it("never emits exponent notation, which xs:decimal does not accept", () => {
     for (const value of [1e-9, 1e-7, 1e20, -1e20, 0.0000001, 123456789012345]) {
       expect(formatPrice(value)).not.toMatch(/[eE]/);
     }
-    // Below the last decimal kept, the honest answer is zero, not "1e-9".
-    expect(formatPrice(1e-9)).toBe("0.00");
+    expect(formatPrice(1e-9)).toBe("0.000000001");
+    expect(formatPrice(-1.234e-9)).toBe("-0.000000001234");
+    expect(formatPrice(0.123456789)).toBe("0.123456789");
     // At or above 1e21 `toFixed` itself goes exponential. Caught while
     // reviewing this fix: `formatPrice(1e22)` returned the string "1e+22.",
     // which is not a number in any syntax. Refused rather than written.

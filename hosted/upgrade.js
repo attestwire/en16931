@@ -57,7 +57,7 @@ export async function upgrade(args, version) {
     return 2;
   } catch {
     console.error(command === '--check-updates'
-      ? 'Cannot verify accuracy notices. Check the stable version and feed availability.'
+      ? 'Cannot verify accuracy notices. Your version may need an update. Retry --check-updates when the feed is available.'
       : 'Comparison incomplete. Verify the trusted baseline package and XML, PDF or JSON fixtures.');
     return 2;
   }

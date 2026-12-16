@@ -9,6 +9,7 @@ import {
   generateCii,
   parseCiiInvoice,
   parseUblInvoice,
+  validate,
   validateInput,
 } from "./index.js";
 import type { InvoiceInput } from "./types.js";
@@ -1239,4 +1240,19 @@ describe("prices and rates in the emitted document (findings 7, 8, 11)", () => {
       true,
     );
   });
+});
+
+it("preserves metered prices in both Peppol syntaxes through validation", async () => {
+  const { clean, cleanLine } = await import("./testkit.js");
+  const invoice: InvoiceInput = {
+    ...clean, profile: "peppol-bis-3",
+    lines: [cleanLine({ quantity: 10_000_000, unitPrice: 0.000001234 })],
+  };
+  expect(validateInput(invoice).valid).toBe(true);
+  for (const generate of [generateXRechnungUBL, generateCii]) {
+    const xml = generate(invoice);
+    expect(xml).toContain(">0.000001234<");
+    expect(xml).toContain(">12.34<");
+    expect((await validate(xml)).errors).toEqual([]);
+  }
 });
