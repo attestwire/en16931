@@ -111,6 +111,42 @@ interface SchemeCheck {
 }
 
 export const referenceRules: RuleFn[] = [
+  // Input only. A core document can legitimately reuse the first TaxTotal
+  // if no second total was supplied. Leave XML and Peppol to their own rules.
+  (inv, ctx) => {
+    if (ctx?.document || inv.profile === "peppol-bis-3") return null;
+    const currency = inv.currency?.trim().toUpperCase();
+    if (!currency || !CURRENCY_CODES_SET.has(currency) ||
+        inv.vatAccountingCurrency?.trim().toUpperCase() !== currency) return null;
+    const second = inv.taxAmountInAccountingCurrency !== undefined;
+    if (!second && inv.profile !== "xrechnung-ubl" && inv.profile !== "xrechnung-cii") return null;
+    return err({
+      rule: "ATW-DUPLICATE-VAT-CURRENCY", field: "BT-6", severity: "fatal",
+      message: second
+        ? `You entered ${currency} for both the invoice and the VAT report. A second ${currency} VAT total would make this file invalid.`
+        : `You entered ${currency} twice. Only enter a VAT reporting currency if it differs from the invoice currency.`,
+      fix: "Remove vatAccountingCurrency and taxAmountInAccountingCurrency. If you report VAT in another currency, enter that currency and its VAT total instead.",
+      example: '"currency": "USD", "vatAccountingCurrency": "EUR", "taxAmountInAccountingCurrency": 20.70',
+      xpath: "/ubl:Invoice/cbc:TaxCurrencyCode",
+      docsUrl: "https://github.com/attestwire/en16931#erpnext",
+    });
+  },
+  (inv, ctx) => {
+    const code = inv.payment?.meansCode;
+    if (ctx?.document || (code !== "58" && code !== "59")) return null;
+    const currency = inv.currency?.trim().toUpperCase();
+    if (!currency || currency === "EUR" || !CURRENCY_CODES_SET.has(currency)) return null;
+    return err({
+      rule: "ATW-SEPA-SETTLEMENT-CURRENCY", field: "BT-81", severity: "warning",
+      message: `This invoice is in ${currency}. SEPA payments use euros. Check the agreed payment currency before you send the invoice.`,
+      fix: code === "58"
+        ? "For a standard bank transfer, use payment.meansCode 30. If the buyer will pay in euros through SEPA, keep the current code."
+        : "If the buyer will pay by SEPA direct debit in euros, keep the current code. Otherwise confirm the payment method and replace the direct debit instructions.",
+      example: '"meansCode": "' + code + '"',
+      xpath: "/ubl:Invoice/cac:PaymentMeans/cbc:PaymentMeansCode",
+      docsUrl: "https://github.com/attestwire/en16931#erpnext",
+    });
+  },
   // BR-17: The Payee name (BT-59) shall be provided in the Invoice, if the
   // Payee (BG-10) is different from the Seller (BG-4).
   //

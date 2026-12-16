@@ -1,0 +1,1333 @@
+{
+  "cases": {
+    "open": {
+      "sales": {
+        "data": {
+          "doctype": "Sales Invoice",
+          "docstatus": 1,
+          "name": "ACC-SINV-2026-00005",
+          "company": "Demo GmbH",
+          "customer": "Example Buyer",
+          "customer_name": "Example Buyer",
+          "company_tax_id": "DE123456789",
+          "posting_date": "2026-12-16",
+          "due_date": "2027-01-15",
+          "is_return": 0,
+          "update_outstanding_for_self": 1,
+          "is_pos": 0,
+          "is_internal_customer": 0,
+          "is_debit_note": 0,
+          "is_consolidated": 0,
+          "currency": "EUR",
+          "party_account_currency": "EUR",
+          "conversion_rate": 1,
+          "base_grand_total": 140.4,
+          "base_total_taxes_and_charges": 20.4,
+          "base_net_total": 120,
+          "net_total": 120,
+          "total_taxes_and_charges": 20.4,
+          "grand_total": 140.4,
+          "outstanding_amount": 140.4,
+          "total_advance": 0,
+          "additional_discount_percentage": 0,
+          "discount_amount": 0,
+          "rounding_adjustment": 0,
+          "paid_amount": 0,
+          "write_off_amount": 0,
+          "loyalty_amount": 0,
+          "rounded_total": 0,
+          "items": [
+            {
+              "item_name": "Design & testing",
+              "item_tax_rate": "{}",
+              "discount_amount": 0,
+              "discount_percentage": 0,
+              "uom": "Hour",
+              "qty": 2,
+              "net_rate": 50,
+              "net_amount": 100
+            },
+            {
+              "item_name": "Manual",
+              "item_tax_template": "Reduced - DEMO",
+              "item_tax_rate": "{\"VAT 19% - DEMO\": 7.0}",
+              "discount_amount": 0,
+              "discount_percentage": 0,
+              "uom": "Nos",
+              "qty": 1,
+              "net_rate": 20,
+              "net_amount": 20
+            }
+          ],
+          "taxes": [
+            {
+              "account_head": "VAT 19% - DEMO",
+              "rate": 19,
+              "charge_type": "On Net Total",
+              "included_in_print_rate": 0,
+              "dont_recompute_tax": 0,
+              "tax_amount": 20.4,
+              "tax_amount_after_discount_amount": 20.4
+            }
+          ],
+          "advances": []
+        }
+      },
+      "settings": {
+        "company": "Demo GmbH",
+        "customer": "Example Buyer",
+        "buyerReference": "04011000-1234512345-06",
+        "seller": {
+          "contact": {
+            "name": "Accounts",
+            "phone": "+49301234567",
+            "email": "accounts@seller.example"
+          },
+          "address": {
+            "line1": "Street 1",
+            "city": "Berlin",
+            "postalCode": "10115",
+            "countryCode": "DE"
+          },
+          "electronicAddress": {
+            "schemeId": "EM",
+            "value": "accounts@seller.example"
+          }
+        },
+        "buyer": {
+          "address": {
+            "line1": "Road 9",
+            "city": "Bonn",
+            "postalCode": "53111",
+            "countryCode": "DE"
+          },
+          "electronicAddress": {
+            "schemeId": "0204",
+            "value": "04011000-1234512345-06"
+          }
+        },
+        "payment": {
+          "meansCode": "58",
+          "iban": "DE02120300000000202051"
+        },
+        "taxAccounts": {
+          "VAT 19% - DEMO": [
+            19,
+            7
+          ]
+        },
+        "companyCurrency": "EUR"
+      }
+    },
+    "fx": {
+      "sales": {
+        "data": {
+          "doctype": "Sales Invoice",
+          "docstatus": 1,
+          "name": "ACC-SINV-2026-00002",
+          "company": "Demo GmbH",
+          "customer": "Example Buyer",
+          "customer_name": "Example Buyer",
+          "company_tax_id": "DE123456789",
+          "posting_date": "2026-12-16",
+          "due_date": "2027-01-15",
+          "is_return": 0,
+          "update_outstanding_for_self": 1,
+          "is_pos": 0,
+          "is_internal_customer": 0,
+          "is_debit_note": 0,
+          "is_consolidated": 0,
+          "currency": "USD",
+          "party_account_currency": "EUR",
+          "conversion_rate": 0.9,
+          "base_grand_total": 126.36,
+          "base_total_taxes_and_charges": 18.36,
+          "base_net_total": 108,
+          "net_total": 120,
+          "total_taxes_and_charges": 20.4,
+          "grand_total": 140.4,
+          "outstanding_amount": 126.36,
+          "total_advance": 0,
+          "additional_discount_percentage": 0,
+          "discount_amount": 0,
+          "rounding_adjustment": 0,
+          "paid_amount": 0,
+          "write_off_amount": 0,
+          "loyalty_amount": 0,
+          "rounded_total": 0,
+          "items": [
+            {
+              "item_name": "Design & testing",
+              "item_tax_rate": "{}",
+              "discount_amount": 0,
+              "discount_percentage": 0,
+              "uom": "Hour",
+              "qty": 2,
+              "net_rate": 50,
+              "net_amount": 100
+            },
+            {
+              "item_name": "Manual",
+              "item_tax_template": "Reduced - DEMO",
+              "item_tax_rate": "{\"VAT 19% - DEMO\": 7.0}",
+              "discount_amount": 0,
+              "discount_percentage": 0,
+              "uom": "Nos",
+              "qty": 1,
+              "net_rate": 20,
+              "net_amount": 20
+            }
+          ],
+          "taxes": [
+            {
+              "account_head": "VAT 19% - DEMO",
+              "rate": 19,
+              "charge_type": "On Net Total",
+              "included_in_print_rate": 0,
+              "dont_recompute_tax": 0,
+              "tax_amount": 20.4,
+              "tax_amount_after_discount_amount": 20.4
+            }
+          ],
+          "advances": []
+        }
+      },
+      "settings": {
+        "company": "Demo GmbH",
+        "customer": "Example Buyer",
+        "buyerReference": "04011000-1234512345-06",
+        "seller": {
+          "contact": {
+            "name": "Accounts",
+            "phone": "+49301234567",
+            "email": "accounts@seller.example"
+          },
+          "address": {
+            "line1": "Street 1",
+            "city": "Berlin",
+            "postalCode": "10115",
+            "countryCode": "DE"
+          },
+          "electronicAddress": {
+            "schemeId": "EM",
+            "value": "accounts@seller.example"
+          }
+        },
+        "buyer": {
+          "address": {
+            "line1": "Road 9",
+            "city": "Bonn",
+            "postalCode": "53111",
+            "countryCode": "DE"
+          },
+          "electronicAddress": {
+            "schemeId": "0204",
+            "value": "04011000-1234512345-06"
+          }
+        },
+        "payment": {
+          "meansCode": "30",
+          "iban": "DE02120300000000202051"
+        },
+        "taxAccounts": {
+          "VAT 19% - DEMO": [
+            19,
+            7
+          ]
+        },
+        "companyCurrency": "EUR"
+      }
+    },
+    "credit": {
+      "sales": {
+        "data": {
+          "doctype": "Sales Invoice",
+          "docstatus": 1,
+          "name": "ACC-SINV-2026-00004",
+          "company": "Demo GmbH",
+          "customer": "Example Buyer",
+          "customer_name": "Example Buyer",
+          "company_tax_id": "DE123456789",
+          "posting_date": "2026-12-16",
+          "due_date": "2026-12-16",
+          "is_return": 1,
+          "return_against": "ACC-SINV-2026-00001",
+          "update_outstanding_for_self": 0,
+          "is_pos": 0,
+          "is_internal_customer": 0,
+          "is_debit_note": 0,
+          "is_consolidated": 0,
+          "currency": "EUR",
+          "party_account_currency": "EUR",
+          "conversion_rate": 1,
+          "base_grand_total": -140.4,
+          "base_total_taxes_and_charges": -20.4,
+          "base_net_total": -120,
+          "net_total": -120,
+          "total_taxes_and_charges": -20.4,
+          "grand_total": -140.4,
+          "outstanding_amount": 0,
+          "total_advance": 0,
+          "additional_discount_percentage": 0,
+          "discount_amount": 0,
+          "rounding_adjustment": 0,
+          "paid_amount": 0,
+          "write_off_amount": 0,
+          "loyalty_amount": 0,
+          "rounded_total": 0,
+          "items": [
+            {
+              "item_name": "Design & testing",
+              "item_tax_rate": "{}",
+              "discount_amount": 0,
+              "discount_percentage": 0,
+              "uom": "Hour",
+              "qty": -2,
+              "net_rate": 50,
+              "net_amount": -100
+            },
+            {
+              "item_name": "Manual",
+              "item_tax_template": "Reduced - DEMO",
+              "item_tax_rate": "{\"VAT 19% - DEMO\": 7.0}",
+              "discount_amount": 0,
+              "discount_percentage": 0,
+              "uom": "Nos",
+              "qty": -1,
+              "net_rate": 20,
+              "net_amount": -20
+            }
+          ],
+          "taxes": [
+            {
+              "account_head": "VAT 19% - DEMO",
+              "rate": 19,
+              "charge_type": "On Net Total",
+              "included_in_print_rate": 0,
+              "dont_recompute_tax": 0,
+              "tax_amount": -20.4,
+              "tax_amount_after_discount_amount": -20.4
+            }
+          ],
+          "advances": []
+        }
+      },
+      "settings": {
+        "company": "Demo GmbH",
+        "customer": "Example Buyer",
+        "buyerReference": "04011000-1234512345-06",
+        "seller": {
+          "contact": {
+            "name": "Accounts",
+            "phone": "+49301234567",
+            "email": "accounts@seller.example"
+          },
+          "address": {
+            "line1": "Street 1",
+            "city": "Berlin",
+            "postalCode": "10115",
+            "countryCode": "DE"
+          },
+          "electronicAddress": {
+            "schemeId": "EM",
+            "value": "accounts@seller.example"
+          }
+        },
+        "buyer": {
+          "address": {
+            "line1": "Road 9",
+            "city": "Bonn",
+            "postalCode": "53111",
+            "countryCode": "DE"
+          },
+          "electronicAddress": {
+            "schemeId": "0204",
+            "value": "04011000-1234512345-06"
+          }
+        },
+        "payment": {
+          "meansCode": "58",
+          "iban": "DE02120300000000202051"
+        },
+        "taxAccounts": {
+          "VAT 19% - DEMO": [
+            19,
+            7
+          ]
+        },
+        "companyCurrency": "EUR"
+      }
+    },
+    "prepayment": {
+      "sales": {
+        "data": {
+          "doctype": "Sales Invoice",
+          "docstatus": 1,
+          "name": "ACC-SINV-2026-00003",
+          "company": "Demo GmbH",
+          "customer": "Example Buyer",
+          "customer_name": "Example Buyer",
+          "company_tax_id": "DE123456789",
+          "posting_date": "2026-12-16",
+          "due_date": "2027-01-15",
+          "is_return": 0,
+          "update_outstanding_for_self": 1,
+          "is_pos": 0,
+          "is_internal_customer": 0,
+          "is_debit_note": 0,
+          "is_consolidated": 0,
+          "currency": "EUR",
+          "party_account_currency": "EUR",
+          "conversion_rate": 1,
+          "base_grand_total": 140.4,
+          "base_total_taxes_and_charges": 20.4,
+          "base_net_total": 120,
+          "net_total": 120,
+          "total_taxes_and_charges": 20.4,
+          "grand_total": 140.4,
+          "outstanding_amount": 120.4,
+          "total_advance": 20,
+          "additional_discount_percentage": 0,
+          "discount_amount": 0,
+          "rounding_adjustment": 0,
+          "paid_amount": 0,
+          "write_off_amount": 0,
+          "loyalty_amount": 0,
+          "rounded_total": 0,
+          "items": [
+            {
+              "item_name": "Design & testing",
+              "item_tax_rate": "{}",
+              "discount_amount": 0,
+              "discount_percentage": 0,
+              "uom": "Hour",
+              "qty": 2,
+              "net_rate": 50,
+              "net_amount": 100
+            },
+            {
+              "item_name": "Manual",
+              "item_tax_template": "Reduced - DEMO",
+              "item_tax_rate": "{\"VAT 19% - DEMO\": 7.0}",
+              "discount_amount": 0,
+              "discount_percentage": 0,
+              "uom": "Nos",
+              "qty": 1,
+              "net_rate": 20,
+              "net_amount": 20
+            }
+          ],
+          "taxes": [
+            {
+              "account_head": "VAT 19% - DEMO",
+              "rate": 19,
+              "charge_type": "On Net Total",
+              "included_in_print_rate": 0,
+              "dont_recompute_tax": 0,
+              "tax_amount": 20.4,
+              "tax_amount_after_discount_amount": 20.4
+            }
+          ],
+          "advances": [
+            {
+              "allocated_amount": 20,
+              "exchange_gain_loss": 0
+            }
+          ]
+        }
+      },
+      "settings": {
+        "company": "Demo GmbH",
+        "customer": "Example Buyer",
+        "buyerReference": "04011000-1234512345-06",
+        "seller": {
+          "contact": {
+            "name": "Accounts",
+            "phone": "+49301234567",
+            "email": "accounts@seller.example"
+          },
+          "address": {
+            "line1": "Street 1",
+            "city": "Berlin",
+            "postalCode": "10115",
+            "countryCode": "DE"
+          },
+          "electronicAddress": {
+            "schemeId": "EM",
+            "value": "accounts@seller.example"
+          }
+        },
+        "buyer": {
+          "address": {
+            "line1": "Road 9",
+            "city": "Bonn",
+            "postalCode": "53111",
+            "countryCode": "DE"
+          },
+          "electronicAddress": {
+            "schemeId": "0204",
+            "value": "04011000-1234512345-06"
+          }
+        },
+        "payment": {
+          "meansCode": "58",
+          "iban": "DE02120300000000202051"
+        },
+        "taxAccounts": {
+          "VAT 19% - DEMO": [
+            19,
+            7
+          ]
+        },
+        "companyCurrency": "EUR"
+      }
+    },
+    "mixed": {
+      "sales": {
+        "data": {
+          "doctype": "Sales Invoice",
+          "docstatus": 1,
+          "name": "ACC-SINV-2026-00001",
+          "company": "Demo GmbH",
+          "customer": "Example Buyer",
+          "customer_name": "Example Buyer",
+          "company_tax_id": "DE123456789",
+          "posting_date": "2026-12-16",
+          "due_date": "2027-01-15",
+          "is_return": 0,
+          "update_outstanding_for_self": 1,
+          "is_pos": 0,
+          "is_internal_customer": 0,
+          "is_debit_note": 0,
+          "is_consolidated": 0,
+          "currency": "EUR",
+          "party_account_currency": "EUR",
+          "conversion_rate": 1,
+          "base_grand_total": 140.4,
+          "base_total_taxes_and_charges": 20.4,
+          "base_net_total": 120,
+          "net_total": 120,
+          "total_taxes_and_charges": 20.4,
+          "grand_total": 140.4,
+          "outstanding_amount": 0,
+          "total_advance": 0,
+          "additional_discount_percentage": 0,
+          "discount_amount": 0,
+          "rounding_adjustment": 0,
+          "paid_amount": 0,
+          "write_off_amount": 0,
+          "loyalty_amount": 0,
+          "rounded_total": 0,
+          "items": [
+            {
+              "item_name": "Design & testing",
+              "item_tax_rate": "{}",
+              "discount_amount": 0,
+              "discount_percentage": 0,
+              "uom": "Hour",
+              "qty": 2,
+              "net_rate": 50,
+              "net_amount": 100
+            },
+            {
+              "item_name": "Manual",
+              "item_tax_template": "Reduced - DEMO",
+              "item_tax_rate": "{\"VAT 19% - DEMO\": 7.0}",
+              "discount_amount": 0,
+              "discount_percentage": 0,
+              "uom": "Nos",
+              "qty": 1,
+              "net_rate": 20,
+              "net_amount": 20
+            }
+          ],
+          "taxes": [
+            {
+              "account_head": "VAT 19% - DEMO",
+              "rate": 19,
+              "charge_type": "On Net Total",
+              "included_in_print_rate": 0,
+              "dont_recompute_tax": 0,
+              "tax_amount": 20.4,
+              "tax_amount_after_discount_amount": 20.4
+            }
+          ],
+          "advances": []
+        }
+      },
+      "settings": {
+        "company": "Demo GmbH",
+        "customer": "Example Buyer",
+        "buyerReference": "04011000-1234512345-06",
+        "seller": {
+          "contact": {
+            "name": "Accounts",
+            "phone": "+49301234567",
+            "email": "accounts@seller.example"
+          },
+          "address": {
+            "line1": "Street 1",
+            "city": "Berlin",
+            "postalCode": "10115",
+            "countryCode": "DE"
+          },
+          "electronicAddress": {
+            "schemeId": "EM",
+            "value": "accounts@seller.example"
+          }
+        },
+        "buyer": {
+          "address": {
+            "line1": "Road 9",
+            "city": "Bonn",
+            "postalCode": "53111",
+            "countryCode": "DE"
+          },
+          "electronicAddress": {
+            "schemeId": "0204",
+            "value": "04011000-1234512345-06"
+          }
+        },
+        "payment": {
+          "meansCode": "58",
+          "iban": "DE02120300000000202051"
+        },
+        "taxAccounts": {
+          "VAT 19% - DEMO": [
+            19,
+            7
+          ]
+        },
+        "companyCurrency": "EUR"
+      }
+    },
+    "partial": {
+      "sales": {
+        "data": {
+          "doctype": "Sales Invoice",
+          "docstatus": 1,
+          "name": "ACC-SINV-2026-00007",
+          "company": "Demo GmbH",
+          "customer": "Example Buyer",
+          "customer_name": "Example Buyer",
+          "company_tax_id": "DE123456789",
+          "posting_date": "2026-12-16",
+          "due_date": "2026-12-16",
+          "is_return": 1,
+          "return_against": "ACC-SINV-2026-00006",
+          "update_outstanding_for_self": 0,
+          "is_pos": 0,
+          "is_internal_customer": 0,
+          "is_debit_note": 0,
+          "is_consolidated": 0,
+          "currency": "EUR",
+          "party_account_currency": "EUR",
+          "conversion_rate": 1,
+          "base_grand_total": -21.4,
+          "base_total_taxes_and_charges": -1.4,
+          "base_net_total": -20,
+          "net_total": -20,
+          "total_taxes_and_charges": -1.4,
+          "grand_total": -21.4,
+          "outstanding_amount": 0,
+          "total_advance": 0,
+          "additional_discount_percentage": 0,
+          "discount_amount": 0,
+          "rounding_adjustment": 0,
+          "paid_amount": 0,
+          "write_off_amount": 0,
+          "loyalty_amount": 0,
+          "rounded_total": 0,
+          "items": [
+            {
+              "item_name": "Manual",
+              "item_tax_template": "Reduced - DEMO",
+              "item_tax_rate": "{\"VAT 19% - DEMO\": 7.0}",
+              "discount_amount": 0,
+              "discount_percentage": 0,
+              "uom": "Nos",
+              "qty": -1,
+              "net_rate": 20,
+              "net_amount": -20
+            }
+          ],
+          "taxes": [
+            {
+              "account_head": "VAT 19% - DEMO",
+              "rate": 19,
+              "charge_type": "On Net Total",
+              "included_in_print_rate": 0,
+              "dont_recompute_tax": 0,
+              "tax_amount": -1.4,
+              "tax_amount_after_discount_amount": -1.4
+            }
+          ],
+          "advances": []
+        }
+      },
+      "settings": {
+        "company": "Demo GmbH",
+        "customer": "Example Buyer",
+        "buyerReference": "04011000-1234512345-06",
+        "seller": {
+          "contact": {
+            "name": "Accounts",
+            "phone": "+49301234567",
+            "email": "accounts@seller.example"
+          },
+          "address": {
+            "line1": "Street 1",
+            "city": "Berlin",
+            "postalCode": "10115",
+            "countryCode": "DE"
+          },
+          "electronicAddress": {
+            "schemeId": "EM",
+            "value": "accounts@seller.example"
+          }
+        },
+        "buyer": {
+          "address": {
+            "line1": "Road 9",
+            "city": "Bonn",
+            "postalCode": "53111",
+            "countryCode": "DE"
+          },
+          "electronicAddress": {
+            "schemeId": "0204",
+            "value": "04011000-1234512345-06"
+          }
+        },
+        "payment": {
+          "meansCode": "58",
+          "iban": "DE02120300000000202051"
+        },
+        "taxAccounts": {
+          "VAT 19% - DEMO": [
+            19,
+            7
+          ]
+        },
+        "companyCurrency": "EUR"
+      }
+    },
+    "partial_original": {
+      "sales": {
+        "data": {
+          "doctype": "Sales Invoice",
+          "docstatus": 1,
+          "name": "ACC-SINV-2026-00006",
+          "company": "Demo GmbH",
+          "customer": "Example Buyer",
+          "customer_name": "Example Buyer",
+          "company_tax_id": "DE123456789",
+          "posting_date": "2026-12-16",
+          "due_date": "2027-01-15",
+          "is_return": 0,
+          "update_outstanding_for_self": 1,
+          "is_pos": 0,
+          "is_internal_customer": 0,
+          "is_debit_note": 0,
+          "is_consolidated": 0,
+          "currency": "EUR",
+          "party_account_currency": "EUR",
+          "conversion_rate": 1,
+          "base_grand_total": 140.4,
+          "base_total_taxes_and_charges": 20.4,
+          "base_net_total": 120,
+          "net_total": 120,
+          "total_taxes_and_charges": 20.4,
+          "grand_total": 140.4,
+          "outstanding_amount": 119,
+          "total_advance": 0,
+          "additional_discount_percentage": 0,
+          "discount_amount": 0,
+          "rounding_adjustment": 0,
+          "paid_amount": 0,
+          "write_off_amount": 0,
+          "loyalty_amount": 0,
+          "rounded_total": 0,
+          "items": [
+            {
+              "item_name": "Design & testing",
+              "item_tax_rate": "{}",
+              "discount_amount": 0,
+              "discount_percentage": 0,
+              "uom": "Hour",
+              "qty": 2,
+              "net_rate": 50,
+              "net_amount": 100
+            },
+            {
+              "item_name": "Manual",
+              "item_tax_template": "Reduced - DEMO",
+              "item_tax_rate": "{\"VAT 19% - DEMO\": 7.0}",
+              "discount_amount": 0,
+              "discount_percentage": 0,
+              "uom": "Nos",
+              "qty": 1,
+              "net_rate": 20,
+              "net_amount": 20
+            }
+          ],
+          "taxes": [
+            {
+              "account_head": "VAT 19% - DEMO",
+              "rate": 19,
+              "charge_type": "On Net Total",
+              "included_in_print_rate": 0,
+              "dont_recompute_tax": 0,
+              "tax_amount": 20.4,
+              "tax_amount_after_discount_amount": 20.4
+            }
+          ],
+          "advances": []
+        }
+      },
+      "settings": {
+        "company": "Demo GmbH",
+        "customer": "Example Buyer",
+        "buyerReference": "04011000-1234512345-06",
+        "seller": {
+          "contact": {
+            "name": "Accounts",
+            "phone": "+49301234567",
+            "email": "accounts@seller.example"
+          },
+          "address": {
+            "line1": "Street 1",
+            "city": "Berlin",
+            "postalCode": "10115",
+            "countryCode": "DE"
+          },
+          "electronicAddress": {
+            "schemeId": "EM",
+            "value": "accounts@seller.example"
+          }
+        },
+        "buyer": {
+          "address": {
+            "line1": "Road 9",
+            "city": "Bonn",
+            "postalCode": "53111",
+            "countryCode": "DE"
+          },
+          "electronicAddress": {
+            "schemeId": "0204",
+            "value": "04011000-1234512345-06"
+          }
+        },
+        "payment": {
+          "meansCode": "58",
+          "iban": "DE02120300000000202051"
+        },
+        "taxAccounts": {
+          "VAT 19% - DEMO": [
+            19,
+            7
+          ]
+        },
+        "companyCurrency": "EUR"
+      }
+    },
+    "multi": {
+      "sales": {
+        "data": {
+          "doctype": "Sales Invoice",
+          "docstatus": 1,
+          "name": "ACC-SINV-2026-00011",
+          "company": "Demo GmbH",
+          "customer": "Example Buyer",
+          "customer_name": "Example Buyer",
+          "company_tax_id": "DE123456789",
+          "posting_date": "2026-12-16",
+          "due_date": "2027-01-15",
+          "is_return": 0,
+          "update_outstanding_for_self": 1,
+          "is_pos": 0,
+          "is_internal_customer": 0,
+          "is_debit_note": 0,
+          "is_consolidated": 0,
+          "currency": "EUR",
+          "party_account_currency": "EUR",
+          "conversion_rate": 1,
+          "base_grand_total": 140.4,
+          "base_total_taxes_and_charges": 20.4,
+          "base_net_total": 120,
+          "net_total": 120,
+          "total_taxes_and_charges": 20.4,
+          "grand_total": 140.4,
+          "outstanding_amount": 140.4,
+          "total_advance": 0,
+          "additional_discount_percentage": 0,
+          "discount_amount": 0,
+          "rounding_adjustment": 0,
+          "paid_amount": 0,
+          "write_off_amount": 0,
+          "loyalty_amount": 0,
+          "rounded_total": 0,
+          "items": [
+            {
+              "item_name": "Design & testing",
+              "item_tax_rate": "{}",
+              "discount_amount": 0,
+              "discount_percentage": 0,
+              "uom": "Hour",
+              "qty": 2,
+              "net_rate": 50,
+              "net_amount": 100
+            },
+            {
+              "item_name": "Book",
+              "item_tax_template": "Separate - DEMO",
+              "item_tax_rate": "{\"VAT 19% - DEMO\": 0.0, \"VAT 7% - DEMO\": 7.0}",
+              "discount_amount": 0,
+              "discount_percentage": 0,
+              "uom": "Nos",
+              "qty": 1,
+              "net_rate": 20,
+              "net_amount": 20
+            }
+          ],
+          "taxes": [
+            {
+              "account_head": "VAT 19% - DEMO",
+              "rate": 19,
+              "charge_type": "On Net Total",
+              "included_in_print_rate": 0,
+              "dont_recompute_tax": 0,
+              "tax_amount": 19,
+              "tax_amount_after_discount_amount": 19
+            },
+            {
+              "account_head": "VAT 7% - DEMO",
+              "rate": 0,
+              "charge_type": "On Net Total",
+              "included_in_print_rate": 0,
+              "dont_recompute_tax": 0,
+              "tax_amount": 1.4,
+              "tax_amount_after_discount_amount": 1.4
+            }
+          ],
+          "advances": []
+        }
+      },
+      "settings": {
+        "company": "Demo GmbH",
+        "customer": "Example Buyer",
+        "buyerReference": "04011000-1234512345-06",
+        "seller": {
+          "contact": {
+            "name": "Accounts",
+            "phone": "+49301234567",
+            "email": "accounts@seller.example"
+          },
+          "address": {
+            "line1": "Street 1",
+            "city": "Berlin",
+            "postalCode": "10115",
+            "countryCode": "DE"
+          },
+          "electronicAddress": {
+            "schemeId": "EM",
+            "value": "accounts@seller.example"
+          }
+        },
+        "buyer": {
+          "address": {
+            "line1": "Road 9",
+            "city": "Bonn",
+            "postalCode": "53111",
+            "countryCode": "DE"
+          },
+          "electronicAddress": {
+            "schemeId": "0204",
+            "value": "04011000-1234512345-06"
+          }
+        },
+        "payment": {
+          "meansCode": "58",
+          "iban": "DE02120300000000202051"
+        },
+        "taxAccounts": {
+          "VAT 19% - DEMO": [
+            19,
+            7
+          ],
+          "VAT 7% - DEMO": [
+            7
+          ]
+        },
+        "companyCurrency": "EUR"
+      }
+    },
+    "full": {
+      "sales": {
+        "data": {
+          "doctype": "Sales Invoice",
+          "docstatus": 1,
+          "name": "ACC-SINV-2026-00010",
+          "company": "Demo GmbH",
+          "customer": "Example Buyer",
+          "customer_name": "Example Buyer",
+          "company_tax_id": "DE123456789",
+          "posting_date": "2026-12-16",
+          "due_date": "2027-01-15",
+          "is_return": 0,
+          "update_outstanding_for_self": 1,
+          "is_pos": 0,
+          "is_internal_customer": 0,
+          "is_debit_note": 0,
+          "is_consolidated": 0,
+          "currency": "EUR",
+          "party_account_currency": "EUR",
+          "conversion_rate": 1,
+          "base_grand_total": 140.4,
+          "base_total_taxes_and_charges": 20.4,
+          "base_net_total": 120,
+          "net_total": 120,
+          "total_taxes_and_charges": 20.4,
+          "grand_total": 140.4,
+          "outstanding_amount": 0,
+          "total_advance": 140.4,
+          "additional_discount_percentage": 0,
+          "discount_amount": 0,
+          "rounding_adjustment": 0,
+          "paid_amount": 0,
+          "write_off_amount": 0,
+          "loyalty_amount": 0,
+          "rounded_total": 0,
+          "items": [
+            {
+              "item_name": "Design & testing",
+              "item_tax_rate": "{}",
+              "discount_amount": 0,
+              "discount_percentage": 0,
+              "uom": "Hour",
+              "qty": 2,
+              "net_rate": 50,
+              "net_amount": 100
+            },
+            {
+              "item_name": "Manual",
+              "item_tax_template": "Reduced - DEMO",
+              "item_tax_rate": "{\"VAT 19% - DEMO\": 7.0}",
+              "discount_amount": 0,
+              "discount_percentage": 0,
+              "uom": "Nos",
+              "qty": 1,
+              "net_rate": 20,
+              "net_amount": 20
+            }
+          ],
+          "taxes": [
+            {
+              "account_head": "VAT 19% - DEMO",
+              "rate": 19,
+              "charge_type": "On Net Total",
+              "included_in_print_rate": 0,
+              "dont_recompute_tax": 0,
+              "tax_amount": 20.4,
+              "tax_amount_after_discount_amount": 20.4
+            }
+          ],
+          "advances": [
+            {
+              "allocated_amount": 140.4,
+              "exchange_gain_loss": 0
+            }
+          ]
+        }
+      },
+      "settings": {
+        "company": "Demo GmbH",
+        "customer": "Example Buyer",
+        "buyerReference": "04011000-1234512345-06",
+        "seller": {
+          "contact": {
+            "name": "Accounts",
+            "phone": "+49301234567",
+            "email": "accounts@seller.example"
+          },
+          "address": {
+            "line1": "Street 1",
+            "city": "Berlin",
+            "postalCode": "10115",
+            "countryCode": "DE"
+          },
+          "electronicAddress": {
+            "schemeId": "EM",
+            "value": "accounts@seller.example"
+          }
+        },
+        "buyer": {
+          "address": {
+            "line1": "Road 9",
+            "city": "Bonn",
+            "postalCode": "53111",
+            "countryCode": "DE"
+          },
+          "electronicAddress": {
+            "schemeId": "0204",
+            "value": "04011000-1234512345-06"
+          }
+        },
+        "payment": {
+          "meansCode": "58",
+          "iban": "DE02120300000000202051"
+        },
+        "taxAccounts": {
+          "VAT 19% - DEMO": [
+            19,
+            7
+          ]
+        },
+        "companyCurrency": "EUR"
+      }
+    },
+    "fraction": {
+      "sales": {
+        "data": {
+          "doctype": "Sales Invoice",
+          "docstatus": 1,
+          "name": "ACC-SINV-2026-00008",
+          "company": "Demo GmbH",
+          "customer": "Example Buyer",
+          "customer_name": "Example Buyer",
+          "company_tax_id": "DE123456789",
+          "posting_date": "2026-12-16",
+          "due_date": "2027-01-15",
+          "is_return": 0,
+          "update_outstanding_for_self": 1,
+          "is_pos": 0,
+          "is_internal_customer": 0,
+          "is_debit_note": 0,
+          "is_consolidated": 0,
+          "currency": "EUR",
+          "party_account_currency": "EUR",
+          "conversion_rate": 1,
+          "base_grand_total": 51.15,
+          "base_total_taxes_and_charges": 6.15,
+          "base_net_total": 45,
+          "net_total": 45,
+          "total_taxes_and_charges": 6.15,
+          "grand_total": 51.15,
+          "outstanding_amount": 51.15,
+          "total_advance": 0,
+          "additional_discount_percentage": 0,
+          "discount_amount": 0,
+          "rounding_adjustment": 0,
+          "paid_amount": 0,
+          "write_off_amount": 0,
+          "loyalty_amount": 0,
+          "rounded_total": 0,
+          "items": [
+            {
+              "item_name": "Design & testing",
+              "item_tax_rate": "{}",
+              "discount_amount": 0,
+              "discount_percentage": 0,
+              "uom": "Hour",
+              "qty": 0.5,
+              "net_rate": 50,
+              "net_amount": 25
+            },
+            {
+              "item_name": "Manual",
+              "item_tax_template": "Reduced - DEMO",
+              "item_tax_rate": "{\"VAT 19% - DEMO\": 7.0}",
+              "discount_amount": 0,
+              "discount_percentage": 0,
+              "uom": "Nos",
+              "qty": 1,
+              "net_rate": 20,
+              "net_amount": 20
+            }
+          ],
+          "taxes": [
+            {
+              "account_head": "VAT 19% - DEMO",
+              "rate": 19,
+              "charge_type": "On Net Total",
+              "included_in_print_rate": 0,
+              "dont_recompute_tax": 0,
+              "tax_amount": 6.15,
+              "tax_amount_after_discount_amount": 6.15
+            }
+          ],
+          "advances": []
+        }
+      },
+      "settings": {
+        "company": "Demo GmbH",
+        "customer": "Example Buyer",
+        "buyerReference": "04011000-1234512345-06",
+        "seller": {
+          "contact": {
+            "name": "Accounts",
+            "phone": "+49301234567",
+            "email": "accounts@seller.example"
+          },
+          "address": {
+            "line1": "Street 1",
+            "city": "Berlin",
+            "postalCode": "10115",
+            "countryCode": "DE"
+          },
+          "electronicAddress": {
+            "schemeId": "EM",
+            "value": "accounts@seller.example"
+          }
+        },
+        "buyer": {
+          "address": {
+            "line1": "Road 9",
+            "city": "Bonn",
+            "postalCode": "53111",
+            "countryCode": "DE"
+          },
+          "electronicAddress": {
+            "schemeId": "0204",
+            "value": "04011000-1234512345-06"
+          }
+        },
+        "payment": {
+          "meansCode": "58",
+          "iban": "DE02120300000000202051"
+        },
+        "taxAccounts": {
+          "VAT 19% - DEMO": [
+            19,
+            7
+          ]
+        },
+        "companyCurrency": "EUR"
+      }
+    },
+    "fxadvance": {
+      "sales": {
+        "data": {
+          "doctype": "Sales Invoice",
+          "docstatus": 1,
+          "name": "ACC-SINV-2026-00009",
+          "company": "Demo GmbH",
+          "customer": "Example Buyer",
+          "customer_name": "Example Buyer",
+          "company_tax_id": "DE123456789",
+          "posting_date": "2026-12-16",
+          "due_date": "2027-01-15",
+          "is_return": 0,
+          "update_outstanding_for_self": 1,
+          "is_pos": 0,
+          "is_internal_customer": 0,
+          "is_debit_note": 0,
+          "is_consolidated": 0,
+          "currency": "USD",
+          "party_account_currency": "EUR",
+          "conversion_rate": 0.9,
+          "base_grand_total": 126.36,
+          "base_total_taxes_and_charges": 18.36,
+          "base_net_total": 108,
+          "net_total": 120,
+          "total_taxes_and_charges": 20.4,
+          "grand_total": 140.4,
+          "outstanding_amount": 108.36,
+          "total_advance": 18,
+          "additional_discount_percentage": 0,
+          "discount_amount": 0,
+          "rounding_adjustment": 0,
+          "paid_amount": 0,
+          "write_off_amount": 0,
+          "loyalty_amount": 0,
+          "rounded_total": 0,
+          "items": [
+            {
+              "item_name": "Design & testing",
+              "item_tax_rate": "{}",
+              "discount_amount": 0,
+              "discount_percentage": 0,
+              "uom": "Hour",
+              "qty": 2,
+              "net_rate": 50,
+              "net_amount": 100
+            },
+            {
+              "item_name": "Manual",
+              "item_tax_template": "Reduced - DEMO",
+              "item_tax_rate": "{\"VAT 19% - DEMO\": 7.0}",
+              "discount_amount": 0,
+              "discount_percentage": 0,
+              "uom": "Nos",
+              "qty": 1,
+              "net_rate": 20,
+              "net_amount": 20
+            }
+          ],
+          "taxes": [
+            {
+              "account_head": "VAT 19% - DEMO",
+              "rate": 19,
+              "charge_type": "On Net Total",
+              "included_in_print_rate": 0,
+              "dont_recompute_tax": 0,
+              "tax_amount": 20.4,
+              "tax_amount_after_discount_amount": 20.4
+            }
+          ],
+          "advances": [
+            {
+              "allocated_amount": 18,
+              "exchange_gain_loss": 0
+            }
+          ]
+        }
+      },
+      "settings": {
+        "company": "Demo GmbH",
+        "customer": "Example Buyer",
+        "buyerReference": "04011000-1234512345-06",
+        "seller": {
+          "contact": {
+            "name": "Accounts",
+            "phone": "+49301234567",
+            "email": "accounts@seller.example"
+          },
+          "address": {
+            "line1": "Street 1",
+            "city": "Berlin",
+            "postalCode": "10115",
+            "countryCode": "DE"
+          },
+          "electronicAddress": {
+            "schemeId": "EM",
+            "value": "accounts@seller.example"
+          }
+        },
+        "buyer": {
+          "address": {
+            "line1": "Road 9",
+            "city": "Bonn",
+            "postalCode": "53111",
+            "countryCode": "DE"
+          },
+          "electronicAddress": {
+            "schemeId": "0204",
+            "value": "04011000-1234512345-06"
+          }
+        },
+        "payment": {
+          "meansCode": "30",
+          "iban": "DE02120300000000202051"
+        },
+        "taxAccounts": {
+          "VAT 19% - DEMO": [
+            19,
+            7
+          ]
+        },
+        "convertBaseAdvances": true,
+        "companyCurrency": "EUR"
+      }
+    }
+  }
+}

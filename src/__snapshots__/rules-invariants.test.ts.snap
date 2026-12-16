@@ -4,6 +4,7 @@ exports[`the rule set as a whole > keeps every rule at its reviewed severity 1`]
 {
   "ATW-AMOUNT-OUT-OF-RANGE": "fatal",
   "ATW-BIC-INVALID": "warning",
+  "ATW-CONVERTED-VAT-SIGN": "fatal",
   "ATW-CREDIT-NOTE-DUE-DATE-UNBOUND": "warning",
   "ATW-CREDIT-NOTE-NEGATIVE-AMOUNTS": "warning",
   "ATW-CREDIT-NOTE-NO-PRECEDING-INVOICE": "information",
@@ -11,6 +12,7 @@ exports[`the rule set as a whole > keeps every rule at its reviewed severity 1`]
   "ATW-DATE-NOT-A-CALENDAR-DATE": "fatal",
   "ATW-DECLARED-TOTAL-NOT-A-NUMBER": "fatal",
   "ATW-DECLARED-TOTAL-NOT-FINITE": "fatal",
+  "ATW-DUPLICATE-VAT-CURRENCY": "fatal",
   "ATW-IBAN-INVALID": "warning",
   "ATW-INPUT-TYPE": "fatal",
   "ATW-LEITWEG-ID-INVALID": "warning",
@@ -18,6 +20,7 @@ exports[`the rule set as a whole > keeps every rule at its reviewed severity 1`]
   "ATW-NUMBER-TOO-LARGE": "fatal",
   "ATW-PAYMENT-MEANS-INFERRED": "information",
   "ATW-PROFILE-UNKNOWN": "fatal",
+  "ATW-SEPA-SETTLEMENT-CURRENCY": "warning",
   "ATW-SIREN-INVALID": "warning",
   "ATW-SIRET-INVALID": "warning",
   "ATW-TEXT-NOT-XML": "fatal",

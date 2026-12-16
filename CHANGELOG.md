@@ -5,6 +5,13 @@ All notable changes to `@attestwire/en16931`.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.9.0] — 2026-12-16
+
+### Added
+
+- Map supported ERPNext v15 sales and linked returns locally with `@attestwire/en16931/erpnext`. Try the offline example before sending invoice data.
+- Check for duplicate VAT totals before generating XML. Review the payment currency when a non-euro invoice specifies SEPA. This advisory leaves your payment instructions unchanged.
+
 ## [1.8.0] — 2026-12-16
 
 ### Added

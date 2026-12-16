@@ -1153,7 +1153,8 @@ export const peppolRules: RuleFn[] = [
 
   // --- PEPPOL-EN16931-R055: the two VAT totals point the same way --------
   (inv, ctx) => {
-    if (!isPeppol(inv) && !isXr3Document(inv, ctx)) return null;
+    const xrInput = !ctx?.document && (inv.profile === "xrechnung-ubl" || inv.profile === "xrechnung-cii");
+    if (!xrInput && !isPeppol(inv) && !isXr3Document(inv, ctx)) return null;
     if (!isNumber(inv.taxAmountInAccountingCurrency)) return null;
     const { totals } = totalsOutcomeOf(inv, ctx);
     // the line rules report the underlying defect
@@ -1164,14 +1165,14 @@ export const peppolRules: RuleFn[] = [
       (taxAmount <= 0 && other <= 0) || (taxAmount >= 0 && other >= 0);
     if (sameSign) return null;
     return err({
-      rule: "PEPPOL-EN16931-R055",
+      rule: xrInput ? "ATW-CONVERTED-VAT-SIGN" : "PEPPOL-EN16931-R055",
       field: ["BT-110", "BT-111"],
       severity: "fatal",
-      message: `The invoice total VAT amount (BT-110) is ${taxAmount.toFixed(2)} ${inv.currency} and the same total in the VAT accounting currency (BT-111) is ${other.toFixed(2)} ${inv.vatAccountingCurrency ?? ""}. The two must carry the same operational sign, because they are one figure expressed twice — an exchange rate scales a number, it never flips it. Opposite signs mean the second figure was taken from a different document, or that a credit was converted without its sign. ${isPeppol(inv) ? PROFILE_NOTE : "XRechnung 3.0 also requires this Peppol rule."}`,
+      message: xrInput ? "The converted VAT has the opposite sign to the invoice VAT. Check the amounts before you export the invoice." : `The invoice total VAT amount (BT-110) is ${taxAmount.toFixed(2)} ${inv.currency} and the same total in the VAT accounting currency (BT-111) is ${other.toFixed(2)} ${inv.vatAccountingCurrency ?? ""}. The two must carry the same operational sign, because they are one figure expressed twice — an exchange rate scales a number, it never flips it. Opposite signs mean the second figure was taken from a different document, or that a credit was converted without its sign. ${isPeppol(inv) ? PROFILE_NOTE : "XRechnung 3.0 also requires this Peppol rule."}`,
       fix: `Set taxAmountInAccountingCurrency to the computed VAT total converted at the rate your tax authority prescribes for the tax point, keeping the sign: ${taxAmount.toFixed(2)} ${inv.currency} converts to a figure with the same sign, never the opposite one.`,
-      example: `"taxAmountInAccountingCurrency": ${Math.abs(other).toFixed(2)}`,
+      example: `"taxAmountInAccountingCurrency": ${(Math.sign(taxAmount) * Math.abs(other)).toFixed(2)}`,
       xpath: "/ubl:Invoice/cac:TaxTotal/cbc:TaxAmount",
-      docsUrl: page("PEPPOL-EN16931-R055"),
+      docsUrl: xrInput ? "https://github.com/attestwire/en16931#erpnext" : page("PEPPOL-EN16931-R055"),
     });
   },
 

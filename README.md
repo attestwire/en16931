@@ -101,7 +101,41 @@ import { generateXmlWithDetails } from '@attestwire/en16931/hosted';
 const { xml, warnings, provenance } = await generateXmlWithDetails(invoice);
 ```
 
-For ERPNext, pass `{ checkMapping: 'erpnext' }` as the second argument to flag two common mapping mistakes before generation. Map `due_date` to `dueDate` and `grand_total` to `declaredTotals.taxInclusiveAmount`. The amount still due can differ after prepayments and rounding. The option checks only these two field names. See [ERPNext mapping](https://api.attestwire.com/docs#erpnext).
+## ERPNext
+
+Check a submitted ERPNext v15 sale or linked return before you export XRechnung XML. Try the fictional invoice from your project folder with Node.js 22.15 or later. The check runs locally and uses no documents.
+
+```sh
+node node_modules/@attestwire/en16931/examples/native/erpnext/check.mjs mixed
+```
+
+Look for **Amount due 140.40 EUR**. The sale includes €100 at 19% VAT and €20 at 7%. Replace `mixed` with `advance`, `credit`, `fraction`, `usd` or `fxadvance` to try a prepayment, linked return, fractional quantity, dollar invoice or converted advance.
+
+For your own sale, use a read-only ERPNext connection on your server. Pass the JSON response from `GET /api/resource/Sales%20Invoice/{name}` as `sales`, including its `data` property. Copy the `settings` object from [fixture.json](https://github.com/attestwire/en16931/blob/main/examples/native/erpnext/fixture.json) into a private file. Replace the company, customer ID, contact details, addresses, buyer reference, payment account and VAT settings. Keep credentials separate.
+
+```js
+import { mapInvoice } from '@attestwire/en16931/erpnext';
+import { validateInput } from '@attestwire/en16931';
+
+const invoice = mapInvoice(sales, settings);
+const check = validateInput(invoice);
+if (!check.valid) throw new Error(check.errors[0].fix);
+```
+
+The example stops if the lines, VAT or balance disagree. Review the mapped values and `check.warnings` before sending anything. Use `taxAccounts` to list the rates allowed on each ERPNext account, for example `{ "VAT - DEMO": [19, 7] }`. Use one positive whole percentage per line on the net price. Use Hour or Nos with up to six decimal places in the quantity and two in the unit price. The line must total an exact number of cents. Discounts, stacked taxes, point-of-sale payments, later settlements, rounding adjustments and write-offs need separate handling.
+
+Set `companyCurrency` to the company currency. The adapter supports EUR, USD and GBP. For a foreign sale, confirm the posted base VAT is the VAT you need to report. The adapter checks the recorded conversion rate. It does not fetch rates. Keep VAT totals in both currencies on the same side of zero. For a single currency, omit `vatAccountingCurrency` and `taxAmountInAccountingCurrency`. SEPA payments settle in euros. For a non-euro invoice, confirm the receiving account and set `payment.meansCode` to `"30"` in settings.
+
+A return needs the original invoice number. The credit note states the credit as a positive amount, even when ERPNext has already applied the credit and shows zero outstanding. An allocated advance reduces the amount due. For an advance in the company currency on a foreign invoice, confirm the posted rate before setting `convertBaseAdvances: true`. Each allocation and the remaining balance must convert exactly, with no exchange gain or loss. A later payment or credit on the original invoice cannot be treated as an advance.
+
+**Optional hosted export.** [Get a free API key](https://attestwire.com/pricing?via=erpnext&utm_content=erpnext#keyform) and set `ATTESTWIRE_API_KEY` on your server. The call below sends the mapped invoice to Attestwire. A successful export uses one document. An HTTP 422 rejection uses none.
+
+```js
+import { generateXmlWithDetails } from '@attestwire/en16931/hosted';
+const { xml, warnings } = await generateXmlWithDetails(invoice, { checkMapping: 'erpnext' });
+```
+
+Review the warnings before you deliver the XML. The [API field check](https://api.attestwire.com/docs#erpnext) only catches unmapped `due_date` and `grand_total`. Use the local adapter for the accounting checks above.
 
 ## Test your integration locally
 
@@ -444,7 +478,7 @@ Verification accepts standalone XML or PDF/A-3b with factur-x.xml and an Alterna
 
 Invoices and credit notes in all of them. 343 rules of the regulation (EN 16931
 core, the XRechnung CIUS and Peppol BIS 3.0, including every `BR-CL-*` code list
-in full), plus 30 findings of the library's own (the `ATW-` ids): input the XML
+in full), plus 32 findings of the library's own (the `ATW-` ids): input the XML
 could not carry faithfully, what a UBL credit note cannot hold, the business
 facts it turns into codes, and a Leitweg-ID, IBAN, BIC, SIREN or SIRET with the
 wrong form or check digits ([Identifier checks](#identifier-checks)). Totals are
@@ -1602,7 +1636,7 @@ fixed.
 | **CII (D16B) ingestion** | `parseCiiInvoice` reads a `CrossIndustryInvoice` back into the input model — every element the CII generator emits, resolved by namespace URI rather than by prefix, in any element order. Round-tripped over every committed CII fixture: parse then regenerate returns the identical document, and it validates identically. Same hardened XML reader and same security limits as the UBL path. Anything not carried into the model is returned in `unmapped`. |
 | **BT coverage** | BT-1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 146, 147, 148, 149, 150, 151, 152, 153, 154, 155, 156, 157, 158, 159, 160, 161. |
 | **Arithmetic** | BT-131 = quantity × (BT-146 / BT-149) − Σ BT-136 + Σ BT-141; BT-106 = Σ BT-131; BT-107 = Σ BT-92; BT-108 = Σ BT-99; BT-109 = BT-106 − BT-107 + BT-108; the BG-23 taxable amount per (category, rate) group nets document allowances out and charges in; BT-117 from BT-116 × BT-119; BT-110 = Σ BT-117; BT-112 = BT-109 + BT-110; BT-115 = BT-112 − BT-113 + BT-114. Per-line half-up rounding, and sums taken over the rounded values. BT-107 and BT-108 stay separate sums even where the breakdown nets them — that asymmetry is the standard's. |
-| **Rules** | 343 regulation rules with teaching errors (enumerated below), plus 29 `ATW-` findings of our own (listed at the end of the enumeration) — 372 distinct rule ids. 372 are reachable from caller input; none constrain only the library's own computed arithmetic. Both figures are read off a test run, not typed: `src/rules-invariants.test.ts` fires a battery of deliberately-broken invoices, and every rule id in the source must be either fired by it or named in that file's `ARITHMETIC_INVARIANTS` list with the reason no input can reach it. A rule that is neither fails the suite, so the guard is completeness rather than a number. That list is empty since 0.10.0, and the history of both figures is in the [CHANGELOG](CHANGELOG.md): the 0.9.0 README said 25 such rules, and every one turned out to be reachable from a document read from XML, three of them (BR-45, BR-46, BR-48) once 0.10.0 started checking the breakdown a document states. |
+| **Rules** | 343 regulation rules with teaching errors (enumerated below), plus 32 `ATW-` findings of our own (listed at the end of the enumeration) — 375 distinct rule ids. 375 are reachable from caller input; none constrain only the library's own computed arithmetic. Both figures are read off a test run, not typed: `src/rules-invariants.test.ts` fires a battery of deliberately-broken invoices, and every rule id in the source must be either fired by it or named in that file's `ARITHMETIC_INVARIANTS` list with the reason no input can reach it. A rule that is neither fails the suite, so the guard is completeness rather than a number. That list is empty since 0.10.0, and the history of both figures is in the [CHANGELOG](CHANGELOG.md): the 0.9.0 README said 25 such rules, and every one turned out to be reachable from a document read from XML, three of them (BR-45, BR-46, BR-48) once 0.10.0 started checking the breakdown a document states. |
 | **KoSIT conformance of the fixtures** | Checked on release against the official validator 1.6.3 / XRechnung 3.0.2 config (build of 2026-08-31) — for UBL: the UBL 2.1 XSD, the EN 16931 schematron and the XRechnung CIUS schematron; for CII: the UN/CEFACT D16B XSD, the EN 16931 CII schematron (1.3.16) and the XRechnung CII schematron (2.6.0). The two UBL credit notes are judged by KoSIT's separate `EN16931 XRechnung (UBL CreditNote)` scenario, against `UBL-CreditNote-2.1.xsd`. Eleven documents, not a parity suite — **recorded 2026-09-24 against engine 0.10.0, `Acceptable: 11 Rejected: 0`**. One of them draws a warning from a European rule that KoSIT itself has marked as broken and replaced; it passes the replacement. None draws an error. (The warning is `CII-SR-475` on the extended CII fixture; the XRechnung configuration lowers it to information and checks `BR-TMP-4` instead. See `scripts/kosit-check.md`, which also records the eight credit-note probes and the two findings the CII run caught first.) Run `./scripts/kosit-check.sh` yourself before relying on it. |
 
 Rules implemented, by family. This list is maintained by hand; the
@@ -1699,6 +1733,10 @@ Rules implemented, by family. This list is maintained by hand; the
   fatal, and `ATW-VAT-SCENARIO-APPLIED`, the `information` note of what a
   scenario filled in; and its payment twin, `ATW-PAYMENT-MEANS-INFERRED`,
   the note for a payment means code inferred from the account.
+  The [currency checks](#erpnext) include `ATW-DUPLICATE-VAT-CURRENCY`,
+  `ATW-CONVERTED-VAT-SIGN` and the advisory `ATW-SEPA-SETTLEMENT-CURRENCY`.
+  The [currency checks](#erpnext) include `ATW-DUPLICATE-VAT-CURRENCY`,
+  `ATW-CONVERTED-VAT-SIGN` and the advisory `ATW-SEPA-SETTLEMENT-CURRENCY`.
   And five warnings about identifiers, described under
   [Identifier checks](#identifier-checks): `ATW-LEITWEG-ID-INVALID`,
   `ATW-IBAN-INVALID`, `ATW-BIC-INVALID`, `ATW-SIREN-INVALID` and
@@ -1789,7 +1827,7 @@ The list below is what is known to be missing, not a survey of what is.
 
 | Area | Status |
 | --- | --- |
-| **Full schematron parity** | Not reached, and this table is not a complete account of the gap. The build implements a large part of EN 16931 core, the XRechnung CIUS and Peppol BIS Billing 3.0 — 372 rule ids reachable from caller input — and the rows below name the exclusions we know about. They are not exhaustive: four separate coverage gaps were found in the two days before 0.4.0 (the seller half of `BR-AE-02`, `BR-CO-09` on BT-63, `BR-CL-14` on BT-69, and declared-versus-computed checks on BT-131, BT-116 and BT-117), none of which appeared in any earlier version of this list. Nothing in this repository measures coverage against the schematron, so treat an absent row as "not yet noticed", not as "does not exist". `validateInput` is still a fast pre-flight over the JSON input model, **not** an authority — it reads your input, not the XML a receiver will judge, so a document it accepts can in principle still be rejected by KoSIT. For the authoritative verdict, run KoSIT itself: `scripts/kosit-check.sh` shows how. |
+| **Full schematron parity** | Not reached, and this table is not a complete account of the gap. The build implements a large part of EN 16931 core, the XRechnung CIUS and Peppol BIS Billing 3.0 — 375 rule ids reachable from caller input — and the rows below name the exclusions we know about. They are not exhaustive: four separate coverage gaps were found in the two days before 0.4.0 (the seller half of `BR-AE-02`, `BR-CO-09` on BT-63, `BR-CL-14` on BT-69, and declared-versus-computed checks on BT-131, BT-116 and BT-117), none of which appeared in any earlier version of this list. Nothing in this repository measures coverage against the schematron, so treat an absent row as "not yet noticed", not as "does not exist". `validateInput` is still a fast pre-flight over the JSON input model, **not** an authority — it reads your input, not the XML a receiver will judge, so a document it accepts can in principle still be rejected by KoSIT. For the authoritative verdict, run KoSIT itself: `scripts/kosit-check.sh` shows how. |
 | **Amounts above 999,999,999,999.99** | Not representable exactly in a JavaScript number, so not computed: an invoice with any amount or computed total beyond `MAX_MONETARY_AMOUNT` is a fatal `ATW-AMOUNT-OUT-OF-RANGE` finding, and `computeTotals` and the generators throw `AmountRangeError`. EN 16931 itself sets no ceiling. In practice the finding almost always means a unit slip (cents entered as euros) rather than a real invoice that size; a genuine one would need splitting. See [Rounding](#rounding). |
 | **XRechnung Extension and CVD profiles** | `BR-DEX-*` and `BR-DE-CVD-*` apply to customization ids this build does not emit. Received files get the selected checks listed above. |
 | **Rules that cannot be tested mechanically** | `BR-CO-05`, `BR-CO-06`, `BR-CO-07` and `BR-CO-08` require a reason code and a reason text to "indicate the same type of allowance". The reference schematron binds all four to `true()` — the regulator does not test them either. `BR-CO-25` is absent from both the reference schematron and Peppol's, so implementing it would reject documents the authority accepts. |

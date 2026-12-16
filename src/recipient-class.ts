@@ -99,6 +99,8 @@ const FORMAT = [
  * require (Rn. 35a; UStAE 14.5 Abs. 1 Sätze 7–8).
  */
 const VAT_RELEVANT = [
+  "ATW-CONVERTED-VAT-SIGN",
+  "ATW-DUPLICATE-VAT-CURRENCY",
   // § 14 Abs. 4 Satz 1 Nr. 4 and 3: the invoice number and the issue date.
   "BR-02",
   "BR-03",
@@ -363,6 +365,7 @@ const FORMAL = [
   "BR-DE-31",
   "PEPPOL-EN16931-R061",
   "ATW-IBAN-INVALID",
+  "ATW-SEPA-SETTLEMENT-CURRENCY",
   "ATW-BIC-INVALID",
   "ATW-CREDIT-NOTE-DUE-DATE-UNBOUND",
   // The reasons given for an allowance or charge, whose amount and category
