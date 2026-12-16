@@ -8,13 +8,15 @@
 
 **Turn your existing invoices into validated e-invoices without rebuilding your invoicing system.** Check UBL or CII locally, generate XML, or keep your PDF layout and verify the finished file with Attestwire.
 
+**[Check an invoice in your browser](https://attestwire.com/playground?utm_source=npm_readme&utm_campaign=npm_checker#own)** · Free, no signup. Your file stays on your device.
+
 ## Keep production rules up to date with managed validation
 
-Attestwire updates the rules on the server, so you can pick up corrections
-without shipping a new npm dependency. Each result identifies the ruleset used.
-You can still run tests offline for free with the main import.
+An installed validator runs the rules you shipped. If a rule changes between releases, your next managed check uses the deployed ruleset. Keep local checks in your editor and CI, then compare one representative invoice before switching production.
 
-**[Get a free key and run a sample](https://attestwire.com/pricing?utm_source=npm_readme&utm_campaign=managed_validation#keyform)** · 100 documents/month, no card.
+**[Run your first managed check without writing code](https://attestwire.com/pricing?utm_source=npm_readme&utm_campaign=npm_direct#keyform)**. Create a key, let the free example run, then choose whether to send your own XML or hybrid PDF. For PDFs this checks the embedded XML.
+
+100 documents/month, no card.
 Through 28 February 2027, half of new free keys get 900 additional API validation calls per month in a pilot.
 **[Choose Solo](https://attestwire.com/pricing?utm_source=npm_readme&utm_campaign=managed_validation&plan=solo#upgrade)** · €9/month for 1,000 documents plus applicable tax.
 
@@ -24,7 +26,14 @@ Through 28 February 2027, half of new free keys get 900 additional API validatio
 npm install @attestwire/en16931@^1
 ```
 
-On your Node server, set `ATTESTWIRE_API_KEY` in your environment.
+On your Node server, set `ATTESTWIRE_API_KEY` in your environment. To compare a file with both engines, run this in the project where you installed the package. It sends the file to Attestwire once and uses one document for a completed check.
+
+```sh
+node node_modules/@attestwire/en16931/examples/native/compare.mjs invoice.xml
+```
+
+### Use managed validation in your existing application
+
 Use the same invoice object, change the import and add `await` inside an async function.
 
 ```js
