@@ -78,7 +78,7 @@
       "parameters": {
         "width": 720,
         "height": 230,
-        "content": "## Validate XML before delivery\n[Get a free key](https://attestwire.com/pricing?via=n8n#keyform). Set HTTP Header Auth on Attestwire to Authorization with value Bearer YOUR_KEY. Do not paste secrets into the workflow. Each completed sample consumes allowance. No automatic delivery. Replace the sample step with input items containing input and sample=false before live use. Disable saving real invoice execution data. Use one XML string per item."
+        "content": "## Validate XML before delivery\n[Get a free key](https://attestwire.com/pricing?via=n8n-template#keyform). Set HTTP Header Auth on Attestwire to Authorization with value Bearer YOUR_KEY. Do not paste secrets into the workflow. Each completed sample consumes allowance. No automatic delivery. Replace the sample step with input items containing input and sample=false before live use. Disable saving real invoice execution data. Use one XML string per item."
       }
     },
     {

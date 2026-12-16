@@ -77,7 +77,7 @@ export async function validate(document, options) {
   return check(document, pdf ? 'application/pdf' : 'application/xml', options);
 }
 
-const channels = ['pdf-lib', 'e-invoice-eu', 'existing-pdf', 'batch', 'compare', 'france', 'node-pdf', 'node-validate', 'verify'];
+const channels = ['woocommerce','shopify','vies','n8n','pdf-lib', 'e-invoice-eu', 'existing-pdf', 'batch', 'compare', 'france', 'node-pdf', 'node-validate', 'verify'];
 function operationHeaders(options, fallback) {
   if(options.gift && (options.prepaid||options.evaluation))throw Error('Select only one credit source.');
   if (options.evaluation && (options.prepaid || !['node-pdf','existing-pdf','pdf-lib','verify'].includes(fallback)))
@@ -118,7 +118,7 @@ async function operation(path, body, type, options, channel) {
     authorization: 'Bearer ' + apiKey.trim() };
   if(path==='verify' && options.shareReceipt===true)headers['attestwire-receipt']='share';
   if (type) headers['content-type'] = type;
-  if (path !== 'recipient') {
+  if (path !== 'recipient' && path !== 'vat/recovery') {
     if (options.processor !== 'hostup-no-dpa') throw new Error('Explicit HostUp consent required. Unavailable under existing DPAs.');
     headers['attestwire-processor'] = options.processor;
   }
@@ -200,4 +200,14 @@ export async function lookupFrenchCompany(id, options = {}) {
 export async function checkFrenchInvoice(invoice, billingContext) {
   const local = await import('../dist/index.js');
   return local.checkFrenchInvoice(invoice, billingContext);
+}
+
+/** Keep id in your job store. Poll by passing only id. */
+export async function recoverVat(job,options={}) {
+  if (!job || typeof job.id!=='string' || !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(job.id))
+    throw new TypeError('Use crypto.randomUUID() for each job.');
+  if ('vat_number' in job && (typeof job.vat_number!=='string'||!job.vat_number.trim()))throw new TypeError('Supply vat_number with its country prefix.');
+  const body=JSON.stringify({id:job.id,vat_number:job.vat_number});
+  const res=await operation('vat/recovery',body,'application/json',options,'vies');
+  return res.json();
 }

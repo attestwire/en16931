@@ -64,3 +64,7 @@ export declare function productionOptions(options?: Pick<Options,'apiKey'|'signa
   mini?:boolean; evaluation?:boolean; trial?:{until:number;remaining:Record<'pdf'|'layout'|'verify',number>} | null;
   checklist?:Record<string,boolean> | null;
 }>;
+
+export declare function recoverVat(job:{id:string;vat_number?:string},options?:{apiKey?:string;signal?:AbortSignal;integration?:'vies'|'woocommerce'|'shopify'|'n8n'}):Promise<
+ {id:string;status:'queued';retry_after:number;charged:false} |
+ {id:string;status:'valid'|'invalid'|'unavailable';vat_number:string;checked_at:string;charged:boolean;evidence:Record<string,unknown>}>;

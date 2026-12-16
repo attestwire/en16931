@@ -10,6 +10,18 @@
 
 **[Check an invoice in your browser](https://attestwire.com/playground?utm_source=npm_readme&utm_campaign=npm_checker#own)** · Free, no signup. Your file stays on your device.
 
+**Check VAT during a VIES outage** · [WooCommerce plugin](https://attestwire.com/woocommerce-vat?via=npm_readme) · [Recovery API](https://attestwire.com/vies-recovery?via=npm_readme) · [Try hosted XML validation without signing up](https://attestwire.com/try-validation?via=npm_readme)
+
+```js
+import { recoverVat } from '@attestwire/en16931/hosted'
+// Set ATTESTWIRE_API_KEY on your server. Persist this id before submitting.
+const id = crypto.randomUUID()
+const job = await recoverVat({ id, vat_number: 'BE0000000000' })
+// Schedule another call after job.retry_after seconds using recoverVat({id}).
+```
+
+Recovery sends the number to Attestwire and EU VIES. Encrypted jobs expire in 24 hours. Only the first retrieval of a valid or invalid result uses one monthly check. A pending or unavailable result gives no VAT verdict.
+
 **Start with a working example** · [Stripe and pdf-lib](https://attestwire.com/start?via=npm_readme) · [n8n workflows](https://attestwire.com/n8n?via=npm_readme) · [473-case comparison](https://attestwire.com/validator-benchmark?via=npm_readme) · [Get a free API key](https://attestwire.com/pricing?via=npm_readme#keyform)
 
 ## Keep production rules up to date with managed validation
