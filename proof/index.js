@@ -20,3 +20,4 @@ export function verifyInvoice(file) {
 export function attachInvoice(xml, original, output) {
   return proof([resolve(xml), '--layout', resolve(original), '--output', resolve(output)]);
 }
+export { installFrenchRules, verifyFrenchInvoice } from './france.js';

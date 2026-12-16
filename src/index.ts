@@ -249,3 +249,6 @@ export function validateInput(inv: InvoiceInput | InvoiceFacts): ValidationResul
     information: findings.filter((e) => e.severity === "information"),
   };
 }
+
+/** Opt-in French domestic B2B preflight on invoice facts. */
+export { checkFrenchInvoice, type FrenchInput, type FrenchFinding } from "./preflight/france.js";

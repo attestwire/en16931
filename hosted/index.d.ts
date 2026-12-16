@@ -50,6 +50,6 @@ export declare function processBatch(jobs: Iterable<BatchJob> | AsyncIterable<Ba
 export declare function lookupFrenchCompany(id: string, options?: ValidationOptions): Promise<{
   company: {siren: string; status: string; active?: boolean | null; name?: string; address?: string; checked_at?: string} | null; charged: boolean;
 }>;
-export declare function checkFrenchInvoice(invoice: Pick<InvoiceInput,'seller'|'buyer'>, billingContext: string): Promise<{
-  passed: boolean; findings: Array<{ field: string; message: string }>;
+export declare function checkFrenchInvoice(invoice: import('../dist/index.js').FrenchInput, billingContext: string): Promise<{
+  passed: boolean; findings: import('../dist/index.js').FrenchFinding[];
 }>;

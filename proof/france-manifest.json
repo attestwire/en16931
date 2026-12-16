@@ -1,0 +1,174 @@
+{
+  "CII/1xsd-CII_D22B_uncoupled/CrossIndustryInvoice_100pD22B.xsd": [
+    "7be4b747f29e12634d269e5b456e1d58d7aece2817e23a2ea656bbf78afed80f",
+    1945
+  ],
+  "CII/1xsd-CII_D22B_uncoupled/CrossIndustryInvoice_100pD22B_urn_un_unece_uncefact_data_standard_QualifiedDataType_100.xsd": [
+    "bc85893ae92561a9a9a760d1d624f340694858ea9b760c9167598da8cc2abe39",
+    42261
+  ],
+  "CII/1xsd-CII_D22B_uncoupled/CrossIndustryInvoice_100pD22B_urn_un_unece_uncefact_data_standard_ReusableAggregateBusinessInformationEntity_100.xsd": [
+    "da59380415e1efe1032e0f787986961efd69c6689906747ed56fd4d17c4dfe61",
+    300086
+  ],
+  "CII/1xsd-CII_D22B_uncoupled/CrossIndustryInvoice_100pD22B_urn_un_unece_uncefact_data_standard_UnqualifiedDataType_100.xsd": [
+    "58acb786f7cab1d70bb179ec6ff3add2e57fdb55f1c3995d3e05887bd2d717a9",
+    5745
+  ],
+  "CII/EN16931/2xslt/BR-FR-Flux2-Schematron-CII.xslt": [
+    "02c9b97965438c1f587269a07daa5191b15efd3408f913b57bd35570f439ef10",
+    365174
+  ],
+  "CII/EN16931/2xslt/EN16931-CII-validation.xslt": [
+    "0b234dea2bbfee739b7761e607a992c17fab88773014ef56355b6158cfb1cc53",
+    725518
+  ],
+  "CII/EXTENDED-CTC-FR/2xslt/EXTENDED-CTC-FR-CII.xslt": [
+    "7d766dadc198ec21a7238f546621113e61d2fdbaced65f263cafe368f96131d3",
+    955706
+  ],
+  "Factur-X/BASICWL/1xsd/Factur-X_1.09.2_BASICWL_urn_un_unece_uncefact_data_standard_QualifiedDataType_100.xsd": [
+    "5d72dd3f0df511b2994ea41b199685f9cc538e9ce57d50c84d21988fe1455c6e",
+    3115
+  ],
+  "Factur-X/BASICWL/1xsd/Factur-X_1.09.2_BASICWL_urn_un_unece_uncefact_data_standard_ReusableAggregateBusinessInformationEntity_100.xsd": [
+    "17d5300dcb6d7c1d7ac70c4d28c89fd3b778abb820129ac320b9010d4dc6bed3",
+    10855
+  ],
+  "Factur-X/BASICWL/1xsd/Factur-X_1.09.2_BASICWL_urn_un_unece_uncefact_data_standard_UnqualifiedDataType_100.xsd": [
+    "2f4686c41172611f7fc2347a7103a12c01746da17a5f7eded53254ceeff2469f",
+    1724
+  ],
+  "Factur-X/BASICWL/1xsd/Factur-X_BASICWL.xsd": [
+    "6cd8f22081b659ebeb0a86a741ed454d1771460b822579a55b43f5f0cdd81356",
+    1626
+  ],
+  "Factur-X/BASICWL/2xslt/FACTUR-X_BASIC-WL.xslt": [
+    "e71093e4ac9e582ce7166cd7318cbef47743af5d16741c140fee862ef28986bf",
+    349044
+  ],
+  "Factur-X/BASICWL/2xslt/FACTUR-X_BASIC-WL_codedb.xml": [
+    "a34cd66dda00a9260368fa02dad97e966ded1c1ad100787a5318074328d20abb",
+    70633
+  ],
+  "Factur-X/EN16931/1xsd/Factur-X_1.09.2_EN16931_urn_un_unece_uncefact_data_standard_QualifiedDataType_100.xsd": [
+    "4bd1753b1f078ecc50468ec90e505a63a72c6c1f2449a893f37c72a2e933fe04",
+    3391
+  ],
+  "Factur-X/EN16931/1xsd/Factur-X_1.09.2_EN16931_urn_un_unece_uncefact_data_standard_ReusableAggregateBusinessInformationEntity_100.xsd": [
+    "d6bf8e38c3d5595c670655ccb7ee89655ae244943aaf09a31758160caabc7894",
+    17756
+  ],
+  "Factur-X/EN16931/1xsd/Factur-X_1.09.2_EN16931_urn_un_unece_uncefact_data_standard_UnqualifiedDataType_100.xsd": [
+    "60ee4d11da40c7ec42a4da1fb77b5d7bbffcdce42afd863fcd9da9334765315c",
+    2820
+  ],
+  "Factur-X/EN16931/1xsd/Factur-X_EN16931.xsd": [
+    "cb98b34e59398fcd8d48f29963a3fd6f4c49af9a8307569f4a1ced634f1aa885",
+    1626
+  ],
+  "Factur-X/EN16931/2xslt/FACTUR-X_EN16931.xslt": [
+    "67f03050e3add4c83dc93de36e4501f6a11aae1ac790b3f9558feb0581019bcb",
+    652620
+  ],
+  "Factur-X/EN16931/2xslt/FACTUR-X_EN16931_codedb.xml": [
+    "70339a41d71b02bb97683f8eea04acbd764e077a88a446b32860d89c3351b62f",
+    182828
+  ],
+  "Factur-X/EXTENDED/1xsd/Factur-X_1.09.2_EXTENDED_urn_un_unece_uncefact_data_standard_QualifiedDataType_100.xsd": [
+    "ece13000d4f99c97ef09b909e9f8646d45415c46fd24d19d3c9b771c72ae2b34",
+    5232
+  ],
+  "Factur-X/EXTENDED/1xsd/Factur-X_1.09.2_EXTENDED_urn_un_unece_uncefact_data_standard_ReusableAggregateBusinessInformationEntity_100.xsd": [
+    "83cef3c48a6c83149733ffdced362e230e9ae482f62acdfb8c0fb3a919452fdb",
+    30025
+  ],
+  "Factur-X/EXTENDED/1xsd/Factur-X_1.09.2_EXTENDED_urn_un_unece_uncefact_data_standard_UnqualifiedDataType_100.xsd": [
+    "c6c9f7b3f36c821999f20d7b7fff30db64112bc7b2a8f132e3d048d859855d00",
+    3329
+  ],
+  "Factur-X/EXTENDED/1xsd/Factur-X_EXTENDED.xsd": [
+    "2accff44dbdc405f38fd35d789ff5e6262396940356ed362009509cd024556c6",
+    1629
+  ],
+  "Factur-X/EXTENDED/2xslt/FACTUR-X_EXTENDED.xslt": [
+    "8c56149a6421fd5bb0fe26a72e64e7936b69813673b3163bca5b247afdeefb8e",
+    1953679
+  ],
+  "Factur-X/EXTENDED/2xslt/FACTUR-X_EXTENDED_codedb.xml": [
+    "6e23aedbba0e3b32b3b1211d145186193215f56f755201555306c42327e75fbc",
+    266730
+  ],
+  "UBL/1xsd_UBL2.1/common/CCTS_CCT_SchemaModule-2.1.xsd": [
+    "dd546e4809df86b6445589f69f0d6c9df162840ae386574ddfc1da7638103e15",
+    45268
+  ],
+  "UBL/1xsd_UBL2.1/common/UBL-CommonAggregateComponents-2.1.xsd": [
+    "939172ad8dd057cd403e7f763f6532184dd5ed4b9de24c42ebb35db4792ba613",
+    2420444
+  ],
+  "UBL/1xsd_UBL2.1/common/UBL-CommonBasicComponents-2.1.xsd": [
+    "bd4ad043ee1d9da1c7f8018dabf739cfafdfb59143d0d16b9ef769e6b7c408a7",
+    219895
+  ],
+  "UBL/1xsd_UBL2.1/common/UBL-CommonExtensionComponents-2.1.xsd": [
+    "ad7a4e490978adfbcfc5ec0bb20941cf11ac960ccf0c4de8791a7c731a8dbe87",
+    9491
+  ],
+  "UBL/1xsd_UBL2.1/common/UBL-CommonSignatureComponents-2.1.xsd": [
+    "3db472305f029bba5c1ae157bfd0178f715c3f9b94bd8e6c557dbce5e88da874",
+    5548
+  ],
+  "UBL/1xsd_UBL2.1/common/UBL-ExtensionContentDataType-2.1.xsd": [
+    "fcee77a11870208e6377ea6311b9f2a050bca24bdad8606ea02d71e9f9e72f8d",
+    4314
+  ],
+  "UBL/1xsd_UBL2.1/common/UBL-QualifiedDataTypes-2.1.xsd": [
+    "7dcb156e610239c97ae70940cf4653b88e48c3595bf5f56a2204a32e2893e6cf",
+    3590
+  ],
+  "UBL/1xsd_UBL2.1/common/UBL-SignatureAggregateComponents-2.1.xsd": [
+    "17bb6b62d709b4fd81449a37655af36aa6a1276ad4fdb1b2e249a5ed4b7c2172",
+    7784
+  ],
+  "UBL/1xsd_UBL2.1/common/UBL-SignatureBasicComponents-2.1.xsd": [
+    "cef924d7ba3d1d8ade14469325cde1364f8c174e46f0198ec02da8e9e748a489",
+    4207
+  ],
+  "UBL/1xsd_UBL2.1/common/UBL-UnqualifiedDataTypes-2.1.xsd": [
+    "09052d406b4293e2a5f9c2bfee6df10ad4d8d5f0b36e24a6349d7f7936d89eb6",
+    27300
+  ],
+  "UBL/1xsd_UBL2.1/common/UBL-XAdESv132-2.1.xsd": [
+    "a4f726bcf8cc3f7d9ffa4dab99e005535a8e8b60dced1e5d94578d2e05afa96e",
+    21664
+  ],
+  "UBL/1xsd_UBL2.1/common/UBL-XAdESv141-2.1.xsd": [
+    "1fa4625e9cefcb7a9abb5ac1b64315547450031eece8a55bd584e4ba4b79dbc1",
+    1316
+  ],
+  "UBL/1xsd_UBL2.1/common/UBL-xmldsig-core-schema-2.1.xsd": [
+    "101909c9f06456d61ddcc4fb982f1d40dc357b439f393b1a2eb46e42acd60809",
+    10750
+  ],
+  "UBL/1xsd_UBL2.1/maindoc/UBL-CreditNote-2.1.xsd": [
+    "a54651b1225052f811bf2ba01346f13f2454e7cc3e0be290c91dd680dc7b7b1a",
+    57697
+  ],
+  "UBL/1xsd_UBL2.1/maindoc/UBL-Invoice-2.1.xsd": [
+    "40fae8cb436f3a9506d7acce65ba162caef3b0bed4d5cbc0992b2153ded4edf4",
+    60178
+  ],
+  "UBL/EN16931/2xslt/BR-FR-Flux2-Schematron-UBL.xslt": [
+    "5ab722085cf69301acdecbb70b38620524488c602316bfba34b00fb78deb8631",
+    362284
+  ],
+  "UBL/EN16931/2xslt/EN16931-UBL-validation.xslt": [
+    "39f9d282867f1a49e7708d9e29a53da89643e1ee56f10cec1ebcf1277595fcbd",
+    895489
+  ],
+  "UBL/EXTENDED-CTC-FR/2xslt/EXTENDED-CTC-FR-UBL.xslt": [
+    "5a30860a106680629afbbd6159d829bf5f353b835fd9eda24ea8e8e13587d4f9",
+    1100858
+  ]
+}

@@ -15,6 +15,7 @@ without shipping a new npm dependency. Each result identifies the ruleset used.
 You can still run tests offline for free with the main import.
 
 **[Get a free key and run a sample](https://attestwire.com/pricing?utm_source=npm_readme&utm_campaign=managed_validation#keyform)** · 100 documents/month, no card.
+Through 28 February 2027, half of new free keys get 900 additional API validation calls per month in a pilot.
 **[Choose Solo](https://attestwire.com/pricing?utm_source=npm_readme&utm_campaign=managed_validation&plan=solo#upgrade)** · €9/month for 1,000 documents plus applicable tax.
 
 **Moving from 0.x?** Install 1.x explicitly and [compare verdicts on your fixtures](#upgrade-checks-and-accuracy-alerts) before deploying.
@@ -74,30 +75,82 @@ For your own document call `await compareValidation(invoice)` from the hosted
 import above. That sends one copy to the managed API and compares the verdict
 with your installed engine. Completed managed checks use one document.
 
-Already use [pdf-lib](https://attestwire.com/pricing?utm_source=npm_readme&utm_content=pdf-lib&plan=starter#upgrade)?
-Pass your PDFDocument directly. For [E-Invoice-EU](https://attestwire.com/pricing?utm_source=npm_readme&utm_content=e-invoice-eu&plan=starter#upgrade)
-use the generated EN 16931 CII XML and your original PDF bytes.
+### Native E-Invoice-EU and pdf-lib adapters
 
-```js
-import { preserveLayout, processBatch } from '@attestwire/en16931/hosted';
-import { readFile, writeFile } from 'node:fs/promises';
+Already use E-Invoice-EU or pdf-lib?
+Pass your existing InvoiceService or PDFDocument directly. No extra dependencies
+are added to the validator. Get your free managed key for
+[pdf-lib](https://attestwire.com/pricing?utm_source=npm_readme&utm_content=pdf-lib#keyform)
+or [E-Invoice-EU](https://attestwire.com/pricing?utm_source=npm_readme&utm_content=e-invoice-eu#keyform).
+Run the [complete example](https://github.com/attestwire/en16931/tree/main/examples/native)
+locally with Node 22 or later.
 
-// Explicit HostUp opt-in. Unavailable under existing DPAs.
-const options = { processor: 'hostup-no-dpa' };
-const original = await readFile('original.pdf'); // or your pdf-lib PDFDocument
-const xml = await readFile('invoice.xml');
-const result = await preserveLayout(original, xml, { ...options, integration: 'e-invoice-eu' });
-await writeFile('hybrid.pdf', result.bytes);
+```sh
+npm install @attestwire/en16931 @e-invoice-eu/core pdf-lib
+node node_modules/@attestwire/en16931/examples/native/run.mjs
 ```
 
-Only use matching PDF and XML. Layout preservation requires a supported PDF and
-valid CII. Check visual amounts yourself. For pdf-lib omit the integration label.
+```js
+import { generateAndValidate, generateAndValidateHosted } from '@attestwire/en16931/e-invoice-eu'
+import { validatePdf, validatePdfHosted } from '@attestwire/en16931/pdf-lib'
+
+// Choose one check for your workflow. Both examples stay local.
+const { document, validation } = await generateAndValidate(service, invoice, { format: 'CII', lang: 'en' })
+const pdfCheck = await validatePdf(pdfDoc) // an existing hybrid invoice
+```
+
+For current managed rules, set `ATTESTWIRE_API_KEY` server-side and use the
+corresponding `generateAndValidateHosted` or `validatePdfHosted` call. This
+sends the generated file or PDF snapshot to Attestwire. Each completed check
+uses one document. To check signed files, pass original bytes to `validate`
+without opening and saving them in a PDF editor.
+
+### Preserve a matching ordinary PDF
+
+```js
+import { preservePdfLayout } from '@attestwire/en16931/pdf-lib'
+import { preserveInvoiceLayout } from '@attestwire/en16931/e-invoice-eu'
+import { processBatch } from '@attestwire/en16931/hosted'
+import { writeFile } from 'node:fs/promises'
+
+// Choose one. Both require explicit HostUp consent and are unavailable under existing DPAs.
+const options = { processor: 'hostup-no-dpa' }
+const result = await preservePdfLayout(pdfDoc, xml, options)
+// Or generate CII directly from E-Invoice-EU and keep your original PDF.
+// const result = await preserveInvoiceLayout(service, invoice, pdfBytes, options)
+await writeFile('hybrid.pdf', result.bytes)
+```
+
+These calls send the PDF and matching Factur-X EN 16931 CII XML to Attestwire
+after strict local XML validation. Check the visible amounts against the XML.
+Layout conversion requires Starter, Scale or explicit prepaid use.
 For batches use `for await (const item of processBatch(jobs, options))` with
 jobs like `{operation:'layout',pdf:original,xml}`, `{operation:'verify',document:original}`
 or `{operation:'generate',invoice}`. Save each result by zero-based index before
 continuing. Invalid inputs can return an error item. Transport, throttling and
 quota errors stop the stream. Reconcile usage before retrying. Each operation
 uses its normal quota. Set `prepaid: true` to use purchased credits explicitly.
+
+### Review and repair XML locally
+
+[Check an XML file](https://attestwire.com/playground#own) to preview code
+corrections, apply them to a copy, rerun strict validation and download the
+result. Dates, amounts and identities always require human review. Signed XML
+and PDFs are excluded from editing.
+
+### French offline document verification
+
+```js
+import { installFrenchRules, verifyFrenchInvoice } from '@attestwire/en16931/proof'
+await installFrenchRules('./fr-rules') // one-time setup
+const report = await verifyFrenchInvoice(bytes, { rulesDir: './fr-rules' })
+console.log(report.valid, report.findings, report.profile, report.version)
+```
+
+For XML or a Factur-X PDF with embedded XML. Requires JDK 17+ and the existing
+`KOSIT_JAR` for Saxon. Runs FNFE Flux 2 schema, profile and French business rules
+locally. E-reporting and certification are outside its scope.
+[French validation guide](https://github.com/attestwire/en16931/blob/main/proof/FRANCE.md).
 
 ### French domestic B2B preflight
 
@@ -107,11 +160,11 @@ const preflight = await checkFrenchInvoice(invoice, 'S1'); // ordinary service, 
 if (preflight.passed) console.log(await lookupFrenchCompany(invoice.buyer.legalRegistrationId));
 ```
 
-Check the source billing context (BR-FR-08), SIREN, scheme and consistency of
-French VAT and routing IDs. This subset does not certify the final XML, file a
-return or confirm platform enrollment. The optional lookup sends the identifier
-to Attestwire and its public directory sources including SIRENE, VIES and Peppol.
-It uses one document if a source answers. Check company status separately.
+Check billing context, identifiers, dates, VAT rates, document references and
+routing. These preflight checks do not certify the final XML, file a return or
+confirm platform enrollment. The optional company lookup sends the identifier
+to Attestwire and the French company register. A definitive answer costs one
+document. Unavailable results cost nothing.
 [French registration checks](https://attestwire.com/pricing?utm_source=npm_readme&utm_content=france#keyform).
 
 ## The problem

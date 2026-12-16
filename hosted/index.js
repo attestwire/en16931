@@ -181,27 +181,6 @@ export async function lookupFrenchCompany(id, options = {}) {
 // Offline, opt-in French domestic B2B preflight. The billing context must
 // come from the source system. Never infer it from the amount or VAT rate.
 export async function checkFrenchInvoice(invoice, billingContext) {
-  const { isValidSiren } = await import('../dist/index.js');
-  const findings = [];
-  const add = (field, message) => findings.push({ field, message });
-  const contexts = 'B1 S1 M1 B2 S2 M2 S3 B4 S4 M4 S5 S6 B7 S7 B8 S8 M8 B9 S9 M9'.split(' ');
-  if (!contexts.includes(billingContext)) add('BT-23', 'BR-FR-08: provide an allowed French billing context.');
-  for (const [role, field, vatField] of [['seller','BT-30','BT-31'], ['buyer','BT-47','BT-48']]) {
-    const party = invoice?.[role];
-    if (party?.address?.countryCode !== 'FR') throw new TypeError('French domestic B2B checks require two French parties.');
-    const id = party.legalRegistrationId;
-    if (typeof id !== 'string' || !/^\d{9}$/.test(id) || !isValidSiren(id) || id === '000000000') {
-      add(field, 'Supply the nine-digit SIREN with valid check digits.');
-      continue;
-    }
-    if (party.legalRegistrationSchemeId !== '0002') add(field + '-1', 'Use scheme 0002 for a SIREN.');
-    const vat = String(party.vatId ?? '').replace(/\s/g,'').toUpperCase();
-    if (vat.startsWith('FR') && (!/^FR[A-Z0-9]{2}\d{9}$/.test(vat) || vat.slice(4) !== id ||
-        (/^FR\d{11}$/.test(vat) && Number(vat.slice(2,4)) !== (12 + 3 * (Number(id) % 97)) % 97)))
-      add(vatField, 'Check the French VAT number against the SIREN.');
-    const endpoint = party.electronicAddress;
-    if (endpoint?.schemeId === '0225' && String(endpoint.value).split('_')[0] !== id)
-      add(role === 'buyer' ? 'BT-49' : 'BT-34', 'The French routing address must start with the party SIREN.');
-  }
-  return { findings, passed: findings.length === 0 };
+  const local = await import('../dist/index.js');
+  return local.checkFrenchInvoice(invoice, billingContext);
 }
