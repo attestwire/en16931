@@ -44,7 +44,7 @@
           "parameters": [
             {
               "name": "X-Attestwire-Integration",
-              "value": "n8n"
+              "value": "n8n-audit"
             },
             {
               "name": "X-Attestwire-Client",

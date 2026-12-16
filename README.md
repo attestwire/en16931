@@ -40,6 +40,14 @@ Through 28 February 2027, half of new free keys get 900 additional API validatio
 npm install @attestwire/en16931@^1
 ```
 
+**Try a managed check with sample data.** After installing the package, run this command from your project folder.
+
+```sh
+node node_modules/@attestwire/en16931/examples/native/first-check.mjs
+```
+
+It sends a fictional invoice to Attestwire using our shared demo key. You’ll see whether the invoice passed and which rules we used. This check won’t count toward your allowance.
+
 On your Node server, set `ATTESTWIRE_API_KEY` in your environment. To compare a file with both engines, run this in the project where you installed the package. It sends the file to Attestwire once and uses one document for a completed check.
 
 ```sh

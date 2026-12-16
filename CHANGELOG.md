@@ -5,6 +5,13 @@ All notable changes to `@attestwire/en16931`.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.7.2] — 2026-12-16
+
+### Changed
+
+- Run your first managed check with sample data using the command in the README.
+- Each n8n template includes its name in requests so Attestwire can measure usage by workflow.
+
 ## [1.7.1] — 2026-12-16
 
 ### Fixed
