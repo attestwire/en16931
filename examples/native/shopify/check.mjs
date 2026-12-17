@@ -54,3 +54,11 @@ assert.equal(flagged.counts.missing_credit, 1);
 const fixed = reconcileShopifyOrders(fetched, documents + '\n#1001,CN-1,Credit Note,EUR,10.00');
 assert.equal(fixed.review, 0);
 console.log('Example 4. Order #1001 has a EUR 10 refund but no credit note in this export. Adding the existing credit note clears the difference.');
+
+const sale = 'Name,Total,Currency,Financial Status,Test,Refunded Amount\n#42,100,EUR,paid,false,0';
+const ledger = 'Reference,InvoiceNumber,Currency,Total,Description\n#42,INV-42,EUR,100,Tea\n#42,INV-42,EUR,100,Coffee';
+const xeroComparison = reconcileShopifyCsv(sale, ledger, {xero:{posting:'per-order',basis:'document'}});
+assert.equal(xeroComparison.liveLinked, 1);
+assert.equal(xeroComparison.matched, 1);
+assert.equal(xeroComparison.documents, 1);
+console.log('Example 5. Two Xero lines repeat the invoice total. We counted one invoice for EUR 100.');

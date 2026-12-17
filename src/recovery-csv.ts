@@ -8,7 +8,22 @@ type Locale = "en" | "de";
 type OrderField = "order" | "total" | "currency" | "refunded" | "test" | "status" | "cancelled";
 type DocumentField = "order" | "number" | "total" | "currency" | "kind";
 
+export interface XeroRecoveryOptions {
+  /** Confirm that each document covers a single order. Summary and payout postings are unsupported. */
+  posting: "per-order";
+  /** Document totals include tax and may repeat across distinct items.
+   * Line totals must already include tax, discounts and any rounding adjustments. */
+  basis: "document" | "line";
+  /** Optional separate export of issued sales credit notes for the same orders. */
+  credits?: string;
+  creditDocuments?: Partial<Record<DocumentField, string>>;
+  /** The main CSV includes all issued invoices and credits. Requires a type column. */
+  combined?: boolean;
+}
+
 export interface RecoveryOptions {
+  /** Explicit Xero sales export handling. Otherwise supply one row per issued document. */
+  xero?: XeroRecoveryOptions;
   /** Exact CSV column headings. Empty string disables an optional column. */
   orders?: Partial<Record<OrderField, string>>;
   documents?: Partial<Record<DocumentField, string>>;
@@ -45,7 +60,12 @@ export interface RecoveryReport {
   documents: number;
   /** Order references present on both sides, regardless of findings. */
   linked: number;
-  /** At least one overlap and a concrete review item. Not a payment or access check. */
+  /** Linked orders with paid/refunded status and no known exclusion. Check
+   * checks.testOrders before treating absent test flags as confirmed live. */
+  liveLinked?: number;
+  /** Potential line-item rows. Check the format before counting an activation or offering a report. */
+  ambiguous?: boolean;
+  /** At least one usable overlap and a concrete review item. Not a payment or access check. */
   eligible: boolean;
   matched: number;
   /** Distinct references requiring review, including orphans outside the orders export. */
@@ -437,7 +457,185 @@ function readOrders(csv: string, options: RecoveryOptions, locale: Locale) {
   }
   return { sales, col };
 }
+/** Xero sales exports have one row per line. Keep the exact Shopify reference.
+ * Never sum a repeated document total. Never infer tax from a unit price.
+ * See https://central.xero.com/0/article/Export-invoices-and-bills */
+function readXero(csv: string, options: RecoveryOptions, locale: Locale) {
+  const x = options.xero!;
+  if (!x || x.posting !== "per-order")
+    fail(
+      locale, "xero_posting",
+      "Daily and payout totals combine orders. Export issued invoices with a separate Shopify order reference for each one.",
+      "Tages- und Auszahlungssummen fassen Bestellungen zusammen. Exportieren Sie ausgestellte Rechnungen mit je einer Shopify-Bestellnummer.",
+    );
+  if (
+    !["document", "line"].includes(x.basis) ||
+    (x.combined !== undefined && typeof x.combined !== "boolean") ||
+    (x.combined && x.credits !== undefined)
+  )
+    fail(
+      locale, "xero_format",
+      "Choose gross totals per document or per line. Include credit notes in the same file or a separate file, never both.",
+      "Wählen Sie Bruttobeträge je Beleg oder je Position. Geben Sie Gutschriften nur einmal an, in derselben oder einer separaten Datei.",
+    );
+
+  type Group = {
+    entry: Entry;
+    order: string;
+    sign: boolean;
+    identity: string;
+    lines: Set<string>;
+  };
+  const groups = new Map<string, Group>();
+  function readFile(text: string, separateCredits: boolean) {
+    const rows = readCsv(text, locale);
+    const head = rows[0]!;
+    const names = head.map((s) => key(s).replace(/^\*/, "").replace(/ /g, ""));
+    const mapping = separateCredits ? x.creditDocuments : options.documents;
+    // Accept the starred column names used by Xero templates as well as exports.
+    const aliases = {
+      ...DOC,
+      order: [...DOC.order, "Reference"],
+      number: [...DOC.number, "InvoiceNumber", "*InvoiceNumber", "CreditNoteNumber", "Credit Note Number"],
+      currency: [...DOC.currency, "CurrencyCode"],
+      total: x.basis === "line"
+        ? ["Gross line total", "Line gross", "Line total incl tax", "LineGross", "Total", "Amount"]
+        : [...DOC.total, "InvoiceTotal", "CreditNoteTotal", "Credit Note Total"],
+    };
+    const required: DocumentField[] = ["order", "number", "currency", "total"];
+    if (x.combined) required.push("kind");
+    const col = columns<DocumentField>(head, aliases, mapping, required, locale);
+    const totalName = names[col.total]!;
+    if (
+      /^(?:lineamount|unitamount|subtotal|totalnet|taxamount|taxtotal|amountpaid|amountdue|invoiceamountpaid|invoiceamountdue|amountcredited|balance|discount|quantity|netamount|tax|unitprice)$/.test(totalName) ||
+      (x.basis === "line" && totalName === "total" && names.includes("lineamount")) ||
+      (x.basis === "line" && /^(?:invoicetotal|creditnotetotal|grosstotal)$/.test(totalName)) ||
+      (x.basis === "document" && /^(?:grosslinetotal|linegross|linetotalincltax)$/.test(totalName))
+    )
+      fail(
+        locale, "xero_amount",
+        "Choose the invoice total including tax or a verified gross line total. For a Xero sales export, select the whole document and use Total.",
+        "Wählen Sie die Gesamtsumme einschließlich Steuern oder einen geprüften Bruttobetrag je Position. Für den Xero-Verkaufsexport wählen Sie den ganzen Beleg und die Spalte Total.",
+      );
+    if (x.basis === "line" && totalName === "total" && names.includes("lineamount"))
+      fail(
+        locale, "xero_amount",
+        "Total can repeat for every item in a Xero invoice. Choose the document format or select a separate gross line amount.",
+        "Total kann für jede Rechnungsposition denselben Betrag enthalten. Wählen Sie das Belegformat oder einen separaten Bruttobetrag je Position.",
+      );
+    if (!separateCredits && names[col.number] === "creditnotenumber")
+      fail(
+        locale, "xero_type",
+        "This looks like a credit note file. Choose the invoice export first and add credit notes separately.",
+        "Diese Datei enthält offenbar Gutschriften. Wählen Sie zuerst den Rechnungsexport und ergänzen Sie die Gutschriften separat.",
+      );
+    const statuses = names.flatMap((s, i) => ["status", "invoicestatus", "documentstatus"].includes(s) ? [i] : []);
+    const types = names.flatMap((s, i) => ["type", "invoicetype", "documenttype"].includes(s) || i === col.kind ? [i] : []);
+    const identity = names.flatMap((s, i) =>
+      ["invoiceid", "creditnoteid", "invoicedate", "creditnotedate", "contactname", "status"].includes(s) ? [i] : [],
+    );
+    const lineId = names.findIndex((s) => ["lineitemid", "linenumber", "lineid"].includes(s));
+    const fields = names.flatMap((s, i) =>
+      ["lineitemid", "linenumber", "lineid", "description", "inventoryitemcode", "quantity", "unitamount", "discount", "lineamount", "taxamount", "accountcode", "taxtype"].includes(s) ? [i] : [],
+    );
+    const creditTypes = ["salescreditnote", "accreccredit", "creditnote", "credit", "creditmemo", "381", "gutschrift"];
+    const invoiceTypes = ["salesinvoice", "accrec", "invoice", "380", "rechnung"];
+    const initial = groups.size;
+    for (let i = 1; i < rows.length; i++) {
+      const row = rows[i]!, n = i + 1;
+      const order = reference(row[col.order]!, n, locale);
+      const number = reference(row[col.number]!, n, locale);
+      if (
+        /\b(?:summary|daily|payout|settlement|journal|sammelrechnung|tagesumsatz|auszahlung)\b/i.test(order) ||
+        /^\d{4}-\d\d-\d\d$/.test(order) || /#\d+.+#\d+/.test(order)
+      )
+        fail(
+          locale, "xero_summary",
+          `Record ${n} looks like a combined posting. Use the exact Shopify order number for one order per invoice.`,
+          `Datensatz ${n} sieht nach einer Sammelbuchung aus. Verwenden Sie pro Rechnung die genaue Shopify-Bestellnummer einer einzelnen Bestellung.`,
+        );
+      if (statuses.some((idx) =>
+        !["paid", "authorised", "authorized", "awaiting payment", "partially paid", "bezahlt", "teilweise bezahlt"].includes(key(row[idx]!))))
+        fail(
+          locale, "xero_status",
+          `Check the status in record ${n}. Export only issued sales invoices and credit notes. Exclude drafts and voided documents.`,
+          `Prüfen Sie den Status in Datensatz ${n}. Exportieren Sie nur ausgestellte Ausgangsrechnungen und Gutschriften ohne Entwürfe oder stornierte Belege.`,
+        );
+      const kinds = types.map((idx) => key(row[idx]!).replace(/ /g, ""));
+      const credit = separateCredits || (!!x.combined && creditTypes.includes(kinds[0]!));
+      if (kinds.some((k) => !(credit ? creditTypes : invoiceTypes).includes(k)))
+        fail(
+          locale, "xero_type",
+          `Check the document type in record ${n}. If the file includes sales invoices and credit notes, choose the combined file option and select the Type column.`,
+          `Prüfen Sie die Belegart in Datensatz ${n}. Enthält die Datei Rechnungen und Gutschriften, wählen Sie die gemeinsame Datei und die Spalte Type.`,
+        );
+      const raw = row[col.total]!;
+      // Xero US exports monetary values at four decimal places. Strip
+      // only redundant zeros. Never round a sub-cent amount or reinterpret
+      // a three-digit thousands group as a decimal fraction.
+      const total = cents(raw.replace(/^(-?\d{1,12}[.,]\d{2})00$/, "$1"), n, locale, credit);
+      const unit = currency(row[col.currency]!, n, locale);
+      const signature = JSON.stringify(identity.map((j) => row[j]));
+      const detail = fields.map((j) => row[j]);
+      const line = row[lineId]
+        ? JSON.stringify(row[lineId])
+        : JSON.stringify([x.basis === "line" ? String(total) : "", ...detail]);
+      const sign = raw.startsWith("-");
+      const previous = groups.get(number);
+      if (!previous) {
+        groups.set(number, {
+          entry: { number, credit, total, currency: unit },
+          order, identity: signature, lines: new Set([line]), sign,
+        });
+        if (groups.size - initial >= 500)
+          fail(
+            locale, "xero_limit",
+            "Xero can stop at 500 transactions. Choose a shorter period in both systems and export fewer than 500 documents per file.",
+            "Xero kann den Export bei 500 Vorgängen beenden. Wählen Sie in beiden Systemen einen kürzeren Zeitraum mit weniger als 500 Belegen pro Datei.",
+          );
+        continue;
+      }
+      const entry = previous.entry;
+      if (
+        previous.order !== order || previous.identity !== signature || previous.sign !== sign ||
+        entry.credit !== credit || entry.currency !== unit || previous.lines.has(line) ||
+        (x.basis === "document" && (entry.total !== total || !detail.some(Boolean)))
+      )
+        fail(
+          locale, "xero_ambiguous",
+          `We can’t tell whether record ${n} is another item or a repeated document. Check the original and use one gross total per document.`,
+          `Bei Datensatz ${n} ist unklar, ob eine weitere Position oder ein doppelter Beleg vorliegt. Prüfen Sie das Original und verwenden Sie einen Bruttobetrag je Beleg.`,
+        );
+      previous.lines.add(line);
+      if (x.basis === "line") entry.total += total;
+    }
+  }
+  readFile(csv, false);
+  if (x.credits !== undefined) {
+    try {
+      readFile(x.credits, true);
+    } catch (error) {
+      if (error instanceof RecoveryCsvError)
+        throw new RecoveryCsvError(error.code, say(locale, "Credit notes", "Gutschriften") + " · " + error.message);
+      throw error;
+    }
+  }
+  const ledger = new Map<string, Entry[]>();
+  for (const { order, entry } of groups.values()) {
+    const entries = ledger.get(order) ?? [];
+    entries.push(entry);
+    ledger.set(order, entries);
+  }
+  return {
+    ledger,
+    duplicates: new Set<string>(),
+    col: { kind: x.credits !== undefined || x.combined ? 0 : -1 },
+    documents: groups.size,
+  };
+}
+
 function readDocuments(csv: string, options: RecoveryOptions, locale: Locale) {
+  if (options.xero !== undefined) return readXero(csv, options, locale);
   const rows = readCsv(csv, locale);
   const col = columns<DocumentField>(
     rows[0]!,
@@ -487,7 +685,7 @@ function readDocuments(csv: string, options: RecoveryOptions, locale: Locale) {
 
 /**
  * Compare order totals before refunds with issued invoice totals, then compare
- * refunds separately with credits. Supply one row per invoice or credit note.
+ * refunds separately with credits. Use one row per document or specify the Xero format.
  * A missing column limits coverage and is listed in warnings. A processor
  * payout, payment settlement, tax treatment or invoice delivery is never inferred.
  */
@@ -511,6 +709,14 @@ export function reconcileShopifyCsv(
     status: col.status >= 0,
   };
   const warnings: string[] = [];
+  const ambiguous = duplicates.size > 0;
+  if (ambiguous)
+    warnings.push(
+      msg(
+        "A document number repeats. Separate line items can look like duplicate invoices. Check the export format and use one row per issued document before you rely on these results.",
+        "Eine Belegnummer kommt mehrfach vor. Einzelne Positionen können wie doppelte Rechnungen aussehen. Prüfen Sie das Exportformat und verwenden Sie eine Zeile je ausgestelltem Beleg.",
+      ),
+    );
   if (!checks.status)
     warnings.push(
       msg(
@@ -525,7 +731,12 @@ export function reconcileShopifyCsv(
         "Die Spalte für Testbestellungen fehlt. Entfernen Sie Testbestellungen, bevor Sie die Zahlen verwenden.",
       ),
     );
-  if (doc.kind < 0)
+  if (options.xero && doc.kind < 0)
+    warnings.push(msg(
+      "Only invoices were supplied. Add the credit note export to compare refunds.",
+      "Es liegen nur Rechnungen vor. Ergänzen Sie den Gutschriftenexport, um Erstattungen zu vergleichen.",
+    ));
+  else if (doc.kind < 0)
     warnings.push(
       msg(
         "No document type column. We treated all rows as invoices. Add a Type column to check credit notes.",
@@ -539,8 +750,14 @@ export function reconcileShopifyCsv(
         "Die Erstattungsbeträge fehlen. Ergänzen Sie die Spalte Erstatteter Betrag, um Erstattungen mit Gutschriften zu vergleichen.",
       ),
     );
-  let linked = 0;
-  for (const k of ledger.keys()) if (sales.has(k)) linked++;
+  let linked = 0, usable = 0;
+  for (const k of ledger.keys()) {
+    const sale = sales.get(k);
+    if (!sale) continue;
+    linked++;
+    if (!sale.excluded && !sale.test && !sale.unknown) usable++;
+  }
+  const liveLinked = checks.status ? usable : 0;
   if (!linked)
     warnings.push(
       msg(
@@ -552,7 +769,9 @@ export function reconcileShopifyCsv(
     orders: sales.size,
     documents,
     linked,
+    liveLinked,
     eligible: false,
+    ...(ambiguous ? { ambiguous: true } : {}),
     matched: 0,
     review: 0,
     excluded: 0,
@@ -645,7 +864,7 @@ export function reconcileShopifyCsv(
             "Prüfen Sie Zeitraum und Bestellnummer, bevor Sie eine weitere Rechnung erstellen oder importieren.",
           ),
         );
-      if (invoices.length > 1)
+      if (new Set(invoices.map((d) => d.number)).size > 1)
         flag(
           "multiple_invoices",
           msg("Several invoices refer to this order.", "Mehrere Rechnungen gehören zu dieser Bestellung."),
@@ -749,7 +968,8 @@ export function reconcileShopifyCsv(
     }
   }
   report.eligible =
-    linked > 0 &&
+    !ambiguous &&
+    usable > 0 &&
     report.findings.some((f) => f.code !== "credit_unchecked" && f.code !== "status_unchecked");
   return report;
 }
@@ -761,6 +981,7 @@ export function compareRecoveryReports(before: RecoveryReport, after: RecoveryRe
   const current = new Set(after.findings.map((x) => x.order));
   const matched = new Set(after.matchedOrders);
   const narrower =
+    after.ambiguous === true ||
     (Object.keys(before.checks) as (keyof RecoveryReport["checks"])[]).some(
       (k) => before.checks[k] && !after.checks[k],
     ) ||

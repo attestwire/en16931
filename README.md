@@ -126,7 +126,7 @@ const { xml, warnings, provenance } = await generateXmlWithDetails(invoice);
 A file can pass validation and still show the wrong total for the order. Try a fictional sale with a one-cent difference. The example also finds an order missing from the invoice list and catches a broken export. These checks are free and run on your computer. You can use them without an API key or Shopify connection.
 
 ```sh
-npm install @attestwire/en16931@^1.13.0
+npm install @attestwire/en16931@^1.14.0
 node node_modules/@attestwire/en16931/examples/native/shopify/check.mjs
 ```
 
@@ -145,6 +145,18 @@ const reportCsv = recoveryCsv(findings);
 ```
 
 Use one row per issued invoice or credit note. The CSV header can be `Order,Invoice Number,Total,Currency,Type`. Use the gross total and set Type to `Invoice` or `Credit Note`. Keep the order number exactly as Shopify displays it. Refunds include later refunds on these orders as of the time you fetched them. Check the original records before issuing a replacement. The local helper accepts up to 25,000 orders with up to two decimal places per amount. Run the example above to see an unmatched refund.
+
+**Did your Shopify orders reach Xero?** [Check the counts in your browser](https://attestwire.com/shopify-xero-check) or call the local function below. Use one invoice per order, the same store and dates, and exact order references. Export fewer than 500 documents per file. Daily summaries and payout postings cannot identify individual missing invoices.
+
+```js
+import { reconcileShopifyCsv } from '@attestwire/en16931';
+const result = reconcileShopifyCsv(ordersCsv, invoicesCsv, {
+  xero: { posting: 'per-order', basis: 'document', credits: creditNotesCsv }
+});
+console.log(result.liveLinked, result.review);
+```
+
+Choose `document` for a gross invoice total repeated on distinct item rows or `line` for a gross amount per item. For a single Xero export with a Type column, use `combined: true` instead of `credits`. Separate credit notes need Reference, CreditNoteNumber, Currency and Total or a `creditDocuments` mapping. Omit both options for invoices only. The function throws `RecoveryCsvError` for unsupported layouts. In generic registers, pause if `ambiguous` is true. If `liveLinked` is zero, check payment status and references before drawing conclusions. A missing match only describes the supplied exports.
 
 **Before closing the month**, pass the text of your Shopify orders CSV and invoice register CSV to `reconcileShopifyCsv(orders, documents)`. Keep order numbers exact, including any # and leading zeros. Check the report warnings and look for split invoices or late exports before you issue a document. Keep `recoveryCsv(report)` private because it includes document and order numbers. After a correction, run the comparison again and call `compareRecoveryReports(before, after)`.
 

@@ -105,17 +105,17 @@ export function shopifyOrdersCsv(
   return lines.join('\r\n');
 }
 
-/** Compare a complete page set with one row per issued invoice or credit note.
+/** Compare a complete page set with one row per issued document or an explicit Xero export.
  * Supply the exact same order numbers and gross amounts in the buyer's currency.
  * A finding describes these inputs only. Verify source records before reissuing. */
 export function reconcileShopifyOrders(
   orders: readonly ShopifyRecoveryOrder[],
   ledgerCsv: string,
-  options: Pick<RecoveryOptions, 'documents' | 'locale'> = {},
+  options: Pick<RecoveryOptions, 'documents' | 'locale' | 'xero'> = {},
 ): RecoveryReport {
   return reconcileShopifyCsv(
     shopifyOrdersCsv(orders, options.locale),
     ledgerCsv,
-    { documents: options.documents, locale: options.locale },
+    { documents: options.documents, locale: options.locale, xero: options.xero },
   );
 }

@@ -98,9 +98,11 @@ describe("Read-only comparison of order and document exports", () => {
       orders: 2,
       matched: 0,
       review: 2,
-      counts: { multiple_invoices: 1, duplicate_document: 2 },
+      eligible: false,
+      ambiguous: true,
+      counts: { duplicate_document: 2 },
     });
-    expect(r.findings).toHaveLength(3);
+    expect(r.findings).toHaveLength(2);
   });
   test("multiple invoices are candidates for split deliveries and replacements, never auto-confirmed", () => {
     const r = compare(sale, "#1001,A,Invoice,EUR,40\n#1001,B,Invoice,EUR,60");
@@ -233,4 +235,30 @@ test("only datasets with overlapping references and a concrete review item quali
     docs + "\n" + inv,
   );
   expect(compareRecoveryReports(prior, after).unverified).toBe(1);
+});
+
+describe("Order overlap and report eligibility are separate", () => {
+  test.each([
+    sale.replace("false", "true"),
+    sale.replace("paid", "voided"),
+    sale.replace("paid", "authorized"),
+    sale.replace("paid", "unknown"),
+    sale.replace("false", "?"),
+    sale + "2026-12-01",
+  ])("test, excluded or ambiguous status alone never qualifies (%#)", (input) => {
+    const report = compare(input + "\n" + second, inv);
+    expect(report).toMatchObject({ linked: 1, liveLinked: 0, eligible: false });
+  });
+  test("confirmed paid or refunded orders are counted once, independently of findings", () => {
+    const rows = [sale, second.replace("paid,0", "partially_refunded,2"), "#3,EUR,1,paid,0,true,"].join("\n");
+    const entries = [inv, secondInv, "#1002,C,Credit Note,EUR,2", "#3,I3,Invoice,EUR,1"].join("\n");
+    expect(compare(rows, entries)).toMatchObject({ linked: 3, liveLinked: 2, eligible: true });
+    expect(compare(sale, inv + "\n" + inv)).toMatchObject({ linked: 1, liveLinked: 1, eligible: false, ambiguous: true });
+  });
+  test("missing status cannot confirm a live overlap", () => {
+    const report = reconcileShopifyCsv("Name,Currency,Total\n#1001,EUR,100", docs + "\n" + inv);
+    expect(report).toMatchObject({ linked: 1, liveLinked: 0, checks: { status: false } });
+    const known = reconcileShopifyCsv("Name,Currency,Total,Financial Status\n#1001,EUR,100,paid", docs + "\n" + inv);
+    expect(known).toMatchObject({ linked: 1, liveLinked: 1, checks: { testOrders: false } });
+  });
 });

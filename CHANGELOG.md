@@ -5,6 +5,13 @@ All notable changes to `@attestwire/en16931`.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.14.0] — 2026-12-17
+
+**Check Shopify orders against individual Xero sales invoices before repeating a sync.**
+
+- Choose whole-document or tax-inclusive line amounts and optionally supply a separate credit-note CSV. Summary postings, unclear repeated lines and exports at the 500-document boundary need review.
+- Existing CSV callers can inspect `ambiguous` and `liveLinked`. Repeated document numbers in generic registers can be line items. These ambiguous comparisons no longer qualify for a paid report. Check the original file before acting on a warning.
+
 ## [1.13.0] — 2026-12-17
 
 **Compare a Shopify order list with issued invoices and credit notes.**
@@ -2713,6 +2720,7 @@ that explains itself.
   splits advisory rules into `warnings` so they never block a build.
 - Test files are excluded from `dist`.
 
+[1.14.0]: https://github.com/attestwire/en16931/releases/tag/v1.14.0
 [1.13.0]: https://github.com/attestwire/en16931/releases/tag/v1.13.0
 [1.12.0]: https://github.com/attestwire/en16931/releases/tag/v1.12.0
 [1.4.0]: https://github.com/attestwire/en16931/releases/tag/v1.4.0
