@@ -5,6 +5,14 @@ All notable changes to `@attestwire/en16931`.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.13.0] — 2026-12-17
+
+**Compare a Shopify order list with issued invoices and credit notes.**
+
+- Call `reconcileShopifyOrders` with the order records your app already fetched and one invoice register CSV. See which order numbers need review before you repeat an import.
+- Use `shopifyOrdersCsv` to prepare the order side of a local comparison. Keep the full order list for the period. Refunds reflect the time you fetched the orders.
+- Existing validation, CSV comparison and regression APIs are unchanged. No network access or Shopify credentials are required by these functions.
+
 ## [1.12.0] — 2026-12-17
 
 **Find missing invoices, compare Shopify orders and test invoice exports before release.**
@@ -2705,6 +2713,7 @@ that explains itself.
   splits advisory rules into `warnings` so they never block a build.
 - Test files are excluded from `dist`.
 
+[1.13.0]: https://github.com/attestwire/en16931/releases/tag/v1.13.0
 [1.12.0]: https://github.com/attestwire/en16931/releases/tag/v1.12.0
 [1.4.0]: https://github.com/attestwire/en16931/releases/tag/v1.4.0
 [1.3.1]: https://github.com/attestwire/en16931/releases/tag/v1.3.1

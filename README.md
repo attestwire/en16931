@@ -126,13 +126,25 @@ const { xml, warnings, provenance } = await generateXmlWithDetails(invoice);
 A file can pass validation and still show the wrong total for the order. Try a fictional sale with a one-cent difference. The example also finds an order missing from the invoice list and catches a broken export. These checks are free and run on your computer. You can use them without an API key or Shopify connection.
 
 ```sh
-npm install @attestwire/en16931@^1.12.0
+npm install @attestwire/en16931@^1.13.0
 node node_modules/@attestwire/en16931/examples/native/shopify/check.mjs
 ```
 
 **Before sending an invoice**, call `validate(bytes)`. Review its errors and warnings, then pass its `invoice` and one complete Shopify order to `compareShopifyOrder(invoice, order)`. Use the currency and amounts shown to the buyer. Use the item codes saved on the order. Set `linesComplete: true` only after fetching every page. Set `changed: true` for an edit, cancellation, return or refund.
 
 Review each difference and check any `unchecked` fields yourself. A match covers only the fields compared. Check the buyer and payment separately.
+
+**Already have Shopify orders in your software?** You can skip the orders CSV. Pass the complete set for one store and date range to `reconcileShopifyOrders`. Read the fields in `ShopifyRecoveryOrder` from Shopify Admin GraphQL, including `totalPriceSet.presentmentMoney` and `totalRefundedSet.presentmentMoney`. Both use the buyer’s currency. Include every page. Partial data can make a valid invoice look unmatched.
+
+```js
+import { reconcileShopifyOrders, recoveryCsv } from '@attestwire/en16931';
+
+const findings = reconcileShopifyOrders(orders, invoiceRegisterCsv);
+console.log(findings.review, findings.warnings);
+const reportCsv = recoveryCsv(findings);
+```
+
+Use one row per issued invoice or credit note. The CSV header can be `Order,Invoice Number,Total,Currency,Type`. Use the gross total and set Type to `Invoice` or `Credit Note`. Keep the order number exactly as Shopify displays it. Refunds include later refunds on these orders as of the time you fetched them. Check the original records before issuing a replacement. The local helper accepts up to 25,000 orders with up to two decimal places per amount. Run the example above to see an unmatched refund.
 
 **Before closing the month**, pass the text of your Shopify orders CSV and invoice register CSV to `reconcileShopifyCsv(orders, documents)`. Keep order numbers exact, including any # and leading zeros. Check the report warnings and look for split invoices or late exports before you issue a document. Keep `recoveryCsv(report)` private because it includes document and order numbers. After a correction, run the comparison again and call `compareRecoveryReports(before, after)`.
 

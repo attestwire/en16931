@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import {
-  compareShopifyOrder, validate, reconcileShopifyCsv,
+  compareShopifyOrder, reconcileShopifyOrders, validate, reconcileShopifyCsv,
   compareRecoveryReports, runInvoiceRegression,
 } from '@attestwire/en16931';
 
@@ -42,3 +42,15 @@ const broken = document.replace('1891.79', '1800.20');
 const next = runInvoiceRegression([{ id: 'sale', document: broken }], { baseline: first.snapshot });
 assert.deepEqual(next.regressions, ['sale']);
 console.log('Example 3. We changed the invoice total on purpose. The test caught the error.');
+
+// Compare a GraphQL order with the same register, without exporting orders.
+const buyerMoney = amount => ({ presentmentMoney: { amount, currencyCode: 'EUR' } });
+const fetched = [{
+  name: '#1001', test: false, cancelledAt: null, displayFinancialStatus: 'PARTIALLY_REFUNDED',
+  totalPriceSet: buyerMoney('1891.79'), totalRefundedSet: buyerMoney('10.00'),
+}];
+const flagged = reconcileShopifyOrders(fetched, documents);
+assert.equal(flagged.counts.missing_credit, 1);
+const fixed = reconcileShopifyOrders(fetched, documents + '\n#1001,CN-1,Credit Note,EUR,10.00');
+assert.equal(fixed.review, 0);
+console.log('Example 4. Order #1001 has a EUR 10 refund but no credit note in this export. Adding the existing credit note clears the difference.');

@@ -257,3 +257,5 @@ export { checkFrenchInvoice, type FrenchInput, type FrenchFinding } from "./pref
 export * from "./shopify-order.js";
 export * from "./regression.js";
 export * from "./recovery-csv.js";
+
+export * from "./shopify-recovery.js";
