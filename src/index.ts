@@ -253,3 +253,7 @@ export function validateInput(inv: InvoiceInput | InvoiceFacts): ValidationResul
 
 /** Opt-in French domestic B2B preflight on invoice facts. */
 export { checkFrenchInvoice, type FrenchInput, type FrenchFinding } from "./preflight/france.js";
+
+export * from "./shopify-order.js";
+export * from "./regression.js";
+export * from "./recovery-csv.js";

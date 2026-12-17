@@ -5,6 +5,14 @@ All notable changes to `@attestwire/en16931`.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.12.0] — 2026-12-17
+
+**Find missing invoices, compare Shopify orders and test invoice exports before release.**
+
+- Use `compareShopifyOrder` to spot differences between one invoice and a Shopify order. Review the fields the library could not compare before you send the invoice.
+- Use `reconcileShopifyCsv` to find orders that may need an invoice or credit note. Export the findings with `recoveryCsv`. Run the check again and use `compareRecoveryReports` to see what changed.
+- Use `runInvoiceRegression` to catch new findings or missing test cases after an update. All three checks run locally.
+
 ## [1.11.0] — 2026-12-16
 
 **Check Stripe invoice details before export.**
@@ -2697,6 +2705,7 @@ that explains itself.
   splits advisory rules into `warnings` so they never block a build.
 - Test files are excluded from `dist`.
 
+[1.12.0]: https://github.com/attestwire/en16931/releases/tag/v1.12.0
 [1.4.0]: https://github.com/attestwire/en16931/releases/tag/v1.4.0
 [1.3.1]: https://github.com/attestwire/en16931/releases/tag/v1.3.1
 [1.3.0]: https://github.com/attestwire/en16931/releases/tag/v1.3.0

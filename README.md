@@ -6,6 +6,8 @@
 [![types: included](https://img.shields.io/badge/types-included-blue.svg)](https://www.npmjs.com/package/@attestwire/en16931)
 [![licence: MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE)
 
+**Missing a Shopify invoice or credit note?** [Try the free CSV preview](https://attestwire.com/recovery?via=npm) to find orders that need a closer look. Compare your Shopify orders with your invoice list for the same store, dates and currency. To check one invoice or test your export code, [run the local example](#check-shopify-orders-and-test-invoice-exports).
+
 **Check a Stripe invoice before export.** Find missing billing details and buyer references while you can still edit a draft. [Try a fictional invoice](https://attestwire.com/stripe-invoice?via=stripe_npm) or run this example with Node.js 22.15 or later. No key is needed.
 
 ```sh
@@ -118,6 +120,23 @@ import { generateXmlWithDetails } from '@attestwire/en16931/hosted';
 
 const { xml, warnings, provenance } = await generateXmlWithDetails(invoice);
 ```
+
+## Check Shopify orders and test invoice exports
+
+A file can pass validation and still show the wrong total for the order. Try a fictional sale with a one-cent difference. The example also finds an order missing from the invoice list and catches a broken export. These checks are free and run on your computer. You can use them without an API key or Shopify connection.
+
+```sh
+npm install @attestwire/en16931@^1.12.0
+node node_modules/@attestwire/en16931/examples/native/shopify/check.mjs
+```
+
+**Before sending an invoice**, call `validate(bytes)`. Review its errors and warnings, then pass its `invoice` and one complete Shopify order to `compareShopifyOrder(invoice, order)`. Use the currency and amounts shown to the buyer. Use the item codes saved on the order. Set `linesComplete: true` only after fetching every page. Set `changed: true` for an edit, cancellation, return or refund.
+
+Review each difference and check any `unchecked` fields yourself. A match covers only the fields compared. Check the buyer and payment separately.
+
+**Before closing the month**, pass the text of your Shopify orders CSV and invoice register CSV to `reconcileShopifyCsv(orders, documents)`. Keep order numbers exact, including any # and leading zeros. Check the report warnings and look for split invoices or late exports before you issue a document. Keep `recoveryCsv(report)` private because it includes document and order numbers. After a correction, run the comparison again and call `compareRecoveryReports(before, after)`.
+
+**Before releasing an update**, call `runInvoiceRegression([{ id: 'sale', document: bytes }])` with a known good invoice. Save the successful result’s `snapshot`. On the next run, pass `{ baseline: snapshot }` as the second argument. If `passed` is false, review `regressions` before deploying. Use fictional case IDs because the results include them.
 
 ## Accounting software
 
