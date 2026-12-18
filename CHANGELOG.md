@@ -5,6 +5,11 @@ All notable changes to `@attestwire/en16931`.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.15.0] — 2026-12-18
+
+- Check your current plan and remaining allowance with `getUsage()` from `@attestwire/en16931/hosted`. It sends no invoice and uses no document allowance.
+- Read `AttestwireError.nextStep` when the API suggests a correction. The library never follows it automatically. Existing offline checks stay offline.
+
 ## [1.14.0] — 2026-12-17
 
 **Check Shopify orders against individual Xero sales invoices before repeating a sync.**

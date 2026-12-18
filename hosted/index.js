@@ -6,8 +6,27 @@ export class AttestwireError extends Error {
     this.name = 'AttestwireError';
     this.status = status;
     this.details = details;
+    // Advisory only. Never follow an error response to another endpoint.
+    this.nextStep = details?.next_step;
     this.retryAfter = retryAfter;
   }
+}
+
+/** Read the current allowance without sending an invoice or starting checkout. */
+export async function getUsage({ apiKey = globalThis.process?.env?.ATTESTWIRE_API_KEY, signal = AbortSignal.timeout(15000) } = {}) {
+  if (!apiKey?.trim()) throw new Error('Set ATTESTWIRE_API_KEY on your server. No request was sent.');
+  const response = await fetch('https://api.attestwire.com/v1/usage', {
+    method: 'GET', redirect: 'error', credentials: 'omit', cache: 'no-store', signal,
+    headers: { authorization: 'Bearer ' + apiKey.trim(), 'x-attestwire-client': 'node-sdk' },
+  });
+  const result = await response.json().catch(() => null);
+  if (!response.ok) throw new AttestwireError(response.status, result, response.headers.get('retry-after'));
+  if (!result?.tier || typeof result.tier !== 'string' || !Number.isSafeInteger(result.remaining) ||
+      !Number.isSafeInteger(result.used) || !Number.isSafeInteger(result.limit) ||
+      typeof result.past_due !== 'boolean' || !Number.isFinite(Date.parse(result.resets_at))) {
+    throw new Error('Could not confirm your allowance. Check usage again before sending an invoice.');
+  }
+  return result;
 }
 
 function notice(response) {

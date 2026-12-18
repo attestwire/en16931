@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import { generateXmlWithDetails, generatePdfWithDetails, AttestwireError } from '../hosted/index.js';
+import { getUsage, generateXmlWithDetails, generatePdfWithDetails, AttestwireError } from '../hosted/index.js';
 import { clean } from './testkit.js';
 
 const envelope = {
@@ -86,4 +86,30 @@ test('a UBL invoice gets the PDF profile correction before any upload', async ()
   vi.stubGlobal('fetch', request);
   await expect(generatePdfWithDetails(clean, { apiKey })).rejects.toThrow(/facturx-en16931.*No request was sent/);
   expect(request).not.toHaveBeenCalled();
+});
+
+test('usage reads the allowance once without a document, billing action or redirect', async () => {
+  const usage = { tier: 'free', period: '2026-12', limit: 100, remaining: 0, used: 100,
+    resets_at: '2027-01-01T00:00:00Z', past_due: false, validation: { validation_remaining: 2 } };
+  const request = vi.fn(async (_url: string, _init: RequestInit) => Response.json(usage));
+  vi.stubGlobal('fetch', request);
+  await expect(getUsage({ apiKey: ' ' })).rejects.toThrow('No request was sent');
+  vi.stubEnv('ATTESTWIRE_API_KEY', apiKey);
+  expect(await getUsage()).toEqual(usage);
+  expect(request).toHaveBeenCalledTimes(1);
+  const [url, init] = request.mock.calls[0]!;
+  expect(url).toBe('https://api.attestwire.com/v1/usage');
+  expect(init).toMatchObject({ method: 'GET', redirect: 'error', cache: 'no-store',
+    headers: { authorization: 'Bearer ' + apiKey } });
+  expect(init.body).toBeUndefined();
+});
+
+test('a suggested checkout stays advisory, even on error', async () => {
+  const next_step = { method: 'POST', path: '/v1/billing/checkout', auth: 'bearer', human_confirm_required: true };
+  const request = vi.fn(async () => Response.json({ next_step }, { status: 409 }));
+  vi.stubGlobal('fetch', request);
+  await expect(getUsage({ apiKey })).rejects.toMatchObject({ status: 409, nextStep: next_step });
+  expect(request).toHaveBeenCalledTimes(1);
+  request.mockResolvedValueOnce(Response.json({}));
+  await expect(getUsage({ apiKey })).rejects.toThrow('Could not confirm');
 });

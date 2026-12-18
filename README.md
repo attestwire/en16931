@@ -6,6 +6,10 @@
 [![types: included](https://img.shields.io/badge/types-included-blue.svg)](https://www.npmjs.com/package/@attestwire/en16931)
 [![licence: MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE)
 
+**Find out why an invoice failed and what to fix.** Check XML locally with no key, or use managed validation to get rule updates without redeploying. [Try the free browser check](https://attestwire.com/playground?utm_source=npm_readme&utm_campaign=npm_checker#own) to keep your file on your device.
+
+**Working with an AI assistant?** Ask it to explain a rule for free, without sharing an invoice. [Connect Attestwire MCP](https://www.npmjs.com/package/@attestwire/mcp) and try “Explain BR-DE-15 and tell me what to ask the buyer for.” Already have an API key? [Check your setup and allowance](#check-your-setup-and-allowance) without using a document.
+
 **Missing a Shopify invoice or credit note?** [Try the free CSV preview](https://attestwire.com/recovery?via=npm) to find orders that need a closer look. Compare your Shopify orders with your invoice list for the same store, dates and currency. To check one invoice or test your export code, [run the local example](#check-shopify-orders-and-test-invoice-exports).
 
 **Check a Stripe invoice before export.** Find missing billing details and buyer references while you can still edit a draft. [Try a fictional invoice](https://attestwire.com/stripe-invoice?via=stripe_npm) or run this example with Node.js 22.15 or later. No key is needed.
@@ -52,7 +56,7 @@ Once you switch to managed validation, you can pick up rule corrections without 
 
 100 documents/month, no card.
 Through 28 February 2027, half of new free keys get 900 additional API validation calls per month in a pilot.
-**[Choose Solo](https://attestwire.com/pricing?utm_source=npm_readme&utm_campaign=managed_validation&plan=solo#upgrade)** · €9/month for 1,000 documents plus applicable tax.
+**[Choose Solo](https://attestwire.com/pricing?utm_source=npm_readme&utm_campaign=managed_validation&plan=solo#upgrade)** · €9/month for 1,000 documents plus applicable tax. Renews monthly until you cancel.
 
 **Moving from 0.x?** Install 1.x explicitly and [compare verdicts on your fixtures](#upgrade-checks-and-accuracy-alerts) before deploying.
 
@@ -77,6 +81,23 @@ On your Node server, set `ATTESTWIRE_API_KEY` in your environment. To compare a 
 ```sh
 node node_modules/@attestwire/en16931/examples/native/compare.mjs invoice.xml
 ```
+
+### Check your setup and allowance
+
+To confirm your server can use your key before sending an invoice, set `ATTESTWIRE_API_KEY` in your server environment. Run this after installation. It sends your key to Attestwire over HTTPS and uses no documents.
+
+```js
+import { getUsage } from '@attestwire/en16931/hosted';
+
+const usage = await getUsage();
+console.log(usage.tier, usage.remaining, usage.resets_at);
+```
+
+If you see your plan, remaining documents and reset time, your key works. For validation, use `usage.validation?.validation_remaining ?? usage.remaining` to include any pilot allowance. Wait for the reset if you need more free documents.
+
+**If you catch an `AttestwireError`**, read `error.message` and `error.nextStep` when present. Treat the suggested method and path as guidance. Never follow them automatically or send your key to another host. After a timeout, check usage before repeating a document request.
+
+**If the account owner asks to upgrade**, show [prices, taxes and renewal terms](https://attestwire.com/pricing?via=npm_readme#plans). Create a checkout link only for the plan and billing period they choose. Use `POST /v1/billing/checkout` with the existing key. The owner opens the link and confirms payment. Check `getUsage()` for the new tier before reporting access. If the plan has not changed after payment, keep the receipt and contact hello@attestwire.com before paying again. For an existing subscription, use `POST /v1/billing/portal` only when `portal_endpoint` is present and the owner asks to manage it.
 
 ### Use managed validation in your existing application
 
@@ -126,7 +147,7 @@ const { xml, warnings, provenance } = await generateXmlWithDetails(invoice);
 A file can pass validation and still show the wrong total for the order. Try a fictional sale with a one-cent difference. The example also finds an order missing from the invoice list and catches a broken export. These checks are free and run on your computer. You can use them without an API key or Shopify connection.
 
 ```sh
-npm install @attestwire/en16931@^1.14.0
+npm install @attestwire/en16931@^1.15.0
 node node_modules/@attestwire/en16931/examples/native/shopify/check.mjs
 ```
 

@@ -10,10 +10,37 @@ export interface Options {
   signal?: AbortSignal;
   pdf?: { language?: 'en' | 'de' | 'fr'; logo?: string; paymentQr?: boolean; paymentLink?: string };
 }
+export interface NextStep {
+  method: 'GET' | 'POST';
+  path: string;
+  auth: 'bearer' | 'none';
+  human_confirm_required?: boolean;
+  pricing_url?: string;
+  subscription_plans?: string[];
+  periods?: string[];
+  checkout?: Omit<NextStep, 'checkout'>;
+}
+/** Read-only. Uses no documents. */
+export declare function getUsage(options?: Pick<Options, 'apiKey' | 'signal'>): Promise<{
+  tier: string;
+  period: string;
+  used: number;
+  limit: number;
+  remaining: number;
+  resets_at: string;
+  past_due: boolean;
+  billing_warning?: string;
+  tier_expires?: string;
+  gift_credits?: number;
+  validation?: { bonus_remaining: number; bonus_end: string; validation_remaining: number };
+  portal_endpoint?: string;
+}>;
 export declare class AttestwireError extends Error {
   constructor(status: number, details: unknown, retryAfter: string | null);
   status: number;
   details: unknown;
+  /** Guidance for the user. Never automatically execute a suggested request. */
+  nextStep?: NextStep;
   retryAfter: string | null;
 }
 export declare function generatePdf(invoice: object, options?: Options): Promise<Uint8Array>;
