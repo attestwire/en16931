@@ -1810,3 +1810,18 @@ if (process.env.ATW_DUMP_RULE_IDS) {
   console.log(`ATW_TOTAL_RULE_IDS=${ALL_RULE_IDS.length}`);
   /* eslint-enable no-console */
 }
+
+it("detects Peppol from the specification even when the process is wrong", () => {
+  for (const source of [ubl,cii]) {
+    const xml=source.replace("urn:xeinkauf.de:kosit:xrechnung_3.0","urn:fdc:peppol.eu:2017:poacc:billing:3.0");
+    const process="urn:fdc:peppol.eu:2017:poacc:billing:01:1.0";
+    for (const value of ["unknown","",process,"urn:peppol:bis:billing_with_response","urn:peppol:france:billing:regulated","urn:peppol:france:billing:non-regulated"]) {
+      const r=validate(xml.replace(process,value));
+      expect(r.profile).toBe("peppol-bis-3");
+      expect(validate(xml,{profile:"peppol-bis-3"}).warnings.some(w=>w.rule==="AW-PROFILE-SYNTAX")).toBe(false);
+      expect(r.errors.some(e=>e.rule==="PEPPOL-EN16931-R007")).toBe(!value || value==="unknown" || (source===cii && value.includes("france")));
+    }
+    expect(ids(xml.replace(/<ram:URIUniversalCommunication>[\s\S]*?<\/ram:URIUniversalCommunication>|<cbc:EndpointID.*?<\/cbc:EndpointID>/g,"")))
+      .toEqual(expect.arrayContaining(["PEPPOL-EN16931-R010","PEPPOL-EN16931-R020"]));
+  }
+});

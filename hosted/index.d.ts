@@ -88,6 +88,7 @@ export declare function compareValidation(input: InvoiceInput | Xml, options?: X
 export declare function preserveLayout(pdf: PdfSource, xml: Xml, options: ProofOptions): Promise<{ bytes: Uint8Array; layout: 'original' | 'image' }>;
 export declare function verifyHosted(data: Xml, options: ProofOptions & {shareReceipt?:boolean}): Promise<{
   receipt?:{code:string;url:string;expires:number}|null;
+  pageCheck?: {status:'found'|'review'|'unreadable';action:string};
   kosit: {accepted: boolean; rules: unknown[]}; veraPDF?: {compliant: boolean; profile: string};
 }>;
 type BatchJob = { operation: 'layout'; pdf: PdfSource; xml: Xml } | { operation: 'verify'; document: Xml } | { operation: 'generate'; invoice: object };

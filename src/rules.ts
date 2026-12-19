@@ -1586,14 +1586,34 @@ const baseInputRules: RuleFn[] = [
     // KoSIT imports R010/R020 as fatal for received XRechnung documents.
     const transportRequired = isPeppol(inv) || isXr3Document(inv, ctx);
     const severity = transportRequired ? "fatal" : "warning";
+    const cii = ctx?.document?.root.local === "CrossIndustryInvoice";
+    const processPath = cii ? "/rsm:CrossIndustryInvoice/rsm:ExchangedDocumentContext/ram:BusinessProcessSpecifiedDocumentContextParameter/ram:ID"
+      : ctx?.document?.root.local === "CreditNote" ? "/cn:CreditNote/cbc:ProfileID" : "/ubl:Invoice/cbc:ProfileID";
     if (transportRequired && ctx?.document && blank(ctx.document.profileId)) {
       out.push({
         rule: "PEPPOL-EN16931-R001", severity: "fatal", field: "BT-23",
         message: "The invoice does not identify its business process (BT-23).",
         fix: "Supply the process identifier agreed with the receiver in ProfileID (UBL) or BusinessProcessSpecifiedDocumentContextParameter/ID (CII).",
-        xpath: "/ubl:Invoice/cbc:ProfileID",
+        xpath: processPath,
         docsUrl: `${DOCS}/PEPPOL-EN16931-R001`,
       });
+    }
+
+    if (isPeppol(inv) && ctx?.document) {
+      // OpenPeppol 3.0.21 allows the two French processes in UBL only.
+      const id = ctx.document.profileId?.trim();
+      const french = !cii && (id === "urn:peppol:france:billing:regulated" ||
+        id === "urn:peppol:france:billing:non-regulated");
+      if (!french && id !== "urn:fdc:peppol.eu:2017:poacc:billing:01:1.0" &&
+          id !== "urn:peppol:bis:billing_with_response") {
+        out.push({
+          rule: "PEPPOL-EN16931-R007", severity: "fatal", field: "BT-23",
+          message: "Peppol cannot route this invoice without a supported billing process identifier (BT-23).",
+          fix: "Confirm the billing process with your buyer. Set " + (cii ? "BusinessProcessSpecifiedDocumentContextParameter/ID" : "ProfileID") +
+            " to the agreed identifier and check again. For standard Peppol billing use urn:fdc:peppol.eu:2017:poacc:billing:01:1.0.",
+          xpath: processPath, docsUrl: `${DOCS}/PEPPOL-EN16931-R007`,
+        });
+      }
     }
 
     const check = (

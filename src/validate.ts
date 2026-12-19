@@ -472,7 +472,6 @@ function undecodable({ problem, label }: UndecodableXml): [message: string, fix:
 /** Profiles that exist in only one syntax. en16931 is either. */
 const PROFILE_SYNTAX: Partial<Record<Profile, "ubl" | "cii">> = {
   "xrechnung-ubl": "ubl",
-  "peppol-bis-3": "ubl",
   "xrechnung-cii": "cii",
   "facturx-en16931": "cii",
 };

@@ -89,6 +89,7 @@ const INVOICED_OBJECT_CODE = "130";
 const PROFILE_BY_CUSTOMIZATION_ID: Record<string, Profile> = {
   "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0":
     "xrechnung-cii",
+  "urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0": "peppol-bis-3",
   "urn:cen.eu:en16931:2017": "en16931",
 };
 

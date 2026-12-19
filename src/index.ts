@@ -259,3 +259,4 @@ export * from "./regression.js";
 export * from "./recovery-csv.js";
 
 export * from "./shopify-recovery.js";
+export { invoiceHelp } from "./outcome.js";

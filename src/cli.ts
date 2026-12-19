@@ -25,6 +25,7 @@ import type { Profile, TeachingError } from "./types.js";
 
 /** The version is injected by bin.ts from package.json, so it is stated once. */
 export interface CliIo {
+  interactive?: boolean;
   stdout: (text: string) => void;
   stderr: (text: string) => void;
   color: boolean;
@@ -586,5 +587,11 @@ export async function main(argv: readonly string[], io: CliIo): Promise<number> 
         : formatText(results, { quiet: opts.quiet, short: opts.short, color: io.color, failOn: opts.failOn })
     }\n`,
   );
+  if (io.interactive && !opts.json && !opts.short && !opts.quiet &&
+      results.some(r => r.syntax && countOf(r, "fatal") > 0)) {
+    io.stderr("Correct the fields above in your invoicing software. Export again and rerun this check for free.\n" +
+      "Still blocked? See what a €99 human review covers at https://attestwire.com/fix (one payment plus applicable tax).\n" +
+      "After your buyer replies, you can help improve the guidance by sharing what you changed and whether your buyer accepted it at https://attestwire.com/invoice-feedback#npm. No invoice or key needed.\n");
+  }
   return tally(results, opts.failOn).failed > 0 ? EXIT.findings : EXIT.ok;
 }

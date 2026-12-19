@@ -25,6 +25,7 @@ if (["readiness","regression","impact","migrate"].includes(args[0] ?? "") && !ex
 } else main(args, {
   stdout: (text) => process.stdout.write(text),
   stderr: (text) => process.stderr.write(text),
+  interactive: Boolean(process.stdout.isTTY && process.stderr.isTTY && !process.env.CI),
   color,
   version,
 }).then(

@@ -18,6 +18,8 @@ const prepaid =
 const payment = extension.replace("<cac:TaxTotal>", prepaid + "<cac:TaxTotal>");
 
 const documentCases = [
+  ubl.replace("urn:xeinkauf.de:kosit:xrechnung_3.0", "urn:fdc:peppol.eu:2017:poacc:billing:3.0")
+    .replace("poacc:billing:01:1.0", "poacc:billing:99:1.0"),
   cii.replace(/<ram:ApplicableTradeTax>[\s\S]*?<\/ram:ApplicableTradeTax>/, "$&$&"),
   ubl.replace(
     "<cac:AccountingSupplierParty>",

@@ -266,8 +266,8 @@ describe("validate", () => {
   });
 
   it("warns when the profile asked for is in the other syntax", () => {
-    const r = validate(text("xrechnung-cii-minimal.xml"), { profile: "peppol-bis-3" });
-    expect(r.profile).toBe("peppol-bis-3");
+    const r = validate(text("xrechnung-cii-minimal.xml"), { profile: "xrechnung-ubl" });
+    expect(r.profile).toBe("xrechnung-ubl");
     expect(r.warnings[0]).toMatchObject({ rule: "AW-PROFILE-SYNTAX", severity: "warning" });
     expect(r.warnings[0]!.message).toMatch(/UBL profile, but this document is CII/);
   });

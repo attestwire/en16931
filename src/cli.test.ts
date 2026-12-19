@@ -345,8 +345,8 @@ describe("locations in the output", () => {
   });
 
   it("rewrites the profile warning in terms of the flag", async () => {
-    const r = await run(fixture("xrechnung-cii-minimal.xml"), "--profile", "peppol-bis-3");
-    expect(r.stdout).toContain("--profile peppol-bis-3 is a UBL profile, but this document is CII.");
+    const r = await run(fixture("xrechnung-cii-minimal.xml"), "--profile", "xrechnung-ubl");
+    expect(r.stdout).toContain("--profile xrechnung-ubl is a UBL profile, but this document is CII.");
     expect(r.stdout).toContain("Leave --profile out");
   });
 });
@@ -442,4 +442,16 @@ describe("the Factur-X container's findings", () => {
     expect(out.results[0]!.passed).toBe(true);
     expect(out.summary.warnings).toBeGreaterThan(0);
   });
+});
+
+it("keeps optional help out of automated, quiet and successful checks", async () => {
+  const file = join(scratch, "interactive.xml");
+  const valid = fixture("xrechnung-ubl-minimal.xml");
+  writeFileSync(file,readFileSync(valid,"utf8").replace("2026-08-09","2026-02-29"));
+  for(const args of [[file],["--json",file],["--short",file],["--quiet",file],[valid]]){
+    let text="";
+    await main(args,{stdout:()=>{},stderr:s=>{text+=s;},color:false,interactive:true,version:"1.16.0"});
+    expect(text.includes("invoice-feedback#npm")).toBe(args.length===1 && args[0]===file);
+  }
+  expect((await run(file)).stderr).not.toContain("invoice-feedback");
 });

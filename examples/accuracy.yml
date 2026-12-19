@@ -19,7 +19,7 @@ jobs:
           node-version: 22
       - run: npm ci --ignore-scripts
       - name: Install the reviewed checker outside the project
-        run: npm install --prefix "$RUNNER_TEMP/check" --ignore-scripts --no-audit --no-fund @attestwire/en16931@1.0.0
+        run: npm install --prefix "$RUNNER_TEMP/check" --ignore-scripts --no-audit --no-fund @attestwire/en16931@1.16.0
       - name: Check advisories for the version in use
         run: |
           installed=$(node -p "require('@attestwire/en16931/package.json').version")
@@ -28,3 +28,11 @@ jobs:
         if: success() || failure()
         run: |
           "$RUNNER_TEMP/check/node_modules/.bin/en16931" --compare node_modules/@attestwire/en16931 test/invoices/*.xml
+      # Optional. Copy managed-review.mjs from this release into scripts/.
+      # Only commit fictional XML to test/synthetic. Each completed check
+      # uses one document. Use a restricted project with trusted contributors.
+      - name: Compare synthetic examples with managed validation
+        if: always() && !cancelled() && vars.ATTESTWIRE_MANAGED_REVIEW == 'enabled'
+        env:
+          ATTESTWIRE_API_KEY: ${{ secrets.ATTESTWIRE_API_KEY }}
+        run: node scripts/managed-review.mjs --send-synthetic test/synthetic/*.xml

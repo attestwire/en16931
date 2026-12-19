@@ -5,6 +5,11 @@ All notable changes to `@attestwire/en16931`.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.16.0] — 2026-12-18
+
+- Recheck Peppol CII files for missing electronic addresses and both CII and UBL files for unsupported billing processes. Earlier versions could miss PEPPOL-EN16931-R001, PEPPOL-EN16931-R007, PEPPOL-EN16931-R010 and PEPPOL-EN16931-R020.
+- Use `invoiceHelp()` to get links for a free check, human review and optional feedback. Creating the links sends nothing.
+
 ## [1.15.0] — 2026-12-18
 
 - Check your current plan and remaining allowance with `getUsage()` from `@attestwire/en16931/hosted`. It sends no invoice and uses no document allowance.

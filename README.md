@@ -46,6 +46,10 @@ const job = await recoverVat({ id, vat_number: 'BE0000000000' })
 
 Recovery sends the number to Attestwire and EU VIES. Encrypted jobs expire in 24 hours. Only the first retrieval of a valid or invalid result uses one monthly check. A pending or unavailable result gives no VAT verdict.
 
+**Did a buyer reject your invoice?** Read the first error’s `fix`, correct that field in your invoicing software and check the new export for free. If you’re still blocked, [see what a €99 human review covers](https://attestwire.com/fix). Pay once plus applicable tax. No renewal. Your buyer decides whether to accept the invoice.
+
+**After the buyer replies**, [tell us which change helped or failed](https://attestwire.com/invoice-feedback#npm). This optional step helps us improve the guidance. You choose a correction category and the buyer’s answer. Select **Share my answer** to send those choices and the source (npm). No invoice or key is included. Skip this and use the same free checks. Agents can display `invoiceHelp().feedback` from this package for a person to open. Never infer acceptance from a successful check.
+
 **Start with a working example** · [Stripe and pdf-lib](https://attestwire.com/start?via=npm_readme) · [n8n workflows](https://attestwire.com/n8n?via=npm_readme) · [473-case comparison](https://attestwire.com/validator-benchmark?via=npm_readme) · [Get a free API key](https://attestwire.com/pricing?via=npm_readme#keyform)
 
 ## Keep production rules up to date with managed validation
@@ -147,7 +151,7 @@ const { xml, warnings, provenance } = await generateXmlWithDetails(invoice);
 A file can pass validation and still show the wrong total for the order. Try a fictional sale with a one-cent difference. The example also finds an order missing from the invoice list and catches a broken export. These checks are free and run on your computer. You can use them without an API key or Shopify connection.
 
 ```sh
-npm install @attestwire/en16931@^1.15.0
+npm install @attestwire/en16931@^1.16.0
 node node_modules/@attestwire/en16931/examples/native/shopify/check.mjs
 ```
 
@@ -277,7 +281,7 @@ Regression writes a new test using synthetic data for a supported date, buyer re
 
 For recurring impact checks, run `npx en16931 --check-updates` in scheduled CI. It fetches only the public advisory feed. When testing a new version, keep the previous package installed in a trusted separate directory and run `impact` on your fixture set with the new CLI. A changed verdict or finding set fails the check and prints the affected file positions.
 
-For an optional 30-day verification link pass `shareReceipt: true` to `verifyHosted` with the usual processor consent. Anyone with the link can see the file fingerprint and outcomes. [Revoke a receipt](https://api.attestwire.com/docs#production-tools). Check [your account](https://attestwire.com/pricing#upgrade) for milestone offers and savings. Pass `gift: true` on supported individual requests to spend bonus credits separately.
+For an optional 30-day verification link pass `shareReceipt: true` to `verifyHosted` with the usual processor consent. For PDFs, we withhold the link unless `pageCheck.status` is `found`. Check for a receipt before sharing. Anyone with the link can see the file fingerprint and outcomes. [Revoke a receipt](https://api.attestwire.com/docs#production-tools). Check [your account](https://attestwire.com/pricing#upgrade) for milestone offers and savings. Pass `gift: true` on supported individual requests to spend bonus credits separately.
 
 ## Test production features with your existing key
 
@@ -528,7 +532,7 @@ curl -fsS https://api.attestwire.com/v1/layout -H "Authorization: Bearer $ATTEST
 curl -fsS https://api.attestwire.com/v1/verify -H "Authorization: Bearer $ATTESTWIRE_API_KEY" -H "Attestwire-Processor: hostup-no-dpa" -H "Content-Type: application/pdf" --data-binary @hybrid.pdf
 ```
 
-Use a text-based invoice PDF up to 8 pages and 5 MiB, plus type 380 CII XML up to 1 MiB. Compare the visible invoice with the XML before sending. Check both `kosit.accepted` and `veraPDF.compliant` in the report. HTTP 200 means the checks ran.
+Use a text-based invoice PDF up to 8 pages and 5 MiB, plus type 380 CII XML up to 1 MiB. Compare the visible invoice with the XML before sending. Read `pageCheck.action` as well as `kosit.accepted` and `veraPDF.compliant`. Both standards checks can pass when the printed number differs. A status of `found` means values appear in the text. It cannot confirm their labels. For `review`, `unreadable` or a missing result, compare the pages manually. HTTP 200 means the checks ran.
 
 | [Hosted plans](https://attestwire.com/pricing?utm_source=npm_readme#plans) | Documents/month | Monthly | Annual | Layout and verification attempts/day |
 | --- | ---: | ---: | ---: | ---: |
@@ -599,7 +603,7 @@ Verification accepts standalone XML or PDF/A-3b with factur-x.xml and an Alterna
 | Factur-X / ZUGFeRD, EN 16931 profile | CII inside a PDF/A-3 | the XML payload | ✅ from the PDF | ✅ |
 | EN 16931 core | UBL 2.1 or CII D16B | ✅ | ✅ | ✅ |
 
-Invoices and credit notes in all of them. 343 rules of the regulation (EN 16931
+Invoices and credit notes in all of them. 344 rules of the regulation (EN 16931
 core, the XRechnung CIUS and Peppol BIS 3.0, including every `BR-CL-*` code list
 in full), plus 32 findings of the library's own (the `ATW-` ids): input the XML
 could not carry faithfully, what a UBL credit note cannot hold, the business
@@ -643,6 +647,10 @@ by `findings_truncated`. Hosted file responses omit the parsed invoice. Keep
 the main import if you need that object or offline processing.
 
 ### Upgrade checks and accuracy alerts
+
+**Catch rule changes before your next invoice.** Copy `examples/accuracy.yml` from the installed package into `.github/workflows/`. Put fictional XML examples in `test/invoices/*.xml`. On Mondays it checks the public advisories and compares your local examples with the pinned candidate. Update that pin when you review another release. Enable GitHub failure notifications. GitHub runner charges may apply. Nothing upgrades automatically.
+
+For a weekly comparison against the current managed rules, copy `examples/managed-review.mjs` into `scripts/`, put 1 to 20 fictional XML files in `test/synthetic/` and set the GitHub Actions secret `ATTESTWIRE_API_KEY` and variable `ATTESTWIRE_MANAGED_REVIEW=enabled`. Use a trusted private repository. This sends up to 20 fictional invoices to Attestwire per run. Each completed check uses one document, even when invalid. Leave the variable unset for local comparisons only. Exit 1 means the verdict or rule IDs differ. Exit 2 means the comparison could not finish. Review the affected example before changing production.
 
 Install version 1 explicitly with `npm install @attestwire/en16931@^1`. From
 0.15.1 the existing exports, local verdicts and CLI validation stay the same.
@@ -1759,7 +1767,7 @@ fixed.
 | **CII (D16B) ingestion** | `parseCiiInvoice` reads a `CrossIndustryInvoice` back into the input model — every element the CII generator emits, resolved by namespace URI rather than by prefix, in any element order. Round-tripped over every committed CII fixture: parse then regenerate returns the identical document, and it validates identically. Same hardened XML reader and same security limits as the UBL path. Anything not carried into the model is returned in `unmapped`. |
 | **BT coverage** | BT-1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 146, 147, 148, 149, 150, 151, 152, 153, 154, 155, 156, 157, 158, 159, 160, 161. |
 | **Arithmetic** | BT-131 = quantity × (BT-146 / BT-149) − Σ BT-136 + Σ BT-141; BT-106 = Σ BT-131; BT-107 = Σ BT-92; BT-108 = Σ BT-99; BT-109 = BT-106 − BT-107 + BT-108; the BG-23 taxable amount per (category, rate) group nets document allowances out and charges in; BT-117 from BT-116 × BT-119; BT-110 = Σ BT-117; BT-112 = BT-109 + BT-110; BT-115 = BT-112 − BT-113 + BT-114. Per-line half-up rounding, and sums taken over the rounded values. BT-107 and BT-108 stay separate sums even where the breakdown nets them — that asymmetry is the standard's. |
-| **Rules** | 343 regulation rules with teaching errors (enumerated below), plus 32 `ATW-` findings of our own (listed at the end of the enumeration) — 375 distinct rule ids. 375 are reachable from caller input; none constrain only the library's own computed arithmetic. Both figures are read off a test run, not typed: `src/rules-invariants.test.ts` fires a battery of deliberately-broken invoices, and every rule id in the source must be either fired by it or named in that file's `ARITHMETIC_INVARIANTS` list with the reason no input can reach it. A rule that is neither fails the suite, so the guard is completeness rather than a number. That list is empty since 0.10.0, and the history of both figures is in the [CHANGELOG](CHANGELOG.md): the 0.9.0 README said 25 such rules, and every one turned out to be reachable from a document read from XML, three of them (BR-45, BR-46, BR-48) once 0.10.0 started checking the breakdown a document states. |
+| **Rules** | 344 regulation rules with teaching errors (enumerated below), plus 32 `ATW-` findings of our own (listed at the end of the enumeration) — 376 distinct rule ids. 376 are reachable from caller input; none constrain only the library's own computed arithmetic. Both figures are read off a test run, not typed: `src/rules-invariants.test.ts` fires a battery of deliberately-broken invoices, and every rule id in the source must be either fired by it or named in that file's `ARITHMETIC_INVARIANTS` list with the reason no input can reach it. A rule that is neither fails the suite, so the guard is completeness rather than a number. That list is empty since 0.10.0, and the history of both figures is in the [CHANGELOG](CHANGELOG.md): the 0.9.0 README said 25 such rules, and every one turned out to be reachable from a document read from XML, three of them (BR-45, BR-46, BR-48) once 0.10.0 started checking the breakdown a document states. |
 | **KoSIT conformance of the fixtures** | Checked on release against the official validator 1.6.3 / XRechnung 3.0.2 config (build of 2026-08-31) — for UBL: the UBL 2.1 XSD, the EN 16931 schematron and the XRechnung CIUS schematron; for CII: the UN/CEFACT D16B XSD, the EN 16931 CII schematron (1.3.16) and the XRechnung CII schematron (2.6.0). The two UBL credit notes are judged by KoSIT's separate `EN16931 XRechnung (UBL CreditNote)` scenario, against `UBL-CreditNote-2.1.xsd`. Eleven documents, not a parity suite — **recorded 2026-09-24 against engine 0.10.0, `Acceptable: 11 Rejected: 0`**. One of them draws a warning from a European rule that KoSIT itself has marked as broken and replaced; it passes the replacement. None draws an error. (The warning is `CII-SR-475` on the extended CII fixture; the XRechnung configuration lowers it to information and checks `BR-TMP-4` instead. See `scripts/kosit-check.md`, which also records the eight credit-note probes and the two findings the CII run caught first.) Run `./scripts/kosit-check.sh` yourself before relying on it. |
 
 Rules implemented, by family. This list is maintained by hand; the
@@ -1950,7 +1958,7 @@ The list below is what is known to be missing, not a survey of what is.
 
 | Area | Status |
 | --- | --- |
-| **Full schematron parity** | Not reached, and this table is not a complete account of the gap. The build implements a large part of EN 16931 core, the XRechnung CIUS and Peppol BIS Billing 3.0 — 375 rule ids reachable from caller input — and the rows below name the exclusions we know about. They are not exhaustive: four separate coverage gaps were found in the two days before 0.4.0 (the seller half of `BR-AE-02`, `BR-CO-09` on BT-63, `BR-CL-14` on BT-69, and declared-versus-computed checks on BT-131, BT-116 and BT-117), none of which appeared in any earlier version of this list. Nothing in this repository measures coverage against the schematron, so treat an absent row as "not yet noticed", not as "does not exist". `validateInput` is still a fast pre-flight over the JSON input model, **not** an authority — it reads your input, not the XML a receiver will judge, so a document it accepts can in principle still be rejected by KoSIT. For the authoritative verdict, run KoSIT itself: `scripts/kosit-check.sh` shows how. |
+| **Full schematron parity** | Not reached, and this table is not a complete account of the gap. The build implements a large part of EN 16931 core, the XRechnung CIUS and Peppol BIS Billing 3.0 — 376 rule ids reachable from caller input — and the rows below name the exclusions we know about. They are not exhaustive: four separate coverage gaps were found in the two days before 0.4.0 (the seller half of `BR-AE-02`, `BR-CO-09` on BT-63, `BR-CL-14` on BT-69, and declared-versus-computed checks on BT-131, BT-116 and BT-117), none of which appeared in any earlier version of this list. Nothing in this repository measures coverage against the schematron, so treat an absent row as "not yet noticed", not as "does not exist". `validateInput` is still a fast pre-flight over the JSON input model, **not** an authority — it reads your input, not the XML a receiver will judge, so a document it accepts can in principle still be rejected by KoSIT. For the authoritative verdict, run KoSIT itself: `scripts/kosit-check.sh` shows how. |
 | **Amounts above 999,999,999,999.99** | Not representable exactly in a JavaScript number, so not computed: an invoice with any amount or computed total beyond `MAX_MONETARY_AMOUNT` is a fatal `ATW-AMOUNT-OUT-OF-RANGE` finding, and `computeTotals` and the generators throw `AmountRangeError`. EN 16931 itself sets no ceiling. In practice the finding almost always means a unit slip (cents entered as euros) rather than a real invoice that size; a genuine one would need splitting. See [Rounding](#rounding). |
 | **XRechnung Extension and CVD profiles** | `BR-DEX-*` and `BR-DE-CVD-*` apply to customization ids this build does not emit. Received files get the selected checks listed above. |
 | **Rules that cannot be tested mechanically** | `BR-CO-05`, `BR-CO-06`, `BR-CO-07` and `BR-CO-08` require a reason code and a reason text to "indicate the same type of allowance". The reference schematron binds all four to `true()` — the regulator does not test them either. `BR-CO-25` is absent from both the reference schematron and Peppol's, so implementing it would reject documents the authority accepts. |
