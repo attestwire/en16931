@@ -1,18 +1,18 @@
-# Reproduce the Attestwire 1.23.0 comparison
+# Reproduce the Attestwire 1.23.1 comparison
 
-Check whether you get the [same results](https://attestwire.com/accuracy) before relying on a validator. You can replay every case for free. Use Git, Node.js 22 and npm from a terminal. No account, API key or customer invoice is needed.
+Before choosing a validator, check which invoice errors it missed and which examples it stopped even though the reference checks passed. You can reproduce the [comparison](https://attestwire.com/accuracy) for free with fictional invoices. Use Git, Node.js 22 and npm from a terminal. No account, API key or customer invoice is needed.
 
 ```sh
-git clone --depth 1 --branch v1.23.0 https://github.com/attestwire/en16931.git
+git clone --depth 1 --branch v1.23.1 https://github.com/attestwire/en16931.git
 cd en16931
 npm ci
 npm run build
 node scripts/replay/run.mjs
 ```
 
-The replay uses the [fictional Dolibarr example](../../examples/native/dolibarr/fixture.json) in this checkout. It rebuilds 320 XML files in memory, verifies each file and runs both modes against the saved reference decisions. After installation the default replay works offline. A successful run prints “Every replayed outcome matched the published record.” That means you reproduced the test on these examples. Check your own invoices separately before sending them.
+The replay uses the [fictional Dolibarr example](../../examples/native/dolibarr/fixture.json) in this checkout. It rebuilds 384 XML files in memory, verifies each file and runs both modes against the saved reference decisions. After installation the default replay works offline. A successful run prints “Every replayed outcome matched the published record.” That means you reproduced the test on these examples. Check your own invoices separately before sending them. The four new buyer address variations cover missing and repeated addresses and missing or blank identifier types. To catch a valid address that belongs to someone else, [compare it with the buyer’s instructions](https://attestwire.com/guides/peppol-identifiers#buyer-check).
 
-## Compare all six builds
+## Compare two Attestwire versions and four other libraries
 
 From the same directory, install the optional benchmark dependencies and run the comparison. This can take several minutes.
 
@@ -21,7 +21,7 @@ npm ci --prefix scripts/replay --ignore-scripts
 node scripts/replay/run.mjs --all
 ```
 
-This adds Attestwire 1.22.0 and four other libraries. The output shows matching decisions, missed rejections, additional rejections, exceptions and excluded cases. An exception is a failed call and earns no agreement. An excluded case has no usable reference verdict. If a result differs, the command exits with an error and identifies the file and method. Method numbers start at zero in [the evidence file](../blind/1.23.0.json). See [scoring and settings](PROTOCOL.md).
+This adds Attestwire 1.23.0 and four other libraries. The output shows matching decisions, missed rejections, additional rejections, exceptions and excluded cases. An exception is a failed call and earns no agreement. An excluded case has no usable reference verdict. If a result differs, the command exits with an error and identifies the file and method. Method numbers start at zero in [the evidence file](../blind/1.23.1.json). See [scoring and settings](PROTOCOL.md).
 
 ## Verify the reference decisions independently
 
@@ -43,7 +43,7 @@ The Node replay applies byte edits from changes.json so that XML formatting stay
 
 ```sh
 cd examples-123
-python3 ../scripts/replay/generate.py 134589977 rebuilt
+python3 ../scripts/replay/generate.py 430464776676512828 rebuilt
 cmp manifest.json rebuilt/manifest.json
 ```
 

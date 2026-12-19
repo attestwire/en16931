@@ -57,7 +57,7 @@ for syntax in ('UBL','CII'):
    fq(base,'TaxTotal/TaxAmount' if u else 'TaxTotalAmount').text=amount(vat)
    if prepaid:fq(hdr,'PayableAmount' if u else 'DuePayableAmount').addprevious(child(ns,'PrepaidAmount' if u else 'TotalPrepaidAmount',amount(prepaid),**({'currencyID':'EUR'} if u else {})))
    save(base,'control','renumber')
-   actions=['payment memo','charge per ten','escaped name','wrong quantity unit','phone omitted','contact name omitted','reference omitted','scheme omitted','malformed routing','repeat heading','wrong subtotal currency','VAT stale','payment stale','taxable stale','orphan line quantity','VAT group absent','arithmetic tolerance','two issues','reference whitespace']
+   actions=['payment memo','charge per ten','escaped name','wrong quantity unit','phone omitted','contact name omitted','reference omitted','scheme omitted','malformed routing','repeat heading','wrong subtotal currency','VAT stale','payment stale','taxable stale','orphan line quantity','VAT group absent','arithmetic tolerance','two issues','reference whitespace','buyer address removed','buyer missing scheme','buyer address duplicated','buyer blank scheme']
    for action in actions:
     x=deepcopy(base)
     def f(a,b):return fq(x,a if u else b)
@@ -86,6 +86,14 @@ for syntax in ('UBL','CII'):
      p=f('PriceAmount','ChargeAmount');quantity=D(f('InvoicedQuantity','BilledQuantity').text)
      p.text=str((D(p.text)+D(['0.001','0.009','0.023','0.061'][run])/quantity).quantize(D('0.000001')))
     if action=='reference whitespace':f('BuyerReference','BuyerReference').text='  D-'+token+'  '
+    if action.startswith('buyer '):
+     party=f('AccountingCustomerParty','BuyerTradeParty')
+     address=fq(party,'EndpointID' if u else 'URIUniversalCommunication/URIID')
+     group=address if u else address.getparent()
+     if action=='buyer address removed':drop(group)
+     if action=='buyer missing scheme':address.attrib.pop('schemeID',None)
+     if action=='buyer address duplicated':group.addnext(deepcopy(group))
+     if action=='buyer blank scheme':address.set('schemeID',' ')
     save(x,'scenario-'+str(run),action)
 assert len({r['sha256'] for r in rows})==len(rows)
 (out/'manifest.json').write_text(json.dumps(rows,indent=1)+'\n')

@@ -1,18 +1,22 @@
 # @attestwire/en16931
 
-**Could a valid invoice go to the wrong buyer?** Yes. A format check can pass even when the address belongs to someone else. [Try three fictional exports for free](https://attestwire.com/guides/peppol-identifiers?via=npm#buyer-check). No account required.
+**Check the buyer’s electronic address before you send a UBL invoice.** A format check can pass even when the address belongs to someone else. Compare the invoice with the buyer’s instructions for free on your computer. No account required.
 
-To compare a UBL invoice with the buyer’s instructions, save the confirmed scheme and identifier in `facts.json`. The values below are for the example only. If you don’t have both, ask the buyer before sending.
+[Open the guide](https://attestwire.com/guides/peppol-identifiers?via=npm#buyer-check) and download the ZIP with three fictional invoices and the buyer’s instructions. Unzip the files and open a terminal in that folder. You’ll need Node.js 18 or later. npm may download the package. The checker keeps the invoice and buyer details on your device.
+
+The example includes `facts.json` with the identifier type (scheme) and address the buyer confirmed.
 
 ```json
 {"buyerEndpoint":{"schemeId":"0204","value":"04011000-1234512345-06"}}
 ```
 
 ```sh
-npx -y @attestwire/en16931@1.23.0 --review --facts facts.json invoice.xml
+npx -y @attestwire/en16931@1.23.1 --review --facts facts.json wrong.xml
 ```
 
-Node.js runs the check on your computer. npm may download the package. If you see `buyerEndpoint mismatch`, correct the buyer record in your billing software, export again and repeat the check. A match means the file agrees with your reference. It cannot confirm who controls the address, delivery or acceptance.
+Expect **HOLD** and `buyerEndpoint mismatch`, even though the format passed. Exit code 1 is expected for both **HOLD** examples. Try the same command with `missing.xml` for **HOLD** and `buyerEndpoint missing`, then `corrected.xml` for **REVIEW** and `buyerEndpoint match`. A match confirms only that the details agree. It cannot confirm who controls the address, delivery or acceptance.
+
+For your own invoice, replace both sample values with details the buyer confirmed separately. Copying them from the invoice would hide a mistake. Replace `wrong.xml` with your file name. Use a neutral name because your terminal may keep the command in its history. On **HOLD**, stop and read the reason. For an address mismatch, confirm both details with the buyer, correct the record in your billing software and check the new export. Other errors can also stop the invoice. On **REVIEW**, check the order and payment details before sending.
 
 **Upgrading to 1.23?** Recheck a sample of your exports locally before switching production. Earlier versions could accept German Peppol invoices without the seller’s contact phone number. Stricter VAT and XML checks can also change results. Review any new failures before sending. [See the benchmark and its limits](https://attestwire.com/accuracy).
 
@@ -67,7 +71,7 @@ To check these facts during draft review, use `reviewDraft(xml, { facts: { buyer
 
 **Find out why an invoice failed and what to fix.** Check XML locally with no key, or use managed validation to get rule updates without redeploying. [Try the free browser check](https://attestwire.com/playground?utm_source=npm_readme&utm_campaign=npm_checker#own) to keep your file on your device.
 
-**Check a correction in one command.** With Node.js 22, run `npx -y @attestwire/mcp@1.5.1 --check original.xml corrected.xml` in the folder with your exports. Read `nextAction` for the next fix. The install contacts npm. The checker keeps your files local. Use neutral filenames because shell history and npm logs can retain arguments. [Automate the next check](#check-each-export-automatically).
+**Check a correction in one command.** With Node.js 22, run `npx -y @attestwire/mcp@1.5.2 --check original.xml corrected.xml` in the folder with your exports. Read `nextAction` for the next fix. The install contacts npm. The checker keeps your files local. Use neutral filenames because shell history and npm logs can retain arguments. [Automate the next check](#check-each-export-automatically).
 
 **Working with an AI assistant?** Ask it to explain a rule for free, without sharing an invoice. [Connect Attestwire MCP](https://www.npmjs.com/package/@attestwire/mcp) and try “Explain BR-DE-15 and tell me what to ask the buyer for.” Already have an API key? [Check your setup and allowance](#check-your-setup-and-allowance) without using a document.
 
@@ -216,7 +220,7 @@ The report counts each invoice once. `corrected` counts invoices with earlier bl
 
 ## Check each export automatically
 
-If a buyer returns an invoice, verify your edit before you resend it. Run `npm install @attestwire/en16931@1.23.0` and call the same session for each XML export in order.
+If a buyer returns an invoice, verify your edit before you resend it. Run `npm install @attestwire/en16931@1.23.1` and call the same session for each XML export in order.
 
 ```js
 import { readFileSync } from 'node:fs'
@@ -267,7 +271,7 @@ monitor.track(correctedXml)
 console.table(monitor.report().rules)
 ```
 
-The monitor keeps identifiers, party details, revision fingerprints and counts in memory for up to 250 invoices. Call `clear()` when you finish. Restarting loses the history. For a short-lived agent, compare both exports in one run or replay your own records. For MCP, use `npx -y @attestwire/mcp@1.5.1 --local` and check the server name is `attestwire-local`. Your model or client may still store or send inputs.
+The monitor keeps identifiers, party details, revision fingerprints and counts in memory for up to 250 invoices. Call `clear()` when you finish. Restarting loses the history. For a short-lived agent, compare both exports in one run or replay your own records. For MCP, use `npx -y @attestwire/mcp@1.5.2 --local` and check the server name is `attestwire-local`. Your model or client may still store or send inputs.
 
 **Did the buyer agree?** Follow the [event handler guide](https://github.com/attestwire/en16931/blob/main/adapters/OUTCOMES.md) for Peppol, Stripe, WooCommerce and Shopify. After your server authenticates a live event and matches the sender, account and exact revision, call `monitor.record(correctedXml, source, event, { verified: true, live: true, revisionMatched: true, expectedId })`. Include the topic where required. Use your own records for these checks. Skip uncertain matches. Only explicit Peppol acceptance or rejection counts toward buyer results for corrected invoices. Paid orders are a separate signal. Missing replies stay unknown. Repeated signals for the same provider ID can be suppressed across revisions.
 

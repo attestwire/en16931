@@ -5,6 +5,10 @@ All notable changes to `@attestwire/en16931`.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.23.1] — 2026-12-19
+
+- **Check the buyer before you resend a UBL invoice.** Try the three examples in the README to spot a missing or incorrect address even if the format looks right. The command now explains how to handle a missing, mismatched or matching address. The validation rules are unchanged.
+
 ## [1.23.0] — 2026-12-18
 
 - **Recheck your exports before upgrading production.** Earlier versions could miss missing seller phone numbers on German Peppol invoices. This release also checks VAT group precision, XML structure and identifiers more closely. Some verdicts change. Compare representative exports against your installed version and review any new failures with the issuer.

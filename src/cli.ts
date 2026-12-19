@@ -267,7 +267,7 @@ export function parseArgs(argv: readonly string[]): CliOptions {
     }
   }
   if (opts.facts && (!opts.review || opts.paths.length!==1 || !/\.xml$/i.test(opts.paths[0]!))) {
-    throw new UsageError("Use --review --facts records.json with one XML file.");
+    throw new UsageError("Use --review --facts records.json with one XML file. Check each invoice separately against its own confirmed details.");
   }
   if (opts.review && (opts.short || opts.quiet || opts.mode==="kosit")) {
     throw new UsageError("--review needs strict checks and visible warnings. Remove --short, --quiet and --mode kosit.");
@@ -607,6 +607,11 @@ function formatReview(results: readonly FileResult[], opts: CliOptions): string 
       for (const [field,status] of Object.entries(row.evidence)) lines.push("  "+field+" "+status);
     }
     if (!row.items.length && !row.unmappedCount && row.formatValid) lines.push("  No format issues found.");
+    if (row.evidence?.buyerEndpoint === "mismatch" || row.evidence?.buyerEndpoint === "missing") {
+      lines.push("  Do not send yet. Confirm the identifier type and electronic address with the buyer. Correct the billing record and check the new export.");
+    } else if (row.evidence?.buyerEndpoint === "match") {
+      lines.push("  The address matches your record. This does not confirm who controls it. Review any other findings before sending.");
+    }
     if (row.decision==="hold") lines.push("  "+row.nextAction);
     let totals="";
     for (const item of row.items) {

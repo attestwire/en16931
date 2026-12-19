@@ -1,9 +1,9 @@
 {
   "private": true,
   "name": "attestwire-benchmark-replay",
-  "version": "1.23.0",
+  "version": "1.23.1",
   "dependencies": {
-    "@attestwire/en16931": "1.22.0",
+    "@attestwire/en16931": "1.23.0",
     "@conformo/validate": "0.2.3",
     "@fin.cx/einvoice": "11.3.2",
     "@kontor-mcp/core": "1.0.4",
