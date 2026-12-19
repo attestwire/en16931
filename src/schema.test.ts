@@ -70,3 +70,78 @@ test("Peppol BIS Billing 3 UBL invoices and credit notes use the same schema, in
     expect(validate(unrelated, {profile:"peppol-bis-3"}).errors).not.toContainEqual(expect.objectContaining(fieldError));
   }
 });
+
+const asPeppol = (xml: string) =>
+  xml.replace("urn:xeinkauf.de:kosit:xrechnung_3.0", "urn:fdc:peppol.eu:2017:poacc:billing:3.0");
+
+test("Peppol CII checks the declared D16B model before mapping the invoice", () => {
+  const xml = asPeppol(cii);
+  expect(validate(xml).valid).toBe(true);
+  const missing = xml.replace(/<ram:OccurrenceDateTime>[\s\S]*?<\/ram:OccurrenceDateTime>/, "<ram:OccurrenceDateTime/>");
+  const duplicate = xml.replace(/<ram:CityName>[^<]*<\/ram:CityName>/, "$&$&");
+  for (const invalid of [missing, duplicate]) {
+    const issue = expect.objectContaining({rule:"ATW-XSD-CII-SEQUENCE"});
+    expect(validate(invalid).errors).toContainEqual(issue);
+    expect(validate(invalid, {profile:"en16931"}).errors).toContainEqual(issue);
+    const unrelated = invalid.replace("#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0", "");
+    expect(validate(unrelated, {profile:"peppol-bis-3"}).errors).not.toContainEqual(issue);
+  }
+});
+
+test("KoSIT's literal delivery prefix exception only applies to an empty XRechnung CII group", () => {
+  const original = cii.replace(/<ram:ApplicableHeaderTradeDelivery>[\s\S]*?<\/ram:ApplicableHeaderTradeDelivery>/,
+    "<ram:ApplicableHeaderTradeDelivery/>");
+  const change = (text:string) => text.replace("xmlns:ram=", "xmlns:alias=").replaceAll("ram:", "alias:");
+  const blank = change(original);
+  for (const xml of [original,change(cii),asPeppol(blank)])
+    expect(validate(xml).valid).toBe(true);
+  expect(check(blank)).toBeUndefined(); // valid XSD even when rejected by KoSIT
+  for (const mode of ["strict","kosit"] as const) {
+    const [issue] = validate(blank,{mode}).errors;
+    expect(issue?.rule).toBe("PEPPOL-EN16931-R008");
+    expect(issue?.message).toContain("KoSIT");
+    expect(issue?.fix).toContain("ram:ApplicableHeaderTradeDelivery");
+    expect(issue?.fix).not.toContain("alias");
+  }
+});
+
+test("CII descriptions and attachments require the supporting-document type on their own reference", () => {
+  const name = "<ram:Name>Receipt</ram:Name>";
+  const attachment = '<ram:AttachmentBinaryObject mimeCode="application/pdf" filename="receipt.pdf">AQ==</ram:AttachmentBinaryObject>';
+  const type = "<ram:TypeCode>916</ram:TypeCode>";
+  const ref = (inner:string) => "<ram:AdditionalReferencedDocument><ram:IssuerAssignedID>A</ram:IssuerAssignedID>" +
+    inner + "</ram:AdditionalReferencedDocument>";
+  const append = (xml:string, refs:string) => xml.replace("</ram:ApplicableHeaderTradeAgreement>", refs+"$&");
+  const ids = (xml:string) => validate(xml).errors.map(e=>e.rule).filter(id=>/^CII-DT-02[12]$/.test(id));
+  for(const xml of [cii,asPeppol(cii)]) {
+    expect(validate(append(xml,ref(type+name+attachment))).valid).toBe(true);
+    expect(ids(append(xml,ref(type+name)+ref(name)))).toEqual(["CII-DT-021"]);
+    expect(ids(append(xml,ref("<ram:TypeCode>50</ram:TypeCode>"+attachment)))).toEqual(["CII-DT-022"]);
+    expect(ids(xml.replace("</ram:BuyerOrderReferencedDocument>",type+name+attachment+"$&"))).toEqual(["CII-DT-021","CII-DT-022"]);
+  }
+});
+
+test("out-of-list units receive a documented warning only under the XRechnung compatibility policy", () => {
+  for (const xml of [ubl,cii]) {
+    const invalid = xml.replace('unitCode="HUR"', 'unitCode="z-unlisted"');
+    expect(validate(invalid).errors.map(e=>e.rule)).toContain("BR-CL-23");
+    const compatibility = validate(invalid,{mode:"kosit"});
+    expect(compatibility.valid).toBe(true);
+    expect(compatibility.warnings.map(e=>e.rule)).toContain("BR-CL-23");
+    expect(validate(asPeppol(invalid),{mode:"kosit"}).valid).toBe(false);
+  }
+});
+
+test("CII unit mismatches block acceptance even when KoSIT downgrades an unknown unit", () => {
+  const basis = (unit: string) => `<ram:BasisQuantity unitCode="${unit}">1</ram:BasisQuantity>`;
+  const both = cii.replace("</ram:NetPriceProductTradePrice>", basis("HUR")+"$&");
+  for(const xml of [both,asPeppol(both)]) {
+    expect(validate(xml).valid).toBe(true);
+    const mismatches = (doc: string) => validate(doc,{mode:"kosit"}).errors.filter(e => e.rule==="PEPPOL-EN16931-R130");
+    expect(mismatches(xml.replace(basis("HUR"),basis("C62")))).toHaveLength(1);
+    expect(mismatches(xml.replace('BilledQuantity unitCode="HUR"', 'BilledQuantity unitCode="UNKNOWN"'))).toHaveLength(1);
+    const gross = xml.replace("<ram:NetPriceProductTradePrice>",
+      "<ram:GrossPriceProductTradePrice><ram:ChargeAmount>10</ram:ChargeAmount>"+basis("C62")+"</ram:GrossPriceProductTradePrice>$&");
+    expect(mismatches(gross)[0]?.location?.path).toContain("GrossPriceProductTradePrice");
+  }
+});

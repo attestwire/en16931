@@ -1153,8 +1153,11 @@ export const peppolRules: RuleFn[] = [
 
   // --- PEPPOL-EN16931-R055: the two VAT totals point the same way --------
   (inv, ctx) => {
-    const xrInput = !ctx?.document && (inv.profile === "xrechnung-ubl" || inv.profile === "xrechnung-cii");
-    if (!xrInput && !isPeppol(inv) && !isXr3Document(inv, ctx)) return null;
+    // The document rule checks the actual supplied totals and currencies.
+    // Keep the computed amount check for pre-export inputs only.
+    if (ctx?.document) return null;
+    const xrInput = inv.profile === "xrechnung-ubl" || inv.profile === "xrechnung-cii";
+    if (!xrInput && !isPeppol(inv)) return null;
     if (!isNumber(inv.taxAmountInAccountingCurrency)) return null;
     const { totals } = totalsOutcomeOf(inv, ctx);
     // the line rules report the underlying defect

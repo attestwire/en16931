@@ -494,7 +494,7 @@ function formatText(
         lines.push(`  ${m} ${c.bold(f.rule)} ${c.dim(fields)}  ${firstSentence(f.message)}`);
         continue;
       }
-      lines.push(`  ${mark[f.severity as keyof typeof mark] ?? f.severity} ${c.bold(f.rule)} ${c.dim(`(${fields})`)}`);
+      lines.push(`  ${mark[f.severity as keyof typeof mark] ?? f.severity} ${c.bold(f.rule)}${fields ? " " + c.dim(`(${fields})`) : ""}`);
       lines.push(`    ${f.message}`);
       if (f.fix) lines.push(`    ${c.dim("fix:")} ${f.fix}`);
       const where = locationText(f);

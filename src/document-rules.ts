@@ -32,7 +32,9 @@ export function thirdPartyPayments(inv: InvoiceInput, ctx?: RuleContext): number
 export function documentRules(inv: InvoiceInput, root: XmlElement, ctx: RuleContext): TeachingError[] {
   const errors: TeachingError[] = [];
   function fail(rule: string, field: TeachingError["field"], message: string, fix: string) {
-    errors.push({ rule, field, severity: "fatal", message, fix, docsUrl: `https://attestwire.com/rules/${rule}` });
+    const finding: TeachingError = { rule, field, severity: "fatal", message, fix, docsUrl: `https://attestwire.com/rules/${rule}` };
+    errors.push(finding);
+    return finding;
   }
   const cii = root.namespace === rsm;
   if (!cii && root.local === "CreditNote" && firstChild(root, CBC, "DueDate")) {
@@ -86,9 +88,18 @@ export function documentRules(inv: InvoiceInput, root: XmlElement, ctx: RuleCont
         "Use type 130 for a line object. Move supporting documents to the header.",
       );
   };
-  const source = network ? sourceRules(inv, root, xr, fail) : null;
+  // Retain only coordinates, never the tree. Source rules run synchronously
+  // before descent, so each repeated group has its own position.
+  let current = root;
+  const source = network ? sourceRules(inv, root, xr, (rule, field, message, fix, element?: XmlElement) => {
+    const finding = fail(rule, field, message, fix);
+    const { line, column, path } = element ?? current;
+    const exact = !!element || rule === "PEPPOL-EN16931-R040" || rule === "PEPPOL-EN16931-R008";
+    finding.location = { line, column, path, exact };
+  }) : null;
   function visit(node: XmlElement, parent: XmlElement) {
     const { namespace: ns, local, text } = node;
+    current = node;
     source?.(node,parent);
     if (network && ((!cii && ns === CBC && local === "BaseQuantity") ||
         (cii && ns === ram && local === "BasisQuantity" && parent.local === "NetPriceProductTradePrice")) &&
@@ -160,6 +171,16 @@ export function documentRules(inv: InvoiceInput, root: XmlElement, ctx: RuleCont
           "Remove currencyID here and keep the currency on TaxTotalAmount.",
         );
       if (local === "AdditionalReferencedDocument") {
+        // CEN BR-52 applies to every CII reference, including a tender or
+        // invoiced object that maps outside supportingDocuments.
+        const ref = child(node, "IssuerAssignedID");
+        if (!ref?.text.trim()) {
+          const { line, column, path } = ref ?? node;
+          const finding = fail("BR-52", "BT-122",
+            `The reference on XML line ${line} has no ID. The buyer needs it to identify the document.`,
+            "Enter the original reference number in IssuerAssignedID and export again.");
+          finding.location = { line, column, path, exact: !!ref };
+        }
         if (parent.local === "SpecifiedLineTradeSettlement") lineReference(node);
         const uri = child(node, "URIID");
         if (uri && parent.local === "ApplicableHeaderTradeAgreement" && child(node, "TypeCode")?.text === "916")
@@ -505,21 +526,6 @@ export function documentRules(inv: InvoiceInput, root: XmlElement, ctx: RuleCont
   const tx = cii ? firstChild(root, rsm, "SupplyChainTradeTransaction") : root;
   if (!tx) return errors;
   const settlement = cii ? firstChild(tx, ram, "ApplicableHeaderTradeSettlement") : root;
-  if (settlement) {
-    const extra = cii
-      ? childrenNamed(settlement, ram, "SpecifiedTradeSettlementHeaderMonetarySummation").flatMap((s) =>
-          childrenNamed(s, ram, "TaxTotalAmount"),
-        ).length - 1
-      : childrenNamed(root, CAC, "TaxTotal").filter((t) => !firstChild(t, CAC, "TaxSubtotal")).length;
-    if (extra >= 0 && extra !== (inv.vatAccountingCurrency ? 1 : 0)) {
-      fail(
-        "PEPPOL-EN16931-R054",
-        "BT-111",
-        "The number of accounting-currency VAT totals disagrees with BT-6.",
-        "Include one additional VAT total when a tax accounting currency is supplied. Otherwise omit the additional total.",
-      );
-    }
-  }
   function allowances(parent: XmlElement | undefined, price: boolean) {
     if (!parent) return;
     const name = price ? "AppliedTradeAllowanceCharge" : "SpecifiedTradeAllowanceCharge";

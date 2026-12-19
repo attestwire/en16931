@@ -1,5 +1,5 @@
 // Compact validation for the UBL 2.1 and CII D16B content models selected
-// by XRechnung 3.0 and Peppol BIS Billing 3 (UBL only). Does not validate UBL extension payloads, xsi:type,
+// by XRechnung 3.0 and Peppol BIS Billing 3. Does not validate UBL extension payloads, xsi:type,
 // attribute values, or all datatype facets. Never resolves external schemas.
 import { namespaces, records, roots } from "./schema-data.js";
 import type { DocumentFinding } from "./validate.js";

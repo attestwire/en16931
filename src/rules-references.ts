@@ -309,7 +309,9 @@ export const referenceRules: RuleFn[] = [
 
   // BR-52: Each Additional supporting document (BG-24) shall contain a
   // Supporting document reference (BT-122).
-  (inv) => {
+  (inv, ctx) => {
+    // documentRules checks every CII reference directly, including BT-17/18.
+    if (ctx?.document?.root.local === "CrossIndustryInvoice") return null;
     const out: TeachingError[] = [];
     for (const [index, doc] of (inv.supportingDocuments ?? []).entries()) {
       if (!doc) continue;

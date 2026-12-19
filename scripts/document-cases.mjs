@@ -17,7 +17,12 @@ const prepaid =
   '<cac:PrepaidPayment><cbc:ID>A</cbc:ID><cbc:PaidAmount currencyID="EUR">5.00</cbc:PaidAmount><cbc:InstructionID>Grant</cbc:InstructionID></cac:PrepaidPayment>';
 const payment = extension.replace("<cac:TaxTotal>", prepaid + "<cac:TaxTotal>");
 
+const peppolDiscount = xmlFixture("ubl-discount").replace("urn:xeinkauf.de:kosit:xrechnung_3.0", "urn:fdc:peppol.eu:2017:poacc:billing:3.0");
 const documentCases = [
+  peppolDiscount.replace('<cbc:PriceAmount currencyID="EUR">', '<cbc:PriceAmount currencyID="USD">'),
+  peppolDiscount.replace(/<cac:TaxTotal>[\s\S]*?<\/cac:TaxTotal>/, "$&$&"),
+  peppolDiscount.replace("<cbc:AllowanceChargeReasonCode>95", "<cbc:AllowanceChargeReasonCode>FC"),
+  peppolDiscount.replace("<cbc:AllowanceChargeReasonCode>FC", "<cbc:AllowanceChargeReasonCode>95"),
   ubl.replace("urn:xeinkauf.de:kosit:xrechnung_3.0", "urn:fdc:peppol.eu:2017:poacc:billing:3.0")
     .replace("poacc:billing:01:1.0", "poacc:billing:99:1.0"),
   cii.replace(/<ram:ApplicableTradeTax>[\s\S]*?<\/ram:ApplicableTradeTax>/, "$&$&"),
@@ -126,6 +131,9 @@ const documentCases = [
   cii.replace("</ram:ApplicableHeaderTradeAgreement>",
     "<ram:AdditionalReferencedDocument><ram:IssuerAssignedID>1</ram:IssuerAssignedID><ram:URIID>https://example.org</ram:URIID>" +
     "<ram:TypeCode>999</ram:TypeCode></ram:AdditionalReferencedDocument>$&"),
+  cii.replace("</ram:ApplicableHeaderTradeAgreement>",
+    "<ram:AdditionalReferencedDocument><ram:IssuerAssignedID>1</ram:IssuerAssignedID><ram:Name>Receipt</ram:Name>" +
+    '<ram:AttachmentBinaryObject mimeCode="application/pdf" filename="receipt.pdf">AQ==</ram:AttachmentBinaryObject></ram:AdditionalReferencedDocument>$&'),
   cii.replace("<ram:TypeCode>VAT</ram:TypeCode>", "<ram:TypeCode>TAX</ram:TypeCode>"),
 ];
 

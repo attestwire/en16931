@@ -91,6 +91,9 @@ jobs:
       # `files` and `exports` are easy to get wrong in a way no unit test sees:
       # the suite runs against src/, while consumers get the tarball. Install
       # what would actually be published and import it the way a consumer does.
+      - name: Require fresh blind benchmark evidence for this build
+        run: node scripts/blind-gate.mjs && node --test scripts/blind-gate.checks.mjs
+
       - name: Smoke-test the packed tarball
         run: |
           tarball="$(npm pack --silent)"

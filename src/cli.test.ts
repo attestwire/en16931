@@ -327,6 +327,20 @@ describe("main", () => {
 
 // Mutation testing (2026-09-23): what the command line prints about a location.
 describe("locations in the output", () => {
+  it("points to the actual discount and omits empty term lists", async () => {
+    const xml = readFileSync(fixture("xrechnung-ubl-discount.xml"), "utf8")
+      .replace(">1770.00</cbc:BaseAmount>", ">1870.00</cbc:BaseAmount>")
+      .replace("<cbc:AllowanceChargeReason>Mengenrabatt", "<cbc:AllowanceChargeReason>");
+    const file = join(scratch, "wrong-discount.xml");
+    writeFileSync(file, xml);
+    const result = await run(file);
+    const line = xml.slice(0, xml.indexOf("<cac:AllowanceCharge>")).split("\n").length;
+    expect(result.stdout).toContain("PEPPOL-EN16931-R040");
+    expect(result.stdout).toContain(`at:  line ${line}  /ubl:Invoice/cac:AllowanceCharge`);
+    expect(result.stdout).toContain("PEPPOL-EN16931-R008");
+    expect(result.stdout).not.toContain("R008 ()");
+  });
+
   it("prints the line for an element that is there, and the nearest element for one that is not", async () => {
     const xml = readFileSync(fixture("xrechnung-ubl-minimal.xml"), "utf8")
       .replace(/<cbc:BuyerReference>[^<]*<\/cbc:BuyerReference>/, "")

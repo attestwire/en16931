@@ -234,7 +234,10 @@ export function validate(
 
   const invoice = options.profile ? { ...parsed.invoice, profile: options.profile } : parsed.invoice;
   const findings: DocumentFinding[] = runDocumentRules(invoice, { root, customizationId: parsed.customizationId?.trim(), profileId: parsed.profileId }).map((f) => {
-    const { location, xpath } = locateFinding(f.xpath, root, syntax);
+    const sourcePosition = f.location;
+    const { location, xpath } = sourcePosition
+      ? { location: sourcePosition, xpath: sourcePosition.exact ? sourcePosition.path : f.xpath }
+      : locateFinding(f.xpath, root, syntax);
     const out: DocumentFinding = { ...f, location: container === null ? location : { ...location, attachment: container } };
     if (xpath === undefined) delete out.xpath;
     else out.xpath = xpath;
@@ -246,7 +249,7 @@ export function validate(
   // documents and CII release families can use different schemas.
   const xr = CUSTOMIZATION_IDS["xrechnung-ubl"];
   const declared = parsed.customizationId?.trim();
-  const peppol = syntax === "ubl" && declared === CUSTOMIZATION_IDS["peppol-bis-3"];
+  const peppol = declared === CUSTOMIZATION_IDS["peppol-bis-3"];
   if (peppol || declared === xr || declared?.startsWith(xr + "#")) {
     const issue = schemaError(root, container);
     // Keep the more specific calendar diagnosis for the same element.

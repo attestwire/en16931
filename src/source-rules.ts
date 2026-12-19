@@ -4,6 +4,7 @@
  * Inspect each element in its own context. In particular, a valid first
  * payment, invoice line or allowance cannot vouch for later siblings.
  */
+import { ALLOWANCE_REASON_CODES_SET, CHARGE_REASON_CODES_SET } from "./codelists/index.js";
 import { CII_NAMESPACES } from "./generate-cii.js";
 import { attr, childrenNamed, firstChild, type XmlElement as Node } from "./xml-parse.js";
 import type { BusinessTerm, InvoiceInput } from "./types.js";
@@ -15,7 +16,7 @@ const one = (n: Node | undefined, ns: string, name: string) => n && firstChild(n
 const value = (n: Node | undefined, ns: string, name: string) => one(n, ns, name)?.text.trim();
 const isTransfer = (code: string | undefined) => code === "30" || code === "58";
 const isLine = (n: Node) => n.namespace === CAC && (n.local === "InvoiceLine" || n.local === "CreditNoteLine");
-type Fail = (rule:string, field:BusinessTerm | BusinessTerm[], message:string, fix:string) => void;
+type Fail = (rule:string, field:BusinessTerm | BusinessTerm[], message:string, fix:string, node?:Node) => void;
 
 // Compare the unrounded product in decimal arithmetic. At the inclusive
 // tolerance boundary binary floating point can be off by one unit of precision.
@@ -87,20 +88,154 @@ function totals(n: Node, cii: boolean, fail: Fail) {
       "Export the sum of all document charges in ChargeTotalAmount.");
 }
 
+// BIS Billing 3.0.21 R051 names a closed set of UBL amounts. In particular,
+// TaxAmount on the second TaxTotal is expressed in the accounting currency.
+const invoiceAmounts = new Set([
+  "Amount", "BaseAmount", "PriceAmount", "TaxableAmount", "LineExtensionAmount",
+  "TaxExclusiveAmount", "TaxInclusiveAmount", "AllowanceTotalAmount", "ChargeTotalAmount",
+  "PrepaidAmount", "PayableRoundingAmount", "PayableAmount",
+]);
+
+function taxCurrencies(root: Node, cii: boolean, xr: boolean, fail: Fail) {
+  const tx = one(root, rsm, "SupplyChainTradeTransaction");
+  const settlement = cii ? one(tx, ram, "ApplicableHeaderTradeSettlement") : root;
+  if (!settlement) return;
+  const currency = value(settlement, cii ? ram : CBC, cii ? "InvoiceCurrencyCode" : "DocumentCurrencyCode");
+  const accounting = value(settlement, cii ? ram : CBC, "TaxCurrencyCode");
+  const totals = cii
+    ? childrenNamed(settlement, ram, "SpecifiedTradeSettlementHeaderMonetarySummation")
+      .flatMap(s => childrenNamed(s, ram, "TaxTotalAmount"))
+    : childrenNamed(root, CAC, "TaxTotal");
+  const taxAmounts = cii ? totals : totals.flatMap(t => childrenNamed(t, CBC, "TaxAmount"));
+  // An absent currencyID satisfies neither XPath equality nor inequality.
+  const primary = cii ? totals.filter(t => currency && attr(t, "currencyID") === currency)
+    : totals.filter(t => one(t, CAC, "TaxSubtotal"));
+  const secondary = cii ? totals.filter(t => attr(t, "currencyID") !== undefined && attr(t, "currencyID") !== currency)
+    : totals.filter(t => !one(t, CAC, "TaxSubtotal"));
+  // XRechnung permits an omitted CII invoice-currency VAT total.
+  if (primary.length > 1 || (!primary.length && !(cii && xr)))
+    fail("PEPPOL-EN16931-R053", "BT-110",
+      cii ? "The VAT totals do not identify a single amount in the invoice currency."
+        : "The invoice needs one VAT total with a breakdown.",
+      cii ? "Check the VAT amount. Set currencyID to the invoice currency on just one TaxTotalAmount."
+        : "Put all VAT subtotals in one TaxTotal group. Keep any accounting currency total separate.",
+      primary[1] ?? totals[0]);
+  if (secondary.length !== (accounting !== undefined ? 1 : 0))
+    fail("PEPPOL-EN16931-R054", "BT-111",
+      "The number of accounting currency VAT totals does not match the invoice settings.",
+      accounting !== undefined ? "Include one additional VAT total in the accounting currency."
+        : "Remove the additional VAT total or specify its accounting currency in TaxCurrencyCode.",
+      secondary[1] ?? secondary[0]);
+  if (accounting === undefined || (cii && xr && !primary.length)) return;
+  const amounts = (code: string | undefined) => taxAmounts
+    .filter(t => code && attr(t, "currencyID") === code)
+    .map(t => Number(t.text));
+  const invoice = amounts(currency), converted = amounts(accounting);
+  // CII treats zero as nonnegative. In UBL zero can match either sign.
+  const negative = (x: number) => cii ? x < 0 : x <= 0;
+  const nonnegative = (x: number) => x >= 0;
+  if (!(invoice.some(negative) && converted.some(negative)) &&
+      !(invoice.some(nonnegative) && converted.some(nonnegative)))
+    fail("PEPPOL-EN16931-R055", ["BT-110", "BT-111"],
+      "The two VAT totals are missing a matching currency or have incompatible signs.",
+      "Check both currencyID values against the invoice and accounting currencies. Keep the sign when converting VAT.",
+      secondary[0] ?? primary[0]);
+}
+
+function reasonCodes(node: Node, cii: boolean, fail: Fail) {
+  const flag = cii ? value(one(node, ram, "ChargeIndicator"), udt, "Indicator")
+    : value(node, CBC, "ChargeIndicator");
+  if (flag !== "true" && flag !== "false") return;
+  const charge = flag === "true";
+  const list = charge ? CHARGE_REASON_CODES_SET : ALLOWANCE_REASON_CODES_SET;
+  for (const code of childrenNamed(node, cii ? ram : CBC, cii ? "ReasonCode" : "AllowanceChargeReasonCode")) {
+    if (list.has(code.text.trim())) continue;
+    const message = `The ${charge ? "charge" : "discount"} reason code on XML line ${code.line} is blank or unsupported.`;
+    const fix = `Use a ${charge ? "UNCL 7161 charge" : "UNCL 5189 discount"} code. If no code fits, remove the code and describe the reason in words.`;
+    // The normalized model drops empty strings, including a supplied blank code.
+    if (!code.text.trim()) fail(charge ? "BR-CL-20" : "BR-CL-19", [], message, fix, code);
+    fail(charge ? "PEPPOL-EN16931-CL003" : "PEPPOL-EN16931-CL002", [], message, fix, code);
+  }
+}
+
 export function sourceRules(inv: InvoiceInput, root: Node, xr: boolean, fail: Fail) {
   const cii = root.namespace === rsm;
   const huf = inv.currency === "HUF";
+  taxCurrencies(root, cii, xr, fail);
+  const currency = value(root, CBC, "DocumentCurrencyCode");
   if (xr && !cii) totals(root, false, fail);
   let means: string | undefined, info: string | undefined;
   return (node:Node, parent:Node) => {
     const {namespace:ns,local} = node;
-    const exempt = cii ? ns === ram && local === "ApplicableHeaderTradeDelivery" :
+    // XRechnung 3.0.2 uses XPath name(), not local-name(), for this one
+    // exception. Alternate prefixes are valid XML but fail at this receiver.
+    const delivery = cii && ns === ram && local === "ApplicableHeaderTradeDelivery";
+    const exempt = cii ? delivery && node.qname === "ram:ApplicableHeaderTradeDelivery" :
       xr && ns === CBC && local === "ID" && parent.namespace === CAC && parent.local === "OrderReference";
     // OpenPeppol BIS 3.0.21 has R008 for UBL only. XRechnung 3 also
     // applies it to CII. Required fields still have individual rules.
     if ((xr || !cii) && !exempt && !node.children.length && !/[^ \t\r\n]/.test(node.text))
-      fail("PEPPOL-EN16931-R008", [], `An XML element on line ${node.line} is empty.`,
-        "Fill in the field in the source record. If it is optional, omit the entire element when exporting.");
+      fail("PEPPOL-EN16931-R008", [], delivery
+        ? `KoSIT checks the exact prefix on the empty delivery group at XML line ${node.line}.`
+        : `An XML element on line ${node.line} is empty.`, delivery
+        ? "Use ram:ApplicableHeaderTradeDelivery in the export template. Bind ram to the same namespace as the current delivery group and check again."
+        : "Fill in the field in the source record. If it is optional, omit the entire element when exporting.");
+    // R130 compares each gross and net price unit with the quantity
+    // billed on that same line, independently of code-list membership.
+    if (cii && ns === ram && local === "IncludedSupplyChainTradeLineItem") {
+      const units = new Set(childrenNamed(node, ram, "SpecifiedLineTradeDelivery")
+        .flatMap(d => childrenNamed(d, ram, "BilledQuantity").map(q => attr(q, "unitCode"))));
+      for (const agreement of childrenNamed(node, ram, "SpecifiedLineTradeAgreement")) {
+        for (const price of agreement.children) {
+          if (price.namespace !== ram || (price.local !== "NetPriceProductTradePrice" && price.local !== "GrossPriceProductTradePrice")) continue;
+          for (const basis of childrenNamed(price, ram, "BasisQuantity")) {
+            const unit = attr(basis, "unitCode");
+            if (unit !== undefined && !units.has(unit))
+              fail("PEPPOL-EN16931-R130", "BT-150",
+                `The price unit on XML line ${basis.line} does not match the billed quantity unit.`,
+                "Check the price and billed quantity on this line. Use the same unitCode on BasisQuantity and BilledQuantity.", basis);
+          }
+        }
+      }
+    }
+    // CEN CII-DT-021/022 cover every RAM *ReferencedDocument, including
+    // orders and contracts. Only a supporting document can carry these fields.
+    if (cii && ns === ram && local.endsWith("ReferencedDocument") &&
+        !(local === "AdditionalReferencedDocument" && one(node,ram,"TypeCode")?.text === "916")) {
+      if (one(node,ram,"Name"))
+        fail("CII-DT-021","BT-123",`Only a supporting document can have a Name in the reference at XML line ${node.line}.`,
+          "For a supporting document, use AdditionalReferencedDocument with TypeCode 916. Otherwise omit Name from this reference.");
+      if (one(node,ram,"AttachmentBinaryObject"))
+        fail("CII-DT-022","BT-125",`The reference at XML line ${node.line} cannot carry an attachment without a supporting document type.`,
+          "Put the attachment in AdditionalReferencedDocument with TypeCode 916 in the invoice header.");
+    }
+    if (!cii && ns === CAC && local === "PartyTaxScheme" &&
+        (!one(node,CBC,"CompanyID") || !one(one(node,CAC,"TaxScheme"),CBC,"ID")))
+      fail("UBL-SR-53", [], `The tax registration on XML line ${node.line} is incomplete.`,
+        "Include CompanyID and the tax scheme ID. Remove the group if the registration does not apply.", node);
+    if (cii && ns === ram && local === "BillingSpecifiedPeriod") {
+      const start = one(node,ram,"StartDateTime"), end = one(node,ram,"EndDateTime");
+      if (start && end && (attrIfDate(start) !== "102" || attrIfDate(end) !== "102")) {
+        const line = parent.local === "SpecifiedLineTradeSettlement";
+        fail(line ? "BR-30" : "BR-29", line ? "BG-26" : "BG-14",
+          `The period on XML line ${node.line} cannot be compared because its date format is missing or invalid.`,
+          "Use YYYYMMDD and format 102 on both DateTimeString elements.", node);
+      }
+    }
+    if (!xr) {
+      if (!cii && ns === CBC &&
+          (invoiceAmounts.has(local) || (local === "TaxAmount" && parent.namespace === CAC &&
+            (parent.local === "TaxSubtotal" || (parent.local === "TaxTotal" && one(parent,CAC,"TaxSubtotal"))))) &&
+          (!currency || attr(node, "currencyID") !== currency))
+        fail("PEPPOL-EN16931-R051", "BT-5", `The amount on XML line ${node.line} needs the invoice currency.`,
+          "Check the amount in the source invoice. Convert it if necessary before setting currencyID to DocumentCurrencyCode.", node);
+      if (cii && ns === udt && local === "DateTimeString" &&
+          (attr(node, "format")?.trim() !== "102" || !/^20[0-9]{6}$/.test(node.text)))
+        fail("PEPPOL-EN16931-F001", [], `The CII date on XML line ${node.line} does not match the Peppol format.`,
+          'Use eight digits in YYYYMMDD order with format="102". Peppol CII accepts years 2000 through 2099.', node);
+      if (cii ? ns === ram && local === "SpecifiedTradeAllowanceCharge" : ns === CAC && local === "AllowanceCharge")
+        reasonCodes(node, cii, fail);
+    }
     // The Peppol input rules already evaluate the mapped adjustments.
     if (!xr) return;
     const singleton = (name:string, rule:string, term:BusinessTerm, required=false) => {
@@ -114,11 +249,6 @@ export function sourceRules(inv: InvoiceInput, root: Node, xr: boolean, fail: Fa
         "Include the file name and extension in the filename attribute.");
     if (!cii && ns === CAC) {
       switch(local) {
-        case "PartyTaxScheme":
-          if (!one(node,CBC,"CompanyID") || !one(one(node,CAC,"TaxScheme"),CBC,"ID"))
-            fail("UBL-SR-53","BG-4",`The tax registration on XML line ${node.line} is incomplete.`,
-              "Include CompanyID and the tax scheme ID. Remove the group if the registration does not apply.");
-          break;
         case "TaxRepresentativeParty":
           if (!childrenNamed(node,CAC,"PartyTaxScheme").some(s=>value(one(s,CAC,"TaxScheme"),CBC,"ID")?.toUpperCase()==="VAT" && one(s,CBC,"CompanyID")))
             fail("BR-56","BT-63","The tax representative has no VAT registration under the VAT scheme.",
@@ -212,25 +342,11 @@ export function sourceRules(inv: InvoiceInput, root: Node, xr: boolean, fail: Fa
         break;
       case "AdditionalReferencedDocument": {
         const code = value(node,ram,"TypeCode");
-        if (!value(node,ram,"IssuerAssignedID"))
-          fail("BR-52","BT-122",`The document reference on XML line ${node.line} has no identifier.`,
-            "Provide the original reference number in IssuerAssignedID.");
         if (one(node,ram,"URIID") && code!=="916")
           fail("CII-DT-015","BT-124","A link must refer to a supporting document.","Use TypeCode 916 for the supporting document link.");
         if (code && !["50","130","916"].includes(code))
           fail("CII-DT-018","BT-122","The document reference type is unsupported.",
             "Use 50 for a tender or lot, 130 for an invoiced object or 916 for a supporting document.");
-        break;
-      }
-      case "BillingSpecifiedPeriod": {
-        const start=one(node,ram,"StartDateTime"), end=one(node,ram,"EndDateTime");
-        const validFormat=(d:Node)=>attrIfDate(d)==="102";
-        if (start && end && (!validFormat(start) || !validFormat(end))) {
-          const line=parent.local==="SpecifiedLineTradeSettlement";
-          fail(line?"BR-30":"BR-29",line?"BG-26":"BG-14",
-            `The period on XML line ${node.line} cannot be compared because its date format is missing or invalid.`,
-            "Use YYYYMMDD and format 102 on both DateTimeString elements.");
-        }
         break;
       }
       case "ApplicableProductCharacteristic":
