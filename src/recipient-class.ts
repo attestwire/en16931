@@ -425,6 +425,7 @@ const FORMAL = [
   "BR-57",
   "BR-DE-10",
   "BR-DE-11",
+  "DE-R-011",
   "BR-CL-26",
   "BR-CL-08",
   "PEPPOL-EN16931-R002",

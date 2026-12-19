@@ -119,6 +119,7 @@ function prevention(rule: string) {
     case "BR-DE-19": return "Confirm the IBAN against the seller’s verified payment instructions before exporting again.";
     case "ATW-XSD-CII-SEQUENCE":
     case "ATW-XSD-UBL-STRUCTURE": return "Check the XML line in the finding. Verify the element’s parent, position and required attributes in your export template.";
+    case "DE-R-011": return "Include the delivery postcode in PostalZone when the buyer and seller both have German postal addresses.";
     case "PEPPOL-EN16931-R008": return "For an empty CII delivery group, check the ram prefix. For other fields, supply the value or omit the element if optional.";
     case "PEPPOL-EN16931-R130": return "Confirm the price and billed quantity use the same unit on this line.";
     case "PEPPOL-EN16931-R040": return "Multiply the base amount by the percentage and divide by 100. Compare the result with the discount or charge.";

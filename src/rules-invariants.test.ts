@@ -1140,7 +1140,7 @@ const firedIds = [...new Set([...harvested.map(h => h.error.rule), ...documentCa
  * something a reader should be told about, and NOT_IMPLEMENTED below is where
  * a genuinely unimplemented one is recorded, in the open.
  */
-const RULE_ID_IN_SOURCE = /"((?:BR|PEPPOL|ATW|UBL|CII)-[A-Za-z0-9-]+)"/g;
+const RULE_ID_IN_SOURCE = /"((?:BR|PEPPOL|ATW|UBL|CII|DE-R)-[A-Za-z0-9-]+)"/g;
 
 const srcDir = new URL(".", import.meta.url);
 

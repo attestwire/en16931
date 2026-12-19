@@ -158,15 +158,68 @@ function reasonCodes(node: Node, cii: boolean, fail: Fail) {
   }
 }
 
+// OpenPeppol BIS 3.0.21 DE-R-011 is UBL-only. The German flags use
+// postal countries, even if VAT registration or delivery countries differ.
+function deliveryPostcodes(root: Node, fail: Fail) {
+  function country(role: string) {
+    const party = one(one(root, CAC, role), CAC, "Party");
+    const address = one(party, CAC, "PostalAddress");
+    return value(one(address, CAC, "Country"), CBC, "IdentificationCode")?.toUpperCase();
+  }
+  if (country("AccountingSupplierParty") !== "DE" || country("AccountingCustomerParty") !== "DE") return;
+  for (const delivery of childrenNamed(root, CAC, "Delivery")) {
+    for (const location of childrenNamed(delivery, CAC, "DeliveryLocation")) {
+      for (const address of childrenNamed(location, CAC, "Address")) {
+        if (childrenNamed(address, CBC, "PostalZone").some(postcode => postcode.text.trim())) continue;
+        fail("DE-R-011", "BT-78",
+          "The delivery address needs a postcode because the seller and buyer both have German addresses.",
+          "Add the delivery postcode to PostalZone in DeliveryLocation/Address and export again.",
+          one(address, CBC, "PostalZone") ?? address);
+      }
+    }
+  }
+}
+
+// The invoice model assumes VAT, so inspect the supplied scheme before
+// accepting a category. Registration schemes on parties can name other taxes.
+function vatScheme(node: Node, parent: Node, cii: boolean, fail: Fail) {
+  const line = parent.local === (cii ? "SpecifiedLineTradeSettlement" : "Item");
+  const breakdown = parent.local === (cii ? "ApplicableHeaderTradeSettlement" : "TaxSubtotal");
+  if (cii) {
+    const type = one(node, ram, "TypeCode");
+    // CEN CII-DT-037 requires a literal VAT. BR-CO-04 and BR-47 ignore case.
+    if (type && type.text !== "VAT")
+      fail("CII-DT-037", line ? "BT-151" : "BT-118",
+        "This tax group needs the exact code VAT so the buyer can identify the tax.",
+        "Check the tax in the source invoice. Use VAT in TypeCode only for value added tax.", type);
+    if (node.local !== "ApplicableTradeTax" || (!line && !breakdown) || type?.text.toUpperCase() === "VAT") return;
+    fail(line ? "BR-CO-04" : "BR-47", line ? "BT-151" : "BT-118",
+      "The VAT category has no matching VAT tax type.",
+      "Check the tax category and use TypeCode VAT for value added tax.", type ?? node);
+    return;
+  }
+  if (!(line && node.local === "ClassifiedTaxCategory") && !(breakdown && node.local === "TaxCategory")) return;
+  const scheme = one(node, CAC, "TaxScheme");
+  const id = one(scheme, CBC, "ID");
+  if (id?.text.trim().toUpperCase() === "VAT") return;
+  fail(line ? "BR-CO-04" : "BR-47", line ? "BT-151" : "BT-118",
+    "The buyer cannot identify the VAT category because the tax scheme is missing or differs from VAT.",
+    "Check the tax in your invoice. Use VAT in TaxScheme/ID only for value added tax.", id ?? scheme ?? node);
+}
+
 export function sourceRules(inv: InvoiceInput, root: Node, xr: boolean, fail: Fail) {
   const cii = root.namespace === rsm;
   const huf = inv.currency === "HUF";
   taxCurrencies(root, cii, xr, fail);
+  if (!cii && !xr) deliveryPostcodes(root, fail);
   const currency = value(root, CBC, "DocumentCurrencyCode");
   if (xr && !cii) totals(root, false, fail);
   let means: string | undefined, info: string | undefined;
   return (node:Node, parent:Node) => {
     const {namespace:ns,local} = node;
+    if (cii ? ns === ram && local.endsWith("TradeTax") :
+      ns === CAC && (local === "ClassifiedTaxCategory" || local === "TaxCategory"))
+      vatScheme(node, parent, cii, fail);
     // XRechnung 3.0.2 uses XPath name(), not local-name(), for this one
     // exception. Alternate prefixes are valid XML but fail at this receiver.
     const delivery = cii && ns === ram && local === "ApplicableHeaderTradeDelivery";
@@ -254,17 +307,9 @@ export function sourceRules(inv: InvoiceInput, root: Node, xr: boolean, fail: Fa
             fail("BR-56","BT-63","The tax representative has no VAT registration under the VAT scheme.",
               "Enter the representative’s VAT number and set the tax scheme to VAT.");
           break;
-        case "ClassifiedTaxCategory":
-        case "TaxCategory": {
-          const item = local==="ClassifiedTaxCategory" && parent.local==="Item";
-          const subtotal = local==="TaxCategory" && parent.local==="TaxSubtotal";
-          if ((!item && !subtotal)) break;
-          if (subtotal) singleton("TaxExemptionReason","UBL-SR-32","BT-120");
-          if (value(one(node,CAC,"TaxScheme"),CBC,"ID")?.toUpperCase() !== "VAT")
-            fail(item?"BR-CO-04":"BR-47", item?"BT-151":"BT-118", `The category on XML line ${node.line} has no VAT scheme.`,
-              "Include the VAT category and set its TaxScheme ID to VAT.");
+        case "TaxCategory":
+          if (parent.local === "TaxSubtotal") singleton("TaxExemptionReason","UBL-SR-32","BT-120");
           break;
-        }
         case "PaymentMeans":
           singleton("PaymentID","UBL-SR-26","BT-83");
           if (isTransfer(value(node,CBC,"PaymentMeansCode")) && !value(one(node,CAC,"PayeeFinancialAccount"),CBC,"ID"))
@@ -294,18 +339,6 @@ export function sourceRules(inv: InvoiceInput, root: Node, xr: boolean, fail: Fa
           fail("CII-SR-452","BT-20","Payment terms are split between groups.","Combine the terms in one SpecifiedTradePaymentTerms group.");
         if (terms.flatMap(t=>childrenNamed(t,ram,"Description")).length>1)
           fail("CII-SR-453","BT-20","The payment terms have multiple descriptions.","Combine the terms in one Description.");
-        break;
-      }
-      case "ApplicableTradeTax":
-      case "CategoryTradeTax": {
-        const line = parent.local === "SpecifiedLineTradeSettlement";
-        const type = value(node,ram,"TypeCode");
-        if(type && type!=="VAT")
-          fail("CII-DT-037",line?"BT-151":"BT-118",`The tax group on XML line ${node.line} specifies another tax type.`,
-            "Use VAT for a VAT group. Review other taxes separately.");
-        if (!type && local==="ApplicableTradeTax" && (line || parent.local==="ApplicableHeaderTradeSettlement"))
-          fail(line?"BR-CO-04":"BR-47",line?"BT-151":"BT-118",`The tax group on XML line ${node.line} has no VAT type.`,
-            "Set TypeCode to VAT and include the VAT category.");
         break;
       }
       case "SpecifiedTradeAllowanceCharge":

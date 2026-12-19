@@ -19,6 +19,8 @@ const payment = extension.replace("<cac:TaxTotal>", prepaid + "<cac:TaxTotal>");
 
 const peppolDiscount = xmlFixture("ubl-discount").replace("urn:xeinkauf.de:kosit:xrechnung_3.0", "urn:fdc:peppol.eu:2017:poacc:billing:3.0");
 const documentCases = [
+  ubl.replace("urn:xeinkauf.de:kosit:xrechnung_3.0", "urn:fdc:peppol.eu:2017:poacc:billing:3.0")
+    .replace("</cac:Delivery>", "<cac:DeliveryLocation><cac:Address><cbc:CityName>Bonn</cbc:CityName><cac:Country><cbc:IdentificationCode>DE</cbc:IdentificationCode></cac:Country></cac:Address></cac:DeliveryLocation>$&"),
   peppolDiscount.replace('<cbc:PriceAmount currencyID="EUR">', '<cbc:PriceAmount currencyID="USD">'),
   peppolDiscount.replace(/<cac:TaxTotal>[\s\S]*?<\/cac:TaxTotal>/, "$&$&"),
   peppolDiscount.replace("<cbc:AllowanceChargeReasonCode>95", "<cbc:AllowanceChargeReasonCode>FC"),
