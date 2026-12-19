@@ -14,6 +14,15 @@
 
 import { childrenNamed, firstChild, type XmlElement } from "./xml-parse.js";
 
+/** Strip XML S at the edges only. JS trim() also hides invalid NBSPs. */
+export function trimXmlSpace(value: string): string {
+  let start = 0, end = value.length;
+  const space = " \t\r\n";
+  while (start < end && space.includes(value[start]!)) start++;
+  while (end > start && space.includes(value[end - 1]!)) end--;
+  return value.slice(start, end);
+}
+
 /**
  * Something in the document that did not reach the invoice object.
  *
@@ -302,7 +311,7 @@ export class TreeReader {
       this.note(el, "unknown", `${decimalRejectionReason(raw)} ${VALUE_LEFT_OUT}`);
       return undefined;
     }
-    return { value, lexical: raw, xpath: el.path };
+    return { value, lexical: el.text, xpath: el.path };
   }
 
   /** Walk the tree and report every element nobody claimed. */

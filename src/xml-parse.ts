@@ -177,8 +177,13 @@ export function attr(
   return undefined;
 }
 
-const NAME_START = /[A-Za-z_]/;
-const NAME_CHAR = /[A-Za-z0-9._\-]/;
+// XML 1.0 (fifth edition) NCName. A qualified name can have one colon
+// between two such names. The sticky matcher consumes only the next name.
+const startChars = "[A-Z_a-z\\u00C0-\\u00D6\\u00D8-\\u00F6\\u00F8-\\u02FF\\u0370-\\u037D\\u037F-\\u1FFF\\u200C-\\u200D\\u2070-\\u218F\\u2C00-\\u2FEF\\u3001-\\uD7FF\\uF900-\\uFDCF\\uFDF0-\\uFFFD\\u{10000}-\\u{EFFFF}]";
+const ncName = new RegExp(startChars + "(?:" + startChars + "|[.0-9\\u00B7\\u0300-\\u036F\\u203F-\\u2040-])*", "uy");
+const xmlSpace = /[ \t\r\n]/;
+const nonSpace = /[^ \t\r\n]/;
+const declaration = /^xml[ \t\r\n]+version[ \t\r\n]*=[ \t\r\n]*(['"])1\.[01]\1(?:[ \t\r\n]+encoding[ \t\r\n]*=[ \t\r\n]*(['"])[A-Za-z][A-Za-z0-9._-]*\2)?(?:[ \t\r\n]+standalone[ \t\r\n]*=[ \t\r\n]*(['"])(?:yes|no)\3)?[ \t\r\n]*$/;
 
 /**
  * Characters XML 1.0 does not permit at all. They cannot be escaped, so a
@@ -187,7 +192,7 @@ const NAME_CHAR = /[A-Za-z0-9._\-]/;
  * character reference to a control character would land.
  */
 // eslint-disable-next-line no-control-regex
-const ILLEGAL_XML_CHARS = /[\x00-\x08\x0B\x0C\x0E-\x1F￾￿]/;
+const ILLEGAL_XML_CHARS = /[\ud800-\udfff\x00-\x08\x0B\x0C\x0E-\x1F￾￿]/u;
 
 const XMLNS_URI = "http://www.w3.org/2000/xmlns/";
 const XML_URI = "http://www.w3.org/XML/1998/namespace";
@@ -312,37 +317,24 @@ export function parseXml(
     throw new XmlSyntaxError(code, `${message} (at character ${i})`);
   };
 
+  const readPart = () => {
+    ncName.lastIndex = i;
+    if (!ncName.test(source)) fail("xml_bad_name", "Expected an XML name");
+    i = ncName.lastIndex;
+  };
   const readName = (): string => {
     const start = i;
-    if (i >= source.length || !NAME_START.test(source[i]!)) {
-      fail("xml_bad_name", "Expected an element or attribute name");
-    }
-    i += 1;
-    let colons = 0;
-    while (i < source.length) {
-      const ch = source[i]!;
-      if (ch === ":") {
-        colons += 1;
-        if (colons > 1) {
-          fail("xml_bad_name", "A qualified name may contain at most one colon");
-        }
-        i += 1;
-        if (i >= source.length || !NAME_START.test(source[i]!)) {
-          fail("xml_bad_name", "Expected a local name after the namespace prefix");
-        }
-        i += 1;
-        continue;
-      }
-      if (!NAME_CHAR.test(ch)) break;
-      i += 1;
+    readPart();
+    if (source[i] === ":") {
+      i++;
+      readPart();
+      if (source[i] === ":") fail("xml_bad_name", "A qualified name may contain at most one colon");
     }
     return source.slice(start, i);
   };
-
   const skipSpace = (): void => {
-    while (i < source.length && /[\s]/.test(source[i]!)) i += 1;
+    while (i < source.length && xmlSpace.test(source[i]!)) i += 1;
   };
-
   const decode = (raw: string, where: string): string => {
     const decoded = raw.includes("&") ? decodeEntities(raw, where) : raw;
     if (ILLEGAL_XML_CHARS.test(decoded)) {
@@ -363,7 +355,7 @@ export function parseXml(
     if (lt < 0) {
       // Trailing text after the last tag.
       const rest = source.slice(i);
-      if (rest.trim() !== "") {
+      if (nonSpace.test(rest)) {
         fail("xml_text_outside_root", "Text after the root element");
       }
       break;
@@ -373,10 +365,11 @@ export function parseXml(
       const raw = source.slice(i, lt);
       const frame = current();
       if (!frame) {
-        if (raw.trim() !== "") {
+        if (nonSpace.test(raw)) {
           fail("xml_text_outside_root", "Text outside the root element");
         }
       } else {
+        if (raw.includes("]]>")) fail("xml_bad_text", "Escape the closing CDATA delimiter in ordinary text");
         frame.text.push(decode(raw, `The content of <${frame.el.qname}>`));
       }
       i = lt;
@@ -450,10 +443,19 @@ export function parseXml(
       if (end < 0) {
         fail("xml_unterminated_pi", "Unterminated processing instruction");
       }
+      const start = i;
+      i += 2;
+      readPart();
+      const target = source.slice(start + 2, i);
+      if (i !== end && !xmlSpace.test(source[i]!))
+        fail("xml_bad_pi", "Separate the instruction name and its data with whitespace");
+      if (target.toLowerCase() === "xml" &&
+          (start !== (source.charCodeAt(0) === 0xfeff ? 1 : 0) || !declaration.test(source.slice(start + 2, end))))
+        fail("xml_bad_declaration", "Put one XML declaration at the start of the file, with version 1.0 or 1.1 first");
       // Processing instructions are skipped, never acted on. A stylesheet PI in
       // particular must not cause this library to fetch anything. Skipped is
       // not unchecked: the same characters are forbidden here as in text.
-      if (ILLEGAL_XML_CHARS.test(source.slice(i + 2, end))) {
+      if (ILLEGAL_XML_CHARS.test(source.slice(start + 2, end))) {
         fail("xml_illegal_character", "A processing instruction contains a control character that XML 1.0 does not permit");
       }
       i = end + 2;
@@ -508,6 +510,7 @@ export function parseXml(
     let selfClosing = false;
 
     for (;;) {
+      const beforeSpace = i;
       skipSpace();
       if (i >= source.length) fail("xml_unterminated_tag", "Unterminated start tag");
       if (source[i] === ">") {
@@ -519,6 +522,7 @@ export function parseXml(
         i += 2;
         break;
       }
+      if (beforeSpace === i) fail("xml_bad_attribute", "Separate XML attributes with whitespace");
       const aname = readName();
       skipSpace();
       if (source[i] !== "=") {
@@ -572,6 +576,9 @@ export function parseXml(
       if (isPrefixed && a.value === "") {
         fail("xml_bad_namespace", `Cannot undeclare the prefix ${prefix}`);
       }
+      if (prefix === "xmlns" || a.value === XMLNS_URI || (prefix === "xml") !== (a.value === XML_URI))
+        fail("xml_bad_namespace", "The xml and xmlns namespace bindings are reserved");
+      if (/[ \r\n\t]/.test(a.value)) fail("xml_bad_namespace", "Namespace names cannot contain spaces");
       nsMap[prefix] = a.value;
     }
 
@@ -584,7 +591,10 @@ export function parseXml(
       }
       const prefix = name.slice(0, colon);
       const local = name.slice(colon + 1);
-      if (prefix === "xmlns") return [XMLNS_URI, local];
+      if (prefix === "xmlns") {
+        if (!forAttribute) fail("xml_bad_namespace", "Only namespace declarations can use the xmlns prefix");
+        return [XMLNS_URI, local];
+      }
       const uri = nsMap[prefix];
       if (uri === undefined) {
         fail(
@@ -704,7 +714,7 @@ export function parseXml(
 function closeFrame(frame: Frame): void {
   const text = frame.text.join("");
   if (frame.el.children.length > 0) {
-    if (text.trim() !== "") {
+    if (nonSpace.test(text)) {
       throw new XmlSyntaxError(
         "xml_mixed_content",
         `<${frame.el.qname}> holds both child elements and text ("${text.trim().slice(0, 40)}"). ` +
@@ -783,7 +793,7 @@ function resolveEntity(name: string, where: string): string {
   if (Object.hasOwn(PREDEFINED, name)) return PREDEFINED[name]!;
 
   if (name.startsWith("#")) {
-    const hex = name[1] === "x" || name[1] === "X";
+    const hex = name[1] === "x";
     const digits = hex ? name.slice(2) : name.slice(1);
     if (digits === "" || !/^[0-9a-fA-F]+$/.test(digits) || (!hex && !/^[0-9]+$/.test(digits))) {
       throw new XmlSyntaxError(

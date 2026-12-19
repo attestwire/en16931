@@ -1,3 +1,4 @@
+import { invoiceTaxTotal } from "./amount-correction.js";
 /**
  * Pointing a finding at the element in the caller's own file.
  *
@@ -32,7 +33,8 @@
  */
 
 import { CII_NAMESPACES } from "./generate-cii.js";
-import type { SourceLocation } from "./types.js";
+import { DECLARED_TOTAL_TERMS } from "./declared-totals.js";
+import type { AmountCorrection, SourceLocation } from "./types.js";
 import type { XmlElement } from "./xml-parse.js";
 
 const UBL_NS: Record<string, string> = {
@@ -595,6 +597,43 @@ const at = (el: XmlElement, exact: boolean): SourceLocation => ({
   exact,
 });
 
+// Only a discrepancy computed from the stated breakdown carries an index in
+// source order. Generic category findings can use a different grouping, so
+// retain the conservative "single" strategy for those in locateFinding.
+export function locateAmount(c: AmountCorrection, root: XmlElement, syntax: "ubl" | "cii") {
+  const ubl = syntax === "ubl";
+  const { rsm, ram } = CII_NAMESPACES;
+  const cac = UBL_NS.cac!, cbc = UBL_NS.cbc!;
+  const only = (p: XmlElement | undefined, ns: string, local: string) => {
+    if (!p) return;
+    const nodes = childrenNamed(p, ns, local);
+    return nodes.length === 1 ? nodes[0] : undefined;
+  };
+  const settlement = ubl ? undefined :
+    only(only(root, rsm, "SupplyChainTradeTransaction"), ram, "ApplicableHeaderTradeSettlement");
+  const tax = ubl ? invoiceTaxTotal(root, c.currency, only(root,cbc,"TaxCurrencyCode")?.text.trim())?.primary : settlement;
+  const totals = ubl ? only(root, cac, "LegalMonetaryTotal") :
+    only(settlement, ram, "SpecifiedTradeSettlementHeaderMonetarySummation");
+  let leaf: XmlElement | undefined;
+  if (c.bt === "BT-116" || c.bt === "BT-117") {
+    if (tax && c.index !== undefined) {
+      const group = childrenNamed(tax, ubl ? cac : ram, ubl ? "TaxSubtotal" : "ApplicableTradeTax")[c.index];
+      const basis = c.bt === "BT-116";
+      leaf = ubl ? only(group, cbc, basis ? "TaxableAmount" : "TaxAmount") :
+        only(group, ram, basis ? "BasisAmount" : "CalculatedAmount");
+    }
+  } else if (c.bt === "BT-110") {
+    leaf = ubl ? only(tax, cbc, "TaxAmount") : only(totals, ram, "TaxTotalAmount");
+  } else {
+    const term = DECLARED_TOTAL_TERMS.find(t => t.field === c.bt);
+    if (!term) return;
+    leaf = only(totals, ubl ? cbc : ram, term[syntax]);
+  }
+  if (!leaf || leaf.children.length || !leaf.text.trim() || Number(leaf.text) !== Number(c.actual))
+    return { location: at(root, false), xpath: undefined };
+  return { location: at(leaf, true), xpath: leaf.path };
+}
+
 /**
  * Where a rule's path lands in a parsed document.
  *
@@ -628,6 +667,14 @@ export function locateFinding(
   }
 
   if (syntax === "ubl") {
+    // Missing fields retain the intended path. The rule may be written
+    // against the invoice vocabulary even when this document is a credit.
+    if (root.namespace === CREDIT_NOTE_NS && first.local === "Invoice") {
+      xpath = xpath?.replace(/^\/ubl:Invoice(?=\/)/, "/ubl:CreditNote")
+        .replace(/\/cac:InvoiceLine(?=\[|\/|$)/g, "/cac:CreditNoteLine")
+        .replace("/cbc:InvoicedQuantity", "/cbc:CreditedQuantity")
+        .replace("/cbc:InvoiceTypeCode", "/cbc:CreditNoteTypeCode");
+    }
     const steps = ublSteps(parsed.steps, root);
     if (!steps) return { location: at(root, false), xpath };
     const { el, exact } = walk(root, steps);

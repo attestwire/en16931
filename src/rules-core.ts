@@ -10,6 +10,7 @@ import {
   err,
   isIsoDate,
   isPeppol,
+  isXr3Document,
   linesOf,
   totalsOutcomeOf,
 } from "./rule-kit.js";
@@ -354,7 +355,12 @@ export const coreRules: RuleFn[] = [
   // details, so the account identifier inside them is mandatory. An invoice
   // carrying an account name and a BIC but no IBAN trips BR-50 whatever its
   // means code says.
-  (inv) => {
+  (inv, ctx) => {
+    // For imported invoices the syntax binding limits BR-50 to a transfer
+    // account under codes 30/58. A bank identifier alone is not an account.
+    // Network profiles check each original XML group in paymentGroups.
+    if (ctx?.document && (isPeppol(inv) || isXr3Document(inv, ctx) ||
+        !["30", "58"].includes(inv.payment?.meansCode?.trim() ?? ""))) return null;
     const payment = inv.payment;
     if (!payment) return null;
     const groupPresent = !blank(payment.accountName) || !blank(payment.bic);
@@ -500,7 +506,6 @@ export const coreRules: RuleFn[] = [
       if (blank(value) || isIsoDate(value)) return;
       const peppol = isPeppol(inv);
       out.push({
-        ...dateFeedback(setter, value, ctx?.document),
         rule: peppol ? "PEPPOL-EN16931-F001" : "ATW-DATE-NOT-A-CALENDAR-DATE",
         field,
         severity: "fatal",
@@ -513,6 +518,7 @@ export const coreRules: RuleFn[] = [
         example: `"${setter.split(".").pop()}": "2026-07-31"`,
         xpath,
         docsUrl: peppol ? `${DOCS}/PEPPOL-EN16931-F001` : DATE_HELP,
+        ...dateFeedback(setter, value, ctx?.document),
       });
     };
 

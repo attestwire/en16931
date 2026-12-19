@@ -1,5 +1,5 @@
 import { LIMITS_DOCS } from "./rule-kit.js";
-import { MAX_MONETARY_AMOUNT } from "./totals.js";
+import { MAX_MONETARY_AMOUNT, roundTo, VAT_RATE_DECIMALS } from "./totals.js";
 import type { RuleFn } from "./rule-kit.js";
 import type { BusinessTerm, InvoiceInput, TeachingError } from "./types.js";
 
@@ -72,6 +72,16 @@ const OBJECT_ARRAYS = new Set([
 ]);
 /** Maps whose values must be text. */
 const STRING_MAPS = new Set(["vatExemptionReasons", "vatExemptionReasonCodes"]);
+// Restrict object checks to model paths. Unrelated metadata can reuse a name.
+const OBJECT_FIELDS = new Set([
+  "seller", "buyer", "payee", "taxRepresentative", "payment", "deliverTo",
+  "invoicingPeriod", "invoicedObjectIdentifier", "deliverToLocationId", "declaredTotals",
+  "seller.address", "seller.contact", "seller.identifier", "seller.electronicAddress",
+  "buyer.address", "buyer.contact", "buyer.identifier", "buyer.electronicAddress",
+  "payee.identifier", "payee.legalRegistrationId", "taxRepresentative.address",
+  "payment.card", "payment.directDebit", "vatExemptionReasons", "vatExemptionReasonCodes",
+]);
+const LINE_OBJECTS = new Set(["period", "objectIdentifier", "standardItemId"]);
 /** Reader-internal bookkeeping in declaredTotals, not caller input. */
 const SKIPPED_DECLARED = new Set(["defects", "overPrecise"]);
 
@@ -149,6 +159,15 @@ function walk(value: unknown, path: (string | number)[], out: TeachingError[], s
   const inDeclared = path[0] === "declaredTotals";
   if (value === undefined) return;
   if (typeof key === "string") {
+    if ((value === null || typeof value !== "object" || Array.isArray(value)) &&
+        ((path.length === 1 && OBJECT_FIELDS.has(key)) ||
+        (path.length === 2 && OBJECT_FIELDS.has(path[0] + "." + key)) ||
+        (path.length === 3 && typeof parent === "number" &&
+         ((path[0] === "lines" && LINE_OBJECTS.has(key)) ||
+          (path[0] === "supportingDocuments" && key === "attachment"))))) {
+      out.push(wrongType(path, "an object", value));
+      return;
+    }
     if (NUMBER_KEYS.has(key) && typeof value !== "number") {
       out.push(wrongType(path, "a number", value));
       return;
@@ -156,7 +175,7 @@ function walk(value: unknown, path: (string | number)[], out: TeachingError[], s
     // legalRegistrationId is text on a party and { value, schemeId } on the
     // payee (BT-61), the one key the model types two ways.
     const payeeShape =
-      path[0] === "payee" && key === "legalRegistrationId" && value !== null && typeof value === "object" && !Array.isArray(value);
+      path.length === 2 && path[0] === "payee" && key === "legalRegistrationId";
     if (STRING_KEYS.has(key) && typeof value !== "string" && !payeeShape) {
       out.push(wrongType(path, "text", value));
       return;
@@ -266,8 +285,25 @@ function walk(value: unknown, path: (string | number)[], out: TeachingError[], s
 }
 
 export const representableRules: RuleFn[] = [
-  (inv: InvoiceInput) => {
+  (inv, ctx) => {
     const out: TeachingError[] = [];
+    // XML has already been written. Its original rates are judged as supplied.
+    if (!ctx?.document) {
+      for (const group of ["lines", "allowances", "charges"] as const) {
+        const entries = inv[group];
+        if (!Array.isArray(entries)) continue;
+        entries.forEach((entry, i) => {
+          const rate = entry?.vatRate;
+          if (typeof rate !== "number" || !Number.isFinite(rate) || rate <= 0 || rate > MAX_VAT_RATE) return;
+          const emitted = roundTo(rate, VAT_RATE_DECIMALS);
+          if (Math.abs(rate - emitted) <= Number.EPSILON * Math.abs(rate) * 4) return;
+          const path = [group, i, "vatRate"];
+          out.push(finding(path, "ATW-VAT-RATE-ROUNDED", "warning",
+            `The export rounds ${show(path)} from ${rate}% to ${emitted}%. This can change the tax amount.`,
+            "Compare the rate and tax amount with your ledger. If they differ, use an export that preserves the required rate."));
+        });
+      }
+    }
     walk(inv, [], out, new Set());
     // An unknown profile validated clean and was then refused by the
     // generator (fuzz run, 2026-09-23).

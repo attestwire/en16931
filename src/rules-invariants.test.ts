@@ -993,6 +993,7 @@ const BATTERY: [string, InvoiceInput][] = [
   // Input the generators cannot write faithfully (rules-representable.ts,
   // from the 2026-09-23 fuzz run), and a wrongly typed field (ATW-INPUT-TYPE).
   ["textOnlyNul", withInvoice({ note: "\u0000" })],
+  ["vatRateRounded", withLine({ vatRate: 5.125 })],
   ["vatRateHuge", withLine({ vatRate: 1e308 })],
   // A rate kept as a fraction (rules-vat.ts): 0.19 for 19% validated clean.
   ["vatRateFraction", withLine({ vatRate: 0.19 })],
@@ -1073,6 +1074,9 @@ const BATTERY: [string, InvoiceInput][] = [
   ["leitwegIdForm", withInvoice({
     buyer: { ...clean.buyer, electronicAddress: { schemeId: "0204", value: "04011000123451234506" } },
   })],
+  ["ovtBareId", withInvoice({
+    buyer: { ...clean.buyer, electronicAddress: { schemeId: "0216", value: "12345671" } },
+  })],
   ["ibanCheckDigits", withInvoice({ payment: { meansCode: "30", iban: "DE02120300000000202052" } })],
   ["bicCase", withInvoice({ payment: { ...clean.payment!, bic: "byladem1001" } })],
   ["sirenCheckDigit", withInvoice({
@@ -1140,7 +1144,7 @@ const firedIds = [...new Set([...harvested.map(h => h.error.rule), ...documentCa
  * something a reader should be told about, and NOT_IMPLEMENTED below is where
  * a genuinely unimplemented one is recorded, in the open.
  */
-const RULE_ID_IN_SOURCE = /"((?:BR|PEPPOL|ATW|UBL|CII|DE-R)-[A-Za-z0-9-]+)"/g;
+const RULE_ID_IN_SOURCE = /"((?:BR|PEPPOL|ATW|UBL|CII|DE-R|NL-R|IT-R)-[A-Za-z0-9-]+)"/g;
 
 const srcDir = new URL(".", import.meta.url);
 

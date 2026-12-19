@@ -1,12 +1,19 @@
+import { reviewDependencies, compareAmounts, compareTotals, ambiguousSource, unsafeOperands, withholdAmounts, type AmountPair } from "./amount-correction.js";
+import { trimXmlSpace } from "./xml-reader.js";
+import {lineMatches, sourceLines} from "./line-arithmetic.js";
+import { generateXRechnungUBL } from "./generate.js";
+import { parseXml, ParseError } from "./xml-parse.js";
+import { peppolUblHeader, sourceVatRates } from "./source-rules.js";
 import { dateFeedback } from "./date-feedback.js";
 import { COUNTRY_CODES_SET } from "./codelists/country.js";
-import { VAT_RATE_DECIMALS, effectiveRate, round2, roundTo } from "./totals.js";
+import { VAT_RATE_DECIMALS, effectiveRate, effectiveAllowanceChargeRate, round2, roundTo, sumAmounts, toCents } from "./totals.js";
 import { DEFAULT_INVOICE_TYPE_CODE, documentNoun, isCreditNote, xpathRoot } from "./document-type.js";
 import { documentRules, thirdPartyPayments } from "./document-rules.js";
 import { extendedRules } from "./rules-extended.js";
 import { defaultsRules } from "./rules-defaults.js";
 import { expandDefaults } from "./defaults.js";
 import {
+  sellerTaxIdentified,
   allowanceChargesOf,
   CATEGORY_RULE_INFIX,
   linesOf,
@@ -20,6 +27,7 @@ import {
   totalsOutcomeOf,
   withinAbsoluteTolerance,
   withinSignedTolerance,
+  withinUblBaseTolerance,
 } from "./rule-kit.js";
 import type { RuleContext, RuleFn } from "./rule-kit.js";
 import type {
@@ -236,9 +244,7 @@ const err = (e: TeachingError): TeachingError => e;
 const usesCategory = (inv: InvoiceInput, cat: VatCategory): boolean =>
   linesOf(inv).some((l) => l?.vatCategory === cat);
 
-/** BT-31 or BT-32 — either satisfies the "seller is tax-identified" family of rules. */
-const sellerTaxIdentified = (seller: Party): boolean =>
-  !blank(seller.vatId) || !blank(seller.taxRegistrationId);
+
 
 // ---------------------------------------------------------------------------
 // Data-driven rule families
@@ -415,7 +421,6 @@ const baseInputRules: RuleFn[] = [
   (inv, ctx) => {
     if (blank(inv.issueDate)) {
       return err({
-        ...dateFeedback("issueDate", inv.issueDate, ctx?.document),
         rule: "BR-03",
         field: "BT-2",
         severity: "fatal",
@@ -425,11 +430,11 @@ const baseInputRules: RuleFn[] = [
           example: `"issueDate": "2026-08-09"`,
         xpath: "/ubl:Invoice/cbc:IssueDate",
         docsUrl: `${DOCS}/BR-03`,
+        ...dateFeedback("issueDate", inv.issueDate, ctx?.document),
       });
     }
     if (!ISO_DATE.test(inv.issueDate)) {
       return err({
-        ...dateFeedback("issueDate", inv.issueDate, ctx?.document),
         rule: "BR-03",
         field: "BT-2",
         severity: "fatal",
@@ -441,6 +446,7 @@ const baseInputRules: RuleFn[] = [
         example: `"issueDate": "2026-08-09"`,
         xpath: "/ubl:Invoice/cbc:IssueDate",
         docsUrl: `${DOCS}/BR-03`,
+        ...dateFeedback("issueDate", inv.issueDate, ctx?.document),
       });
     }
     return null;
@@ -834,12 +840,12 @@ const baseInputRules: RuleFn[] = [
   // VAT identifier (BT-31) or a tax representative's (BT-63). A seller with a
   // Steuernummer and no USt-IdNr. passed here and was rejected by the
   // regulator's own validator.
-  (inv) => {
+  (inv, ctx) => {
     if (!inv.seller) return null;
     const representativeVatId = inv.taxRepresentative?.vatId;
     const withVatId = !blank(inv.seller.vatId) || !blank(representativeVatId);
     const withAnyTaxId =
-      sellerTaxIdentified(inv.seller) || !blank(representativeVatId);
+      sellerTaxIdentified(inv.seller, ctx) || !blank(representativeVatId);
     const out: TeachingError[] = [];
     for (const spec of SELLER_TAX_ID_RULES) {
       if (!usesCategory(inv, spec.category)) continue;
@@ -962,20 +968,22 @@ const baseInputRules: RuleFn[] = [
   },
 
   // BR-{Z,E,AE,IC,G}-05: these categories fix the rate at zero.
-  (inv) => {
+  (inv, ctx) => {
     const out: TeachingError[] = [];
     for (const [index, line] of linesOf(inv).entries()) {
       const spec = ZERO_RATE_LINE_RULES.find(
         (s) => s.category === line.vatCategory,
       );
       if (!spec) continue;
-      if (line.vatRate === undefined || line.vatRate === 0) continue;
+      // Generation supplies zero by default. An exported invoice has to
+      // state the rate itself, even if no tax is due.
+      if (line.vatRate === 0 || (line.vatRate === undefined && !ctx?.document)) continue;
       out.push({
         rule: spec.rule,
         field: "BT-152",
         severity: "fatal",
-        message: `Line ${index + 1} uses VAT category ${spec.category} (${CATEGORY_NAMES[spec.category]}), so the invoiced item VAT rate (BT-152) must be 0, but it is ${line.vatRate}. No VAT is charged on this line, so any non-zero rate would make the document's VAT breakdown disagree with its totals.`,
-        fix: `Set line.vatRate to 0 (or omit it) for category ${spec.category}. If you did mean to charge ${line.vatRate}% VAT, the category should be S instead.`,
+        message: `Line ${index + 1} uses VAT category ${spec.category} (${CATEGORY_NAMES[spec.category]}), so the invoiced item VAT rate (BT-152) must be 0, but it is ${line.vatRate ?? "missing"}. No VAT is charged on this line, so any non-zero rate would make the document's VAT breakdown disagree with its totals.`,
+        fix: ctx?.document ? "Check the line’s VAT category. If it is correct, include an explicit zero rate in the exported line." : `Set line.vatRate to 0 (or omit it) for category ${spec.category}. If you did mean to charge ${line.vatRate}% VAT, the category should be S instead.`,
         example: `"vatCategory": "${spec.category}", "vatRate": 0`,
         xpath: `/ubl:Invoice/cac:InvoiceLine[${index + 1}]/cac:Item/cac:ClassifiedTaxCategory/cbc:Percent`,
         docsUrl: `${DOCS}/${spec.rule}`,
@@ -1019,8 +1027,8 @@ const baseInputRules: RuleFn[] = [
   },
 
   // BR-E-10: exempt breakdowns need a reason; there is no standard default text.
-  (inv) =>
-    usesCategory(inv, "E") &&
+  (inv, ctx) =>
+    !ctx?.document && usesCategory(inv, "E") &&
     blank(inv.vatExemptionReasons?.E) &&
     blank(inv.vatExemptionReasonCodes?.E)
       ? err({
@@ -1075,8 +1083,16 @@ const baseInputRules: RuleFn[] = [
         rule,
         field,
         severity: "fatal",
+        ...compareTotals(inv.currency, field, declaredValue, computedValue),
+        ...(field==="BT-115" ? {xpath:`${xpathRoot(inv)}/cac:LegalMonetaryTotal/cbc:PayableAmount`} : {}),
         message: `${rule} requires ${formula}. You declared ${round2(declaredValue).toFixed(2)} for ${field}, but ${source} ${computedValue.toFixed(2)} — a difference of ${delta > 0 ? "+" : ""}${delta.toFixed(2)} ${inv.currency}. ${why}`,
-        fix: `Either correct the line data so it sums to your declared figure, or drop declaredTotals.${field === "BT-106" ? "lineExtensionAmount" : field === "BT-109" ? "taxExclusiveAmount" : field === "BT-110" ? "taxAmount" : field === "BT-112" ? "taxInclusiveAmount" : "payableAmount"} and let the library compute it. Note that EN 16931 sums *rounded* line amounts: round each line to 2 decimals first, then add — rounding only the final sum drifts by a cent or two on long invoices.`,
+        fix: (field === "BT-106" ? "Round each line to 2 decimals first, then add the line amounts. "
+          : field === "BT-109" ? "Start with the sum of the lines. Subtract invoice discounts and add invoice charges. "
+          : field === "BT-110" ? "Round the VAT for each group to two decimals, then add those amounts. "
+          : field === "BT-112" ? "Add the VAT total to the amount before VAT. "
+          : "Confirm cleared payments in the ledger before changing the balance. If a deposit is disputed, wait for proof. Start with the total including VAT. Subtract prepayments and add the signed rounding amount. " +
+            (rule === "BR-DEX-09" ? "Include signed third-party payments. " : "")) +
+          "Check those figures against your records. Correct the source entry or total that disagrees and check the invoice again.",
         example: `"declaredTotals": { "${field === "BT-106" ? "lineExtensionAmount" : field === "BT-109" ? "taxExclusiveAmount" : field === "BT-110" ? "taxAmount" : field === "BT-112" ? "taxInclusiveAmount" : "payableAmount"}": ${computedValue.toFixed(2)} }`,
         docsUrl: `${DOCS}/${rule}`,
       });
@@ -1219,7 +1235,7 @@ const baseInputRules: RuleFn[] = [
       "BT-115",
       thirdParty !== undefined ? "BT-115 to equal BT-112 − BT-113 + BT-114 + signed third-party payments" :
       "the amount due for payment (BT-115) to equal BT-112 − paid amount (BT-113) + rounding amount (BT-114)",
-      "BT-113 (paid amount) is subtracted and BT-114 (rounding amount) is added — and BT-114 is signed, so a rounding-down carries a negative value. A payable amount that equals BT-112 on an invoice with a deposit is the usual shape of this failure.",
+      "BT-113 (paid amount) is subtracted and BT-114 (rounding amount) is added — and BT-114 is signed, so a rounding-down carries a negative value. The difference alone cannot tell you whether a payment cleared.",
       CHAINED,
     );
     return out;
@@ -1271,23 +1287,25 @@ const baseInputRules: RuleFn[] = [
     // same corruption there through the sum.
     const declaredLines = declared.lineNetAmounts;
     if (declaredLines && (isPeppol(inv) || isXRechnung(inv))) {
+      const sources = sourceLines(ctx?.document?.root);
       for (const [index, stated] of declaredLines.entries()) {
         if (typeof stated !== "number" || !Number.isFinite(stated)) continue;
         const derived = outcome.threw ? peppolLine(lines[index]) : outcome.totals.lineNetAmounts[index];
         if (derived === undefined) continue;
-        // The Peppol rule's own slack: `u:slack(exp, val, 0.02)`, i.e. 0.02 of
-        // the invoice currency (0.5 for HUF). Not an exact comparison — a
-        // sender who rounded the price rather than the line is inside it.
-        const slack = inv.currency?.toUpperCase() === "HUF" ? 0.5 : 0.02;
-        if (Math.abs(stated - derived) <= slack) continue;
+        // KoSIT widens HUF tolerance. OpenPeppol 3.0.21 uses 0.02 for all currencies.
+        const hufXr = isXRechnung(inv) && inv.currency?.toUpperCase() === "HUF";
+        const slack = hufXr ? 0.5 : 0.02;
         const line = lines[index];
+        let pair: AmountPair | undefined;
+        if (!line || (lineMatches(line, stated, hufXr, sources[index], value => { pair = value; }) ?? (Math.abs(stated - derived) <= slack))) continue;
         out.push({
           rule: "PEPPOL-EN16931-R120",
           field: "BT-131",
           // KoSIT v2.6.0 peppol-into-xr.xsl changes this flag to warning.
           severity: isXr3Document(inv, ctx) ? "warning" : "fatal",
-          message: `Line ${line?.id ?? index + 1} states a net amount (BT-131) of ${round2(stated).toFixed(2)}, but its own quantity, price and line-level allowances and charges compute to ${derived.toFixed(2)} — a difference of ${round2(round2(stated) - derived) > 0 ? "+" : ""}${round2(round2(stated) - derived).toFixed(2)} ${inv.currency}. The line net amount is not a figure you get to state independently: it is BT-129 × (BT-146 / BT-149) − Σ BT-136 + Σ BT-141.`,
-          fix: `Either correct the quantity (BT-129), the item net price (BT-146), the base quantity (BT-149) or the line allowances and charges so they produce ${round2(stated).toFixed(2)}, or drop declaredTotals.lineNetAmounts and let the library compute the line. Round the line once, at the end, to two decimals — rounding the price first is the usual cause of a one-cent break.`,
+          ...compareAmounts(inv.currency, "BT-131", pair, index),
+          message: `Line ${line.id ?? index + 1} states a net amount of ${stated}. Its quantity, price, charges and discounts differ from that amount by more than ${slack} ${inv.currency}.`,
+          fix: "Confirm the quantity, price, discounts and charges against the order or delivery record before changing the line total. Multiply the quantity by the net price divided by its base quantity. Add line charges and deduct line discounts. Keep the original price precision until you calculate the total.",
           example: `"quantity": ${line?.quantity ?? 1}, "unitPrice": ${line?.unitPrice ?? 0}`,
           xpath: `/ubl:Invoice/cac:InvoiceLine[${index + 1}]/cbc:LineExtensionAmount`,
           docsUrl: `${DOCS}/PEPPOL-EN16931-R120`,
@@ -1307,15 +1325,8 @@ const baseInputRules: RuleFn[] = [
     // are the summands. Without this, a stated BT-106 that matched the *derived*
     // line total passed while KoSIT compared it against the *stated* one.
     if (declaredLines && declaredLines.some((value) => typeof value === "number")) {
-      const statedSum = round2(
-        declaredLines.reduce<number>(
-          (sum, value) =>
-            typeof value === "number" && Number.isFinite(value)
-              ? sum + round2(value)
-              : sum,
-          0,
-        ),
-      );
+      const statedSum = sumAmounts(declaredLines.filter((v): v is number =>
+        typeof v === "number" && Number.isFinite(v)));
       const target =
         typeof declared.lineExtensionAmount === "number" &&
         Number.isFinite(declared.lineExtensionAmount)
@@ -1326,7 +1337,8 @@ const baseInputRules: RuleFn[] = [
           rule: "BR-CO-10",
           field: "BT-106",
           severity: "fatal",
-          message: `BR-CO-10 requires the sum of invoice line net amounts (BT-106) to equal Σ BT-131. The lines state ${statedSum.toFixed(2)} between them, against a BT-106 of ${target.toFixed(2)} — a difference of ${round2(statedSum - target) > 0 ? "+" : ""}${round2(statedSum - target).toFixed(2)} ${inv.currency}.`,
+          ...compareTotals(inv.currency, "BT-106", declared.lineExtensionAmount, statedSum),
+          message: `BR-CO-10 requires the sum of invoice line net amounts (BT-106) to equal Σ BT-131. The lines state ${statedSum.toFixed(2)} between them, against a BT-106 of ${target.toFixed(2)} — a difference of ${round2(target - statedSum) > 0 ? "+" : ""}${round2(target - statedSum).toFixed(2)} ${inv.currency}.`,
           fix: `Correct whichever of the two is wrong. The sum is of the *stated* line amounts, each rounded to two decimals first, so a line whose own arithmetic is also wrong shows up separately as PEPPOL-EN16931-R120.`,
           example: `"declaredTotals": { "lineExtensionAmount": ${statedSum.toFixed(2)} }`,
           xpath: "/ubl:Invoice/cac:LegalMonetaryTotal/cbc:LineExtensionAmount",
@@ -1338,64 +1350,44 @@ const baseInputRules: RuleFn[] = [
     // --- BR-{S,Z,E,AE,IC,G,O,AF,AG}-08 and BR-CO-17, per breakdown group.
     const declaredSubtotals = declared.subtotals;
     if (declaredSubtotals && declaredSubtotals.length > 0) {
-      // Category O has no rate in the model (BT-119 is not stated for it), but
-      // documents commonly write 0. Keyed on the rate, the stated O group then
-      // matched nothing and its -08 check never ran (differential test,
-      // 2026-09-23: BR-O-08 missed). O is keyed on the category alone.
-      const key = (category: string | undefined, rate: number | undefined) =>
-        category === "O"
-          ? "O|"
-          : `${category ?? ""}|${rate === undefined ? "" : round2(rate)}`;
-      const computedByKey = new Map(
-        computed.subtotals.map((sub) => [key(sub.category, sub.rate), sub]),
-      );
-
-      // The group's taxable amount as the document *states* it: the computed
-      // group total, with each line's contribution swapped for the amount that
-      // line writes. The document allowances and charges in the group are
-      // already in the computed figure and are stated nowhere else, so they
-      // carry through untouched.
-      //
-      // This is the same principle as BR-CO-10 above — the schematron sums what
-      // is written on the lines, not what they ought to compute to — and the
-      // `-08` family has to follow it or it contradicts its own neighbour.
-      // Comparing a stated BT-116 against the *derived* group total reported a
-      // BR-S-08 that KoSIT does not: 80 lines each stating a cent or two more
-      // than their own arithmetic gives, every one of them inside
-      // PEPPOL-EN16931-R120's own 0.02 slack and so legitimate individually,
-      // put the group 1.60 out and tripped a rule the document does not break.
-      const statedGroupDelta = new Map<string, number>();
-      if (declaredLines) {
-        for (const [index, statedLine] of declaredLines.entries()) {
-          if (typeof statedLine !== "number" || !Number.isFinite(statedLine)) continue;
-          const derived = computed.lineNetAmounts[index];
-          const line = lines[index];
-          if (derived === undefined || !line) continue;
-          const groupKey = key(line.vatCategory, effectiveRate(line));
-          statedGroupDelta.set(
-            groupKey,
-            round2((statedGroupDelta.get(groupKey) ?? 0) + (round2(statedLine) - derived)),
-          );
-        }
+      // Compare the buyer's XML as written. Generation rounds rates to two
+      // places, but a line at 7.0001% cannot support a breakdown at 7%.
+      // The source line total takes precedence over the price calculation:
+      // legitimate rounding within R120 can accumulate over many lines.
+      const fromXml = declared.syntax !== undefined;
+      // Keep the literal CII code for XPath-based rules. For the sum,
+      // XML padding alone cannot move a line into a different VAT group.
+      const sumCategory = (code: VatCategory | undefined) =>
+        declared.syntax === "cii" && typeof code === "string" ? trimXmlSpace(code) as VatCategory : code;
+      const rates = fromXml && ctx?.document ? sourceVatRates(inv, ctx.document.root) : undefined;
+      const key = (item: object, category: string | undefined, rate: number | undefined) => {
+        // Only standard, IGIC and IPSI groups partition their sums by rate.
+        // Exempt and zero-rate groups sum by category even on a bad rate.
+        if (category !== "S" && category !== "L" && category !== "M") return category ?? "";
+        return `${category}|${rate === undefined ? "" : fromXml ? rates?.get(item) ?? rate : round2(rate)}`;
+      };
+      const groups = new Map<string, bigint>();
+      const add = (item: object, category: VatCategory, rate: number | undefined, amount: number) => {
+        if (!Number.isFinite(amount)) return;
+        const id = key(item, sumCategory(category), rate);
+        groups.set(id, (groups.get(id) ?? 0n) + toCents(amount));
+      };
+      for (const [index, line] of lines.entries()) {
+        if (!line) continue;
+        const amount = declaredLines?.[index];
+        add(line, line.vatCategory, fromXml ? line.vatRate : effectiveRate(line),
+          typeof amount === "number" && Number.isFinite(amount) ? amount : computed.lineNetAmounts[index] ?? 0);
+      }
+      for (const {entry,isCharge} of allowanceChargesOf(inv, ctx)) {
+        add(entry, entry.vatCategory, fromXml ? entry.vatRate : effectiveAllowanceChargeRate(entry),
+          isCharge ? entry.amount : -entry.amount);
       }
 
-      for (const stated of declaredSubtotals) {
-        const groupKey = key(stated.category, stated.rate);
-        const computedGroup = computedByKey.get(groupKey);
-        const match = computedGroup
-          ? {
-              ...computedGroup,
-              taxableAmount: round2(
-                computedGroup.taxableAmount + (statedGroupDelta.get(groupKey) ?? 0),
-              ),
-            }
-          : // No line, allowance or charge has this category and rate: the
-            // official rule sums nothing, gets 0, and compares (a stated group
-            // at a rate no line carries was missed until 2026-09-23). Only on a
-            // document; JSON input groups are keyed identically by construction.
-            inv.declaredTotals?.syntax !== undefined && stated.category
-            ? { taxableAmount: 0 }
-            : undefined;
+      for (const [groupIndex, stated] of declaredSubtotals.entries()) {
+        const category = sumCategory(stated.category);
+        const amount = groups.get(key(stated, category, stated.rate));
+        const match = amount !== undefined ? {taxableAmount: Number(amount) / 100}
+          : fromXml && category ? {taxableAmount: 0} : undefined;
 
         // BT-116, against what the lines in that group state between them.
         // In UBL the `-08` family's tolerance is the schematron's own ±1 whole
@@ -1406,26 +1398,36 @@ const baseInputRules: RuleFn[] = [
         // Z, E, AE, K and G keep the ±1. A differential run against KoSIT on
         // 2026-09-23 found 60 CII documents passed here and rejected there.
         const syntax = inv.declaredTotals?.syntax;
-        const exact = syntax !== undefined && EXACT_08[syntax].has(stated.category ?? "S");
-        const agrees = (a: number, b: number) =>
-          exact ? round2(a) === round2(b) : withinSignedTolerance(a, b);
+        const exact = syntax !== undefined && EXACT_08[syntax].has(category ?? "S");
+        // A UBL rate group needs a matching line or adjustment even if
+        // its base is zero. Without that link an empty sum can look correct.
+        const missingRate = syntax === "ubl" && !exact && amount === undefined &&
+          (category === "S" || category === "L" || category === "M");
+        const actual = stated.taxableAmount;
+        const agrees = (a: number, b: number) => exact ? round2(a) === round2(b)
+          : syntax === "ubl" ? withinUblBaseTolerance(a, b) : withinSignedTolerance(a, b);
         if (
-          match && stated.category !== "B" &&
-          typeof stated.taxableAmount === "number" &&
-          Number.isFinite(stated.taxableAmount) &&
-          !agrees(round2(stated.taxableAmount), match.taxableAmount)
+          match && category !== "B" &&
+          typeof actual === "number" && Number.isFinite(actual) &&
+          (missingRate || !agrees(round2(actual), match.taxableAmount) ||
+            (syntax === "ubl" && Math.abs(round2(actual - match.taxableAmount)) === 1))
         ) {
-          const rule = stated.category
-            ? `BR-${CATEGORY_RULE_INFIX[stated.category] ?? "S"}-08`
+          const rule = category
+            ? `BR-${CATEGORY_RULE_INFIX[category] ?? "S"}-08`
             : "BR-S-08";
-          const delta = round2(round2(stated.taxableAmount) - match.taxableAmount);
+          const delta = round2(round2(actual) - match.taxableAmount);
+          const boundary = !missingRate && agrees(round2(actual), match.taxableAmount);
           out.push({
             rule,
             field: "BT-116",
-            severity: "fatal",
-            message: `The VAT breakdown for category ${stated.category ?? "?"}${stated.rate === undefined ? "" : ` at ${stated.rate}%`} states a taxable amount (BT-116) of ${round2(stated.taxableAmount).toFixed(2)}, but the lines and document allowances and charges in that group come to ${match.taxableAmount.toFixed(2)} between them — a difference of ${delta > 0 ? "+" : ""}${delta.toFixed(2)} ${inv.currency}. ${rule} requires the two to agree${exact ? ` exactly: the ${syntax?.toUpperCase()} binding of this rule allows no tolerance` : ""}, and the summands are the line amounts the document states (BT-131), not what those lines compute to.`,
-            fix: `BT-116 is Σ BT-131 for the group, less the document allowances (BT-92) in it and plus the document charges (BT-99) in it. Correct the group's lines, or drop declaredTotals.subtotals and let the library compute the breakdown.`,
-            example: `"declaredTotals": { "subtotals": [{ "category": "${stated.category ?? "S"}", "taxableAmount": ${match.taxableAmount.toFixed(2)} }] }`,
+            severity: boundary ? "warning" : "fatal",
+            ...(amount === undefined ? {} : compareTotals(inv.currency, "BT-116", actual, match.taxableAmount, groupIndex)),
+            message: missingRate
+              ? `No line, allowance or charge uses the rate ${stated.rate ?? "(missing)"}% shown in this VAT breakdown. The rate must also appear on a line or adjustment.`
+              : `The VAT breakdown for category ${category ?? "?"}${stated.rate === undefined ? "" : ` at ${stated.rate}%`} states a taxable amount (BT-116) of ${round2(actual).toFixed(2)}. The lines and adjustments come to ${match.taxableAmount.toFixed(2)}, a difference of ${delta > 0 ? "+" : ""}${delta.toFixed(2)}.${exact ? " The taxable amount must match this sum exactly." : ""}` +
+                (boundary ? " The reference calculation accepts this difference due to rounding at its tolerance limit. Check the amount before sending." : ""),
+            fix: "Check each VAT rate. For each group, add the line amounts and charges, subtract the allowances and compare the result with the taxable amount.",
+            example: `"declaredTotals": { "subtotals": [{ "category": "${category ?? "S"}", "taxableAmount": ${match.taxableAmount.toFixed(2)} }] }`,
             xpath: "/ubl:Invoice/cac:TaxTotal/cac:TaxSubtotal/cbc:TaxableAmount",
             docsUrl: `${DOCS}/${rule}`,
           });
@@ -1475,7 +1477,8 @@ const baseInputRules: RuleFn[] = [
               rule,
               field: "BT-117",
               severity: "fatal",
-              message: `The VAT breakdown for category ${stated.category} at ${stated.rate}% states a VAT amount (BT-117) of ${round2(stated.taxAmount).toFixed(2)} ${inv.currency} on a taxable amount of ${round2(stated.taxableAmount).toFixed(2)}, which at that rate is ${expected.toFixed(2)}. ${rule} allows a difference of strictly less than 1.00.`,
+              ...compareTotals(inv.currency, "BT-117", stated.taxAmount, stated.taxableAmount < 0 ? -expected : expected, groupIndex),
+              message: `The VAT breakdown for category ${stated.category} at ${stated.rate}% states a VAT amount (BT-117) of ${round2(stated.taxAmount).toFixed(2)} ${inv.currency} on a taxable amount of ${round2(stated.taxableAmount).toFixed(2)}, which at that rate is ${(stated.taxableAmount < 0 ? -expected : expected).toFixed(2)}. ${rule} allows a difference of strictly less than 1.00.`,
               fix: "Compute the group's VAT amount from its own taxable amount and rate, and check the rate matches the lines in the group.",
               xpath: "/ubl:Invoice/cac:TaxTotal/cac:TaxSubtotal/cbc:TaxAmount",
               docsUrl: `${DOCS}/${rule}`,
@@ -1499,6 +1502,7 @@ const baseInputRules: RuleFn[] = [
             rule,
             field: "BT-117",
             severity: "fatal",
+            ...compareTotals(inv.currency, "BT-117", stated.taxAmount, 0, groupIndex),
             message: `The VAT breakdown for category ${stated.category} states a VAT amount (BT-117) of ${round2(stated.taxAmount).toFixed(2)} ${inv.currency}. ${rule} requires it to be exactly 0: category ${stated.category} charges no VAT, and no tolerance applies.`,
             fix: `Set the group's VAT amount to 0.00. If VAT is really due on these lines, their category is not ${stated.category}.`,
             xpath: "/ubl:Invoice/cac:TaxTotal/cac:TaxSubtotal/cbc:TaxAmount",
@@ -1533,6 +1537,7 @@ const baseInputRules: RuleFn[] = [
               rule: "BR-CO-17",
               field: "BT-117",
               severity: "fatal",
+              ...(Math.round(stated.rate) === 0 && stated.rate !== 0 ? {} : compareTotals(inv.currency, "BT-117", stated.taxAmount, signed, groupIndex)),
               message: `BR-CO-17 requires the VAT category tax amount (BT-117) to equal BT-116 × (BT-119 / 100). This group states ${round2(stated.taxAmount).toFixed(2)} against a stated taxable amount of ${round2(stated.taxableAmount).toFixed(2)} at ${stated.rate}%, which is ${signed.toFixed(2)} ${inv.currency}. The rule's tolerance is a whole unit of currency, ${bounds === "inclusive" ? "inclusive in the CII binding" : "exclusive"}, so this is outside it.`,
               fix: `${
                 looksLikeFractionRate(stated.category, stated.rate)
@@ -1552,9 +1557,7 @@ const baseInputRules: RuleFn[] = [
         (sub) => typeof sub.taxAmount === "number" && Number.isFinite(sub.taxAmount),
       );
       if (statedTaxAmounts.length > 0) {
-        const statedSum = round2(
-          statedTaxAmounts.reduce((sum, sub) => sum + round2(sub.taxAmount!), 0),
-        );
+        const statedSum = sumAmounts(statedTaxAmounts.map(sub => sub.taxAmount!));
         const target =
           typeof declared.taxAmount === "number" && Number.isFinite(declared.taxAmount)
             ? round2(declared.taxAmount)
@@ -1564,7 +1567,8 @@ const baseInputRules: RuleFn[] = [
             rule: "BR-CO-14",
             field: "BT-110",
             severity: "fatal",
-            message: `BR-CO-14 requires the invoice total VAT amount (BT-110) to equal Σ BT-117. The breakdown groups state ${statedSum.toFixed(2)} between them, against a BT-110 of ${target.toFixed(2)} — a difference of ${round2(statedSum - target) > 0 ? "+" : ""}${round2(statedSum - target).toFixed(2)} ${inv.currency}.`,
+            ...compareTotals(inv.currency, "BT-110", declared.taxAmount, statedSum),
+            message: `BR-CO-14 requires the invoice total VAT amount (BT-110) to equal Σ BT-117. The breakdown groups state ${statedSum.toFixed(2)} between them, against a BT-110 of ${target.toFixed(2)} — a difference of ${round2(target - statedSum) > 0 ? "+" : ""}${round2(target - statedSum).toFixed(2)} ${inv.currency}.`,
             fix: `Add the stated BT-117 of every breakdown group, each rounded to two decimals, and use that as BT-110. VAT is rounded per group and then summed, never computed on the document total.`,
             example: `"declaredTotals": { "taxAmount": ${statedSum.toFixed(2)} }`,
             xpath: "/ubl:Invoice/cac:TaxTotal/cbc:TaxAmount",
@@ -1625,6 +1629,10 @@ const baseInputRules: RuleFn[] = [
       schemeField: `BT-${number}`,
       path: string,
     ) => {
+      if (cii) {
+        const role = who === "seller" ? "Seller" : "Buyer";
+        path = `/rsm:CrossIndustryInvoice/rsm:SupplyChainTradeTransaction/ram:ApplicableHeaderTradeAgreement/ram:${role}TradeParty/ram:URIUniversalCommunication/ram:URIID`;
+      }
       const addr = party?.electronicAddress;
       if (!addr && !relevant) return;
       if (relevant && (!addr || blank(addr.value))) {
@@ -1633,14 +1641,17 @@ const baseInputRules: RuleFn[] = [
           field,
           severity,
           message: `The ${who} electronic address (${field}) must be provided. This is the routing identifier a Peppol access point uses to deliver the document — a postal address and an email are not substitutes, and without it the invoice cannot be addressed on the network.`,
-          fix: `Set ${who}.electronicAddress to the participant identifier and its scheme, e.g. scheme "9930" (German VAT ID) or "0204" (Leitweg-ID). The full list is the Peppol EAS code list (ISO 6523 ICD).`,
+          fix: `Confirm the ${who}’s registered electronic address and scheme. Save both in the ${who} record and export again. ` +
+            (cii ? "In CII, use URIID with schemeID inside URIUniversalCommunication." :
+             inv.declaredTotals?.syntax === "ubl" ? "In UBL, put EndpointID with schemeID before PartyIdentification and PartyName in the party record." :
+             `Set ${who}.electronicAddress with schemeId and value.`),
           example: `"electronicAddress": { "schemeId": "9930", "value": "DE123456789" }`,
           xpath: path,
           docsUrl: `${DOCS}/${rule}`,
         });
         return;
       }
-      if (addr && blank(addr.schemeId)) {
+      if (!cii && addr && blank(addr.schemeId)) {
         out.push({
           rule: schemeRule,
           field: schemeField,
@@ -1713,7 +1724,10 @@ const baseInputRules: RuleFn[] = [
   },
 
   // BR-61: credit-transfer payment means require an account identifier.
-  (inv) => {
+  (inv, ctx) => {
+    // UBL checks the transfer, CII checks the account if present and
+    // CII-SR-470 handles a missing account. Keep their identifiers distinct.
+    if (ctx?.document && (isPeppol(inv) || isXr3Document(inv, ctx))) return null;
     const payment = inv.payment;
     if (!payment || blank(payment.meansCode)) return null;
     const creditTransfer = ["30", "58"].includes(payment.meansCode.trim());
@@ -1853,7 +1867,7 @@ const baseInputRules: RuleFn[] = [
         supported.includes(t.entry.vatCategory),
       );
     if (!taxed || !inv.seller) return null;
-    if (sellerTaxIdentified(inv.seller)) return null;
+    if (sellerTaxIdentified(inv.seller, ctx)) return null;
     // Element existence, matching both the official test (which asks only
     // whether cac:TaxRepresentativeParty is there) and this build's generator,
     // which emits the group on the same bare truthiness. BR-56 and BR-19 are
@@ -1990,13 +2004,20 @@ function notAnInvoiceObject(inv: unknown): TeachingError | null {
   };
 }
 
+export interface InputValidationOptions {
+  /** Intended XML output. Peppol supports both syntaxes, whose local rules can differ. */
+  syntax?: "ubl" | "cii";
+}
+
 /**
  * Every rule over one input: the findings `validateInput` sorts into errors,
  * warnings and information, in rule order. Accepts business facts as
  * `validateInput` does.
  */
-export function runInputRules(input: InvoiceInput | InvoiceFacts): TeachingError[] {
-  return evaluate(input);
+export function runInputRules(input: InvoiceInput | InvoiceFacts): TeachingError[];
+export function runInputRules(input: InvoiceInput | InvoiceFacts, options?: InputValidationOptions): TeachingError[];
+export function runInputRules(input: InvoiceInput | InvoiceFacts, options?: InputValidationOptions): TeachingError[] {
+  return evaluate(input, undefined, options?.syntax);
 }
 
 /** Internal entry point for validate(). Never trust a JSON property to enable an XML extension. */
@@ -2004,7 +2025,7 @@ export function runDocumentRules(input: InvoiceInput, document: NonNullable<Rule
   return evaluate(input, document);
 }
 
-function evaluate(input: InvoiceInput | InvoiceFacts, document?: RuleContext["document"]): TeachingError[] {
+function evaluate(input: InvoiceInput | InvoiceFacts, document?: RuleContext["document"], syntax?: RuleContext["syntax"]): TeachingError[] {
   const notAnObject = notAnInvoiceObject(input);
   if (notAnObject) return [notAnObject];
   // Business facts first (0.14.0). A `vatScenario` stands for codes, and so
@@ -2049,8 +2070,39 @@ function evaluate(input: InvoiceInput | InvoiceFacts, document?: RuleContext["do
   // `makeRuleContext` records the throw instead of propagating it, so a rule
   // that swallows the defect still swallows it and the one rule that does not
   // still raises it, at the point in the run where it always did.
-  const context = { ...makeRuleContext(inv), document };
+  // A selection left over from a different profile in an editor cannot
+  // change the binding of a fixed-syntax invoice. Imported XML always
+  // uses the source tree. Only core and Peppol offer both generators.
+  const targetSyntax: RuleContext["syntax"] = document ? undefined :
+    inv.profile === "xrechnung-ubl" ? "ubl" :
+    inv.profile === "xrechnung-cii" || inv.profile === "facturx-en16931" ? "cii" : syntax;
+  const context = { ...makeRuleContext(inv), document, syntax: targetSyntax };
   run(inputRules, inv, context);
+  // A syntax-neutral Peppol model can also be written as CII. Only check
+  // German domestic UBL requirements when the caller selected that output.
+  // XML readers always check their original tree, never a regenerated copy.
+  if (!document && targetSyntax === "ubl" && inv.profile === "peppol-bis-3" &&
+      typeof inv.seller?.address?.countryCode === "string" && inv.seller.address.countryCode.trim().toUpperCase() === "DE" &&
+      typeof inv.buyer?.address?.countryCode === "string" && inv.buyer.address.countryCode.trim().toUpperCase() === "DE" &&
+      !typeError && !out.some(f => f.severity === "fatal")) {
+    try {
+      const root = parseXml(generateXRechnungUBL(inv, { indent: "" }));
+      peppolUblHeader(root, (rule, field, message, fix) => {
+        out.push({rule, field, severity: "fatal", message, fix, docsUrl: `${DOCS}/${rule}`});
+      });
+    } catch (error) {
+      // A rejected value must never turn validation into an exception or
+      // put the submitted XML in the response.
+      if (error instanceof TypeError || error instanceof RangeError) typeError = error;
+      else if (error instanceof ParseError) out.push({
+        rule: "ATW-XSD-UBL-STRUCTURE", field: [], severity: "fatal",
+        message: "The generated UBL file could not be read for the German domestic checks.",
+        fix: "Check the size of attachments and remove any invalid XML characters before exporting again.",
+        docsUrl: `${DOCS}/ATW-XSD-UBL-STRUCTURE`,
+      });
+      else throw error;
+    }
+  }
   if (document) for (const finding of documentRules(inv, document.root, context)) out.push(finding);
   if (document && (isXrExtension(inv, context) || isXrCvd(inv, context))) {
     const overrides = new Map(isXrExtension(inv, context) ? [
@@ -2075,6 +2127,14 @@ function evaluate(input: InvoiceInput | InvoiceFacts, document?: RuleContext["do
       fix: "Check the invoice object against the InvoiceInput type, for example by building it in TypeScript. A value parsed from JSON or a form is the usual cause: \"19\" where 19 is expected, or a number where text is.",
       docsUrl: LIMITS_DOCS,
     });
+  }
+  // Currency conflicts make even a numerically sound delta misleading.
+  // Invalid numbers can also cause a fallback total to replace a summand.
+  // Keep the diagnostics but withhold machine-readable amounts until recheck.
+  if (out.some(f => f.correction) && (unsafeOperands(inv, out) || (document && ambiguousSource(document.root, inv)))) {
+    withholdAmounts(out);
+  } else if (out.some(f=>f.correction)) {
+    reviewDependencies(inv, out, !!document && !document.root.children.some(n=>n.local==="PrepaidPayment"), document?.root);
   }
   return out;
 }

@@ -6,6 +6,7 @@ import {
   formatNumber,
   formatQuantity,
   formatPrice,
+  formatPriceDiscount,
 } from "./totals.js";
 import { document, el, group, groupAlways, type XmlNode } from "./xml.js";
 import { taxPointCodeToCii } from "./cii-tax-point-code.js";
@@ -295,7 +296,7 @@ function allowanceChargeNode(
     indicatorNode("ram:ChargeIndicator", isCharge),
     entry.percentage === undefined
       ? null
-      : el("ram:CalculationPercent", formatNumber(entry.percentage)),
+      : el("ram:CalculationPercent", formatPrice(entry.percentage)),
     entry.baseAmount === undefined
       ? null
       : el("ram:BasisAmount", formatAmount(entry.baseAmount)),
@@ -493,9 +494,7 @@ export function generateCii(
                 // BT-147, the discount off that price.
                 el(
                   "ram:ActualAmount",
-                  formatPrice(
-                    line.priceDiscount ?? line.grossUnitPrice - line.unitPrice,
-                  ),
+                  formatPriceDiscount(line.grossUnitPrice, line.unitPrice, line.priceDiscount),
                 ),
               ]),
             ]),

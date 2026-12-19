@@ -1,3 +1,4 @@
+import { compareTotals } from "./amount-correction.js";
 import { round2 } from "./totals.js";
 import {
   ALLOWANCE_REASON_CODES,
@@ -21,7 +22,7 @@ import {
   totalsOutcomeOf,
   usesCategoryAnywhere,
 } from "./rule-kit.js";
-import type { RuleFn, TaggedAllowanceCharge } from "./rule-kit.js";
+import type { RuleContext, RuleFn, TaggedAllowanceCharge } from "./rule-kit.js";
 import type {
   BusinessTerm,
   InvoiceInput,
@@ -208,7 +209,7 @@ interface CategorySpec {
   /** Prose form of the identifiers `-03` / `-04` demand. */
   requires: string;
   /** True when the invoice satisfies the identifier requirement. */
-  satisfied: (inv: InvoiceInput) => boolean;
+  satisfied: (inv: InvoiceInput, ctx?: RuleContext) => boolean;
   identityFields: BusinessTerm[];
   /** Why *this* category needs those identifiers and not others. */
   identityWhy: string;
@@ -220,8 +221,8 @@ interface CategorySpec {
   rateWhy: string;
 }
 
-const sellerVatOrTaxNumberOrRep = (inv: InvoiceInput): boolean =>
-  (inv.seller ? sellerTaxIdentified(inv.seller) : false) ||
+const sellerVatOrTaxNumberOrRep = (inv: InvoiceInput, ctx?: RuleContext): boolean =>
+  (inv.seller ? sellerTaxIdentified(inv.seller, ctx) : false) ||
   !blank(inv.taxRepresentative?.vatId);
 
 const sellerVatOrRep = (inv: InvoiceInput): boolean =>
@@ -279,7 +280,7 @@ const CATEGORY_SPECS: CategorySpec[] = [
   {
     category: "AE",
     requires: `${SELLER_IDENTIFIERS}, and the buyer VAT identifier (BT-48) and/or the buyer legal registration identifier (BT-47)`,
-    satisfied: (inv) => sellerVatOrTaxNumberOrRep(inv) && buyerIdentified(inv),
+    satisfied: (inv, ctx) => sellerVatOrTaxNumberOrRep(inv, ctx) && buyerIdentified(inv),
     identityFields: ["BT-31", "BT-48"],
     identityWhy:
       "Reverse charge moves the VAT liability to the buyer, who self-assesses it. A document level adjustment in category AE changes the base they self-assess on, so both ends of the transfer have to be identifiable: yours for the output side that reports zero, theirs for the input side that reports the tax. This is the only allowance/charge family that constrains the buyer as well as the seller.",
@@ -676,8 +677,9 @@ export const allowanceChargeRules: RuleFn[] = [
           rule,
           field,
           severity: "fatal",
+          ...compareTotals(inv.currency, field, declaredValue, computedValue),
           message: `${rule} requires ${field} to equal Σ ${term}, the sum of the ${group} amounts on the document. You declared ${round2(declaredValue).toFixed(2)} for ${field}, but the ${count === 1 ? "single entry" : `${count} entries`} in ${key === "allowanceTotalAmount" ? "allowances" : "charges"} sum to ${computedValue.toFixed(2)} — a difference of ${delta > 0 ? "+" : ""}${delta.toFixed(2)} ${inv.currency}. ${why}`,
-          fix: `Either correct the ${key === "allowanceTotalAmount" ? "allowances" : "charges"} array so it sums to your declared figure, or drop declaredTotals.${key} and let the library compute it — generation always emits the computed value regardless of what you declare. Sum the *rounded* entry amounts, in that order: EN 16931 rounds each amount to two decimals and then adds.`,
+          fix: "Check the adjustments against your records. Round each amount to two decimals, add them and compare the sum with the stated total. Correct the source and check again.",
           example: `"declaredTotals": { "${key}": ${computedValue.toFixed(2)} }`,
           xpath: `/ubl:Invoice/cac:LegalMonetaryTotal/${element}`,
           docsUrl: page(rule),
@@ -770,7 +772,7 @@ export const allowanceChargeRules: RuleFn[] = [
     for (const spec of CATEGORY_SPECS) {
       const affected = entries.filter((t) => t.entry.vatCategory === spec.category);
       if (affected.length === 0) continue;
-      if (spec.satisfied(inv)) continue;
+      if (spec.satisfied(inv, ctx)) continue;
 
       for (const kind of ["allowance", "charge"] as const) {
         const isCharge = kind === "charge";
@@ -826,9 +828,9 @@ export const allowanceChargeRules: RuleFn[] = [
         fix = `Set ${path}.vatRate to the ${spec.category === "L" ? "IGIC" : "IPSI"} percentage the adjusted supply bears, as a number. Zero is a legal value here — unlike category S — but the term must be present, because a missing rate and a rate of zero are different claims about a tax that is genuinely levied.`;
         example = `"vatCategory": "${spec.category}", "vatRate": ${spec.category === "L" ? 7 : 10}`;
       } else if (spec.rate === "zero") {
-        if (rate === undefined || rate === 0) continue;
+        if (rate === 0 || (rate === undefined && !ctx?.document)) continue;
         requirement = `must be 0 (zero), but it is ${show(rate)}`;
-        fix = `Set ${path}.vatRate to 0, or omit it — this library normalises the rate for category ${spec.category} either way. If you did mean to charge ${show(rate)}% VAT on this ${isCharge ? "charge" : "allowance"}, the category should be S instead, and that will change which breakdown group it nets into.`;
+        fix = ctx?.document ? "Check the category and include a zero VAT rate on this adjustment." : `Set ${path}.vatRate to 0, or omit it — this library normalises the rate for category ${spec.category} either way. If you did mean to charge ${show(rate)}% VAT on this ${isCharge ? "charge" : "allowance"}, the category should be S instead, and that will change which breakdown group it nets into.`;
         example = `"vatCategory": "${spec.category}", "vatRate": 0`;
       } else {
         if (rate === undefined) continue;

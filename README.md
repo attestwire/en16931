@@ -1,8 +1,49 @@
 # @attestwire/en16931
 
-**Upgrading to 1.22?** Run `validate(xml)` locally for free before you send the invoice. Earlier versions could miss contact or address details on German Peppol UBL invoices, repeated payment references and lowercase currency codes on XRechnung amounts. [See the misses and rerun the benchmark](https://attestwire.com/accuracy).
+**Upgrading to 1.23?** Recheck a sample of your exports locally before switching production. Earlier versions could accept German Peppol invoices without the seller’s contact phone number. Stricter VAT and XML checks can also change results. Review any new failures before sending. [See the benchmark and its limits](https://attestwire.com/accuracy).
+
+**Checking a correction?** On a matched recheck, read `comparison.warnings` for resolved, remaining and new warnings. The main comparison lists blocking errors. A pass can still need review.
 
 **Why did KoSIT accept an unknown unit?** XRechnung 3.0.2 treats BR-CL-23 as a warning. Strict mode blocks an unknown unit so you can correct it before billing. For a closer comparison, use `validate(xml, { mode: "kosit" })` and correct the unit before sending. Neither mode confirms buyer acceptance.
+
+**Check a folder without writing a script.** Find issues before sending. This free local command scans XML and PDF files in the folder and its subfolders. npm may contact its registry to install the package. Both text and JSON can show file paths and amounts. Use neutral filenames and share results only with approved readers.
+
+```sh
+npx @attestwire/en16931 --review ./drafts
+```
+
+HOLD means resolve the issue and recheck. REVIEW means confirm the order, buyer instructions and payments before sending. Add `--json` for an agent. A zero exit code means no blocking errors under the chosen policy. Read warnings and compare against the order, payment ledger and buyer instructions. Use `--fail-on warning` to stop on warnings too.
+
+**Check a buyer’s instructions without writing code.** Save verified values for one draft in a local JSON file such as `records.json`. Use a single object with unique field names. For example, replace these sample values with the dates in the signed records.
+
+```json
+{"deliveryDate":"2026-04-07","dueDate":"2026-05-07"}
+```
+
+Run `npx @attestwire/en16931 --review --facts records.json draft.xml` on one UTF-8 XML file. Only the fields you supply are compared. If a supplied field is missing, ambiguous or different in the draft, the command returns 1. An unusable records file returns 2. Only include facts you can verify.
+
+**Review a draft before sending.** A file can pass the format checks and still have the wrong quantity, tax or buyer reference. Run this local check with Node.js from the folder containing your XML file.
+
+```js
+import { readFile } from 'node:fs/promises'
+import { reviewDraft } from '@attestwire/en16931'
+const xml = await readFile('invoice.xml', 'utf8')
+const review = reviewDraft(xml)
+console.log(JSON.stringify(review, null, 2))
+```
+
+`hold` means stop and resolve the issue. `review` still needs a person to confirm the records. The result groups repeated VAT findings and includes warnings and advisories. If `truncated` is true, use `validate(xml)` locally for all findings. Pass `{ unresolved: true }` for known disputes. Use `{ includeAmounts: true }` only if the reader may see amounts. The full validation result contains invoice data.
+
+**Did the buyer reject a file that passed?** A valid reference can still belong to the wrong order. Check the export against the buyer’s verified instructions locally.
+
+```js
+import { compareSourceFacts } from '@attestwire/en16931'
+const comparison = compareSourceFacts(xml, { buyerReference: verifiedReference })
+console.log(comparison.checks.buyerReference)
+```
+
+To check these facts during draft review, use `reviewDraft(xml, { facts: { buyerReference: verifiedReference } })`. Supply XML text and verified facts only. Pass `buyerReference`, `orderReference`, `paymentReference` and `sellerTelephone` as strings. For a credit against one invoice, set `precedingInvoiceReference` to the original invoice number from your ledger. Use a string to keep any leading zeros. If the draft cites several invoices, review them separately. Use verified `deliveryDate` and `dueDate` values in YYYY-MM-DD format. For `buyerEndpoint`, supply an object with `schemeId` and `value`. For a second VAT currency, pass `accountingVat` with `currency` and `amount` as strings from the approved conversion voucher. A match covers only those fields. If `compareSourceFacts` returns `matches: false`, pause even when validation passes. Verify the discrepancy with the source owner and recheck the export. Confirm disputed amounts with the source records before sending. The result omits the values and cannot confirm acceptance.
+
 
 [![CI](https://github.com/attestwire/en16931/actions/workflows/ci.yml/badge.svg)](https://github.com/attestwire/en16931/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/@attestwire/en16931.svg)](https://www.npmjs.com/package/@attestwire/en16931)
@@ -12,7 +53,7 @@
 
 **Find out why an invoice failed and what to fix.** Check XML locally with no key, or use managed validation to get rule updates without redeploying. [Try the free browser check](https://attestwire.com/playground?utm_source=npm_readme&utm_campaign=npm_checker#own) to keep your file on your device.
 
-**Check a correction in one command.** With Node.js 22, run `npx -y @attestwire/mcp@1.4.4 --check original.xml corrected.xml` in the folder with your exports. Read `nextAction` for the next fix. The install contacts npm. The checker keeps your files local. Use neutral filenames because shell history and npm logs can retain arguments. [Automate the next check](#check-each-export-automatically).
+**Check a correction in one command.** With Node.js 22, run `npx -y @attestwire/mcp@1.5.0 --check original.xml corrected.xml` in the folder with your exports. Read `nextAction` for the next fix. The install contacts npm. The checker keeps your files local. Use neutral filenames because shell history and npm logs can retain arguments. [Automate the next check](#check-each-export-automatically).
 
 **Working with an AI assistant?** Ask it to explain a rule for free, without sharing an invoice. [Connect Attestwire MCP](https://www.npmjs.com/package/@attestwire/mcp) and try “Explain BR-DE-15 and tell me what to ask the buyer for.” Already have an API key? [Check your setup and allowance](#check-your-setup-and-allowance) without using a document.
 
@@ -161,7 +202,7 @@ The report counts each invoice once. `corrected` counts invoices with earlier bl
 
 ## Check each export automatically
 
-If a buyer returns an invoice, verify your edit before you resend it. Run `npm install @attestwire/en16931@1.22.0` and call the same session for each XML export in order.
+If a buyer returns an invoice, verify your edit before you resend it. Run `npm install @attestwire/en16931@1.23.0` and call the same session for each XML export in order.
 
 ```js
 import { readFileSync } from 'node:fs'
@@ -212,7 +253,7 @@ monitor.track(correctedXml)
 console.table(monitor.report().rules)
 ```
 
-The monitor keeps identifiers, party details, revision fingerprints and counts in memory for up to 250 invoices. Call `clear()` when you finish. Restarting loses the history. For a short-lived agent, compare both exports in one run or replay your own records. For MCP, use `npx -y @attestwire/mcp@1.4.4 --local` and check the server name is `attestwire-local`. Your model or client may still store or send inputs.
+The monitor keeps identifiers, party details, revision fingerprints and counts in memory for up to 250 invoices. Call `clear()` when you finish. Restarting loses the history. For a short-lived agent, compare both exports in one run or replay your own records. For MCP, use `npx -y @attestwire/mcp@1.5.0 --local` and check the server name is `attestwire-local`. Your model or client may still store or send inputs.
 
 **Did the buyer agree?** Follow the [event handler guide](https://github.com/attestwire/en16931/blob/main/adapters/OUTCOMES.md) for Peppol, Stripe, WooCommerce and Shopify. After your server authenticates a live event and matches the sender, account and exact revision, call `monitor.record(correctedXml, source, event, { verified: true, live: true, revisionMatched: true, expectedId })`. Include the topic where required. Use your own records for these checks. Skip uncertain matches. Only explicit Peppol acceptance or rejection counts toward buyer results for corrected invoices. Paid orders are a separate signal. Missing replies stay unknown. Repeated signals for the same provider ID can be suppressed across revisions.
 
@@ -404,11 +445,17 @@ Use strict validation for issuing invoices. To estimate how KoSIT will assess
 an XRechnung 3.0 XML file, choose a mode explicitly. Both verdicts come from one check.
 
 ```js
-import { validate } from '@attestwire/en16931'
-import { readFile } from 'node:fs'
-const result = validate(await readFile('invoice.xml'), { mode: 'kosit' })
-console.log(result.valid, result.verdicts, result.warnings)
+import { validate, deliveryReadiness } from '@attestwire/en16931'
+import { readFile } from 'node:fs/promises'
+const result = validate(await readFile('invoice.xml', 'utf8'), { mode: 'kosit' })
+console.log(result.valid, result.verdicts, result.warnings, deliveryReadiness(result))
 ```
+
+From the command line, run `npx @attestwire/en16931 invoice.xml --mode strict --json`. Each readable file gets a delivery checklist. XRechnung 3.0 XML also gets a KoSIT estimate. Use `--mode kosit` to apply the estimate to the exit code. Add `--fail-on warning` if your build must stop on warnings. Other formats stay strict.
+
+When amounts disagree, look for `finding.correction`. The decimal strings show the invoice amount (`actual`), the calculated amount (`expected`) and `difference` (actual minus expected). Where present, `index` starts at zero. Check the source figures before changing a total. A missing or ambiguous input can prevent a safe comparison. Never post a suggested amount automatically. Check the quantity, price and discounts against the order first. A wrong quantity can make a correct line total look wrong. If `recheckAfter` lists other fields, check those first and run validation again. When all other figures reconcile, `totalsIfConfirmed` can show the resulting VAT, gross total and balance. For a redistribution across rates, `groupVatIfConfirmed` can also show the tax for that group. These are absolute totals. Two rules can flag the same group, so count each change once.
+
+Use `deliveryReadiness(validate(xml))` to see what still needs checking. A buyer address in a file does not prove the buyer can receive that format. Confirm support with your access point. Keep the delivery receipt separate from approval. To record approval locally, [match a verified buyer reply to the invoice](adapters/OUTCOMES.md). A payment event alone cannot establish approval.
 
 Use `mode: 'strict'` to keep strict errors and see the estimate too. Omitting
 the option keeps the existing response. For managed checks import from
@@ -704,9 +751,9 @@ Verification accepts standalone XML or PDF/A-3b with factur-x.xml and an Alterna
 | Factur-X / ZUGFeRD, EN 16931 profile | CII inside a PDF/A-3 | the XML payload | ✅ from the PDF | ✅ |
 | EN 16931 core | UBL 2.1 or CII D16B | ✅ | ✅ | ✅ |
 
-Invoices and credit notes in all of them. 375 rule IDs from the standards (EN 16931
+Invoices and credit notes in all of them. 420 rule IDs from the standards (EN 16931
 core, the XRechnung CIUS and Peppol BIS 3.0, including every `BR-CL-*` code list
-in full), plus 32 findings of the library's own (the `ATW-` ids): input the XML
+in full), plus 34 findings of the library's own (the `ATW-` ids): input the XML
 could not carry faithfully, what a UBL credit note cannot hold, the business
 facts it turns into codes, and a Leitweg-ID, IBAN, BIC, SIREN or SIRET with the
 wrong form or check digits ([Identifier checks](#identifier-checks)). Totals are
@@ -831,6 +878,25 @@ That object is the whole input contract. Keep the `satisfies InvoiceInput`:
 `"xrechnung-ubl"` to `string` and the call no longer compiles. The same object
 feeds both generators: `generateXRechnungUBL(invoice)` returns UBL 2.1 XML, and
 `generateCii({ ...invoice, profile: "xrechnung-cii" })` returns CII.
+
+**Before you export Peppol XML**, choose the format your buyer expects.
+Use `validateInput(invoice, { syntax: "ubl" })` or `{ syntax: "cii" }` to catch
+format-specific problems before you send the file. For example, a German
+domestic UBL invoice may need more contact details. XRechnung and Factur-X
+use the format set by their profile. Check the final XML with `validate(xml)`
+and review warnings before sending. A buyer can still apply additional checks.
+
+When generating from JSON, check any VAT rate with more than two decimal
+places against your ledger. The generator rounds VAT rates to two places,
+which can change the tax amount. Check `result.warnings` for
+`ATW-VAT-RATE-ROUNDED`. A discount percentage can keep more digits.
+
+**Check the delivery address too.** An invoice can pass validation and still
+fail delivery. For Peppol, confirm the registered scheme and address with
+your trading partner. If your export uses email (EM), replace both fields.
+For Finnish scheme `0216`, `ATW-OVT-INVALID` warns when the address does
+not match the OVT format. The offline check cannot confirm registration
+or delivery.
 
 **Need a finished Factur-X or ZUGFeRD PDF?** [Download a sample PDF](https://api.attestwire.com/docs?utm_source=npm_readme&utm_campaign=pdf_preview#facturx-pdf) with fictional data.
 No account required. For your own invoice, send JSON to the optional hosted API
@@ -1867,7 +1933,7 @@ fixed.
 | **CII (D16B) ingestion** | `parseCiiInvoice` reads a `CrossIndustryInvoice` back into the input model — every element the CII generator emits, resolved by namespace URI rather than by prefix, in any element order. Round-tripped over every committed CII fixture: parse then regenerate returns the identical document, and it validates identically. Same hardened XML reader and same security limits as the UBL path. Anything not carried into the model is returned in `unmapped`. |
 | **BT coverage** | BT-1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 146, 147, 148, 149, 150, 151, 152, 153, 154, 155, 156, 157, 158, 159, 160, 161. |
 | **Arithmetic** | BT-131 = quantity × (BT-146 / BT-149) − Σ BT-136 + Σ BT-141; BT-106 = Σ BT-131; BT-107 = Σ BT-92; BT-108 = Σ BT-99; BT-109 = BT-106 − BT-107 + BT-108; the BG-23 taxable amount per (category, rate) group nets document allowances out and charges in; BT-117 from BT-116 × BT-119; BT-110 = Σ BT-117; BT-112 = BT-109 + BT-110; BT-115 = BT-112 − BT-113 + BT-114. Per-line half-up rounding, and sums taken over the rounded values. BT-107 and BT-108 stay separate sums even where the breakdown nets them — that asymmetry is the standard's. |
-| **Rules** | 375 standards-based rule IDs with teaching errors (enumerated below), plus 32 `ATW-` findings of our own (listed at the end of the enumeration) — 407 distinct rule ids. 407 are reachable from caller input; none constrain only the library's own computed arithmetic. Both figures are read off a test run, not typed: `src/rules-invariants.test.ts` fires a battery of deliberately-broken invoices, and every rule id in the source must be either fired by it or named in that file's `ARITHMETIC_INVARIANTS` list with the reason no input can reach it. A rule that is neither fails the suite, so the guard is completeness rather than a number. That list is empty since 0.10.0, and the history of both figures is in the [CHANGELOG](CHANGELOG.md): the 0.9.0 README said 25 such rules, and every one turned out to be reachable from a document read from XML, three of them (BR-45, BR-46, BR-48) once 0.10.0 started checking the breakdown a document states. |
+| **Rules** | 420 standards-based rule IDs with teaching errors (enumerated below), plus 34 `ATW-` findings of our own (listed at the end of the enumeration) — 454 distinct rule ids. 454 are reachable from caller input; none constrain only the library's own computed arithmetic. Both figures are read off a test run, not typed: `src/rules-invariants.test.ts` fires a battery of deliberately-broken invoices, and every rule id in the source must be either fired by it or named in that file's `ARITHMETIC_INVARIANTS` list with the reason no input can reach it. A rule that is neither fails the suite, so the guard is completeness rather than a number. That list is empty since 0.10.0, and the history of both figures is in the [CHANGELOG](CHANGELOG.md): the 0.9.0 README said 25 such rules, and every one turned out to be reachable from a document read from XML, three of them (BR-45, BR-46, BR-48) once 0.10.0 started checking the breakdown a document states. |
 | **KoSIT conformance of the fixtures** | Checked on release against the official validator 1.6.3 / XRechnung 3.0.2 config (build of 2026-08-31) — for UBL: the UBL 2.1 XSD, the EN 16931 schematron and the XRechnung CIUS schematron; for CII: the UN/CEFACT D16B XSD, the EN 16931 CII schematron (1.3.16) and the XRechnung CII schematron (2.6.0). The two UBL credit notes are judged by KoSIT's separate `EN16931 XRechnung (UBL CreditNote)` scenario, against `UBL-CreditNote-2.1.xsd`. Eleven documents, not a parity suite — **recorded 2026-09-24 against engine 0.10.0, `Acceptable: 11 Rejected: 0`**. One of them draws a warning from a European rule that KoSIT itself has marked as broken and replaced; it passes the replacement. None draws an error. (The warning is `CII-SR-475` on the extended CII fixture; the XRechnung configuration lowers it to information and checks `BR-TMP-4` instead. See `scripts/kosit-check.md`, which also records the eight credit-note probes and the two findings the CII run caught first.) Run `./scripts/kosit-check.sh` yourself before relying on it. |
 
 Rules implemented, by family. This list is maintained by hand; the
@@ -1926,6 +1992,8 @@ Rules implemented, by family. This list is maintained by hand; the
   BR-CL-02, -09 or -12.)
 - **VAT identifiers**: `BR-CO-09`, including the Greek `EL` derogation.
 - **Payment**: `BR-49`, `BR-61`.
+- **Peppol checks for Italian sellers** include `IT-R-001`, `IT-R-002`, `IT-R-003`, `IT-R-004`.
+- **Additional document checks** include `CII-SR-455`, `CII-SR-456`, `CII-SR-459`, `CII-SR-460`, `CII-SR-461`, `CII-SR-462`, `CII-SR-463`, `CII-SR-470`, `CII-SR-472`, `CII-SR-473`, `DE-R-001`, `DE-R-002`, `DE-R-003`, `DE-R-004`, `DE-R-005`, `DE-R-006`, `DE-R-008`, `DE-R-014`, `DE-R-015`, `DE-R-016`, `DE-R-018`, `DE-R-022`, `DE-R-030`, `DE-R-031`, `DE-R-023-1`, `DE-R-023-2`, `DE-R-024-1`, `DE-R-024-2`, `DE-R-025-1`, `DE-R-025-2`, `NL-R-003`, `NL-R-009`, `UBL-DT-01`, `UBL-SR-35`, `UBL-SR-36`, `UBL-SR-37`, `UBL-SR-52`, `UBL-SR-54`, `UBL-SR-55`.
 - **XRechnung CIUS**: `BR-DE-1`, `BR-DE-2`, `BR-DE-3`, `BR-DE-4`, `BR-DE-5`,
   `BR-DE-6`, `BR-DE-7`, `BR-DE-8`, `BR-DE-9`, `BR-DE-10`, `BR-DE-11`,
   `BR-DE-14`, `BR-DE-15`, `BR-DE-16`, `BR-DE-17`, `BR-DE-18`, `BR-DE-19`,
@@ -1948,7 +2016,7 @@ Rules implemented, by family. This list is maintained by hand; the
 - **Library limitations and bindings** (`ATW-` prefix, not rules of the
   regulation). Input the XML could not carry faithfully:
   `ATW-INPUT-TYPE`, `ATW-TEXT-NOT-XML`, `ATW-NUMBER-NOT-FINITE`,
-  `ATW-NUMBER-TOO-LARGE`, `ATW-VAT-RATE-OUT-OF-RANGE`,
+  `ATW-NUMBER-TOO-LARGE`, `ATW-VAT-RATE-OUT-OF-RANGE`, `ATW-VAT-RATE-ROUNDED`, `ATW-OVT-INVALID`,
   `ATW-DATE-NOT-A-CALENDAR-DATE`, `ATW-PROFILE-UNKNOWN`,
   `ATW-AMOUNT-OUT-OF-RANGE`. Totals a
   document states but no reader can use: `ATW-DECLARED-TOTAL-NOT-FINITE` and
@@ -2059,7 +2127,7 @@ The list below is what is known to be missing, not a survey of what is.
 
 | Area | Status |
 | --- | --- |
-| **Full schematron parity** | Not reached, and this table is not a complete account of the gap. The build implements a large part of EN 16931 core, the XRechnung CIUS and Peppol BIS Billing 3.0 — 407 rule ids reachable from caller input — and the rows below name the exclusions we know about. They are not exhaustive: four separate coverage gaps were found in the two days before 0.4.0 (the seller half of `BR-AE-02`, `BR-CO-09` on BT-63, `BR-CL-14` on BT-69, and declared-versus-computed checks on BT-131, BT-116 and BT-117), none of which appeared in any earlier version of this list. Nothing in this repository measures coverage against the schematron, so treat an absent row as "not yet noticed", not as "does not exist". `validateInput` is still a fast pre-flight over the JSON input model, **not** an authority — it reads your input, not the XML a receiver will judge, so a document it accepts can in principle still be rejected by KoSIT. For the authoritative verdict, run KoSIT itself: `scripts/kosit-check.sh` shows how. |
+| **Full schematron parity** | Not reached, and this table is not a complete account of the gap. The build implements a large part of EN 16931 core, the XRechnung CIUS and Peppol BIS Billing 3.0 — 454 rule ids reachable from caller input — and the rows below name the exclusions we know about. They are not exhaustive: four separate coverage gaps were found in the two days before 0.4.0 (the seller half of `BR-AE-02`, `BR-CO-09` on BT-63, `BR-CL-14` on BT-69, and declared-versus-computed checks on BT-131, BT-116 and BT-117), none of which appeared in any earlier version of this list. Nothing in this repository measures coverage against the schematron, so treat an absent row as "not yet noticed", not as "does not exist". `validateInput` is still a fast pre-flight over the JSON input model, **not** an authority — it reads your input, not the XML a receiver will judge, so a document it accepts can in principle still be rejected by KoSIT. For the authoritative verdict, run KoSIT itself: `scripts/kosit-check.sh` shows how. |
 | **Amounts above 999,999,999,999.99** | Not representable exactly in a JavaScript number, so not computed: an invoice with any amount or computed total beyond `MAX_MONETARY_AMOUNT` is a fatal `ATW-AMOUNT-OUT-OF-RANGE` finding, and `computeTotals` and the generators throw `AmountRangeError`. EN 16931 itself sets no ceiling. In practice the finding almost always means a unit slip (cents entered as euros) rather than a real invoice that size; a genuine one would need splitting. See [Rounding](#rounding). |
 | **XRechnung Extension and CVD profiles** | `BR-DEX-*` and `BR-DE-CVD-*` apply to customization ids this build does not emit. Received files get the selected checks listed above. |
 | **Rules that cannot be tested mechanically** | `BR-CO-05`, `BR-CO-06`, `BR-CO-07` and `BR-CO-08` require a reason code and a reason text to "indicate the same type of allowance". The reference schematron binds all four to `true()` — the regulator does not test them either. `BR-CO-25` is absent from both the reference schematron and Peppol's, so implementing it would reject documents the authority accepts. |

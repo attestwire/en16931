@@ -1,3 +1,4 @@
+import { withholdAmounts } from "./amount-correction.js";
 /**
  * `validate` — a file in, findings out.
  *
@@ -34,10 +35,11 @@ import {
 } from "./facturx-pdf.js";
 import { CUSTOMIZATION_IDS } from "./generate.js";
 import { CII_NAMESPACES } from "./generate-cii.js";
-import { locateFinding } from "./locate.js";
+import { locateAmount, locateFinding } from "./locate.js";
 import { parseCiiTree } from "./parse-cii.js";
 import { parseUblTree, type ParsedInvoice, type UnmappedElement } from "./parse.js";
 import { schemaError } from "./schema.js";
+import { isIsoDate } from "./rule-kit.js";
 import { runDocumentRules } from "./rules.js";
 import type { BusinessTerm, InvoiceInput, Profile, TeachingError } from "./types.js";
 import { decodeXml, type UndecodableXml } from "./xml-decode.js";
@@ -237,7 +239,7 @@ export function validate(
     const sourcePosition = f.location;
     const { location, xpath } = sourcePosition
       ? { location: sourcePosition, xpath: sourcePosition.exact ? sourcePosition.path : f.xpath }
-      : locateFinding(f.xpath, root, syntax);
+      : (f.correction && locateAmount(f.correction, root, syntax)) ?? locateFinding(f.xpath, root, syntax);
     const out: DocumentFinding = { ...f, location: container === null ? location : { ...location, attachment: container } };
     if (xpath === undefined) delete out.xpath;
     else out.xpath = xpath;
@@ -252,6 +254,8 @@ export function validate(
   const peppol = declared === CUSTOMIZATION_IDS["peppol-bis-3"];
   if (peppol || declared === xr || declared?.startsWith(xr + "#")) {
     const issue = schemaError(root, container);
+    // A duplicate amount may already have been flattened to the first value.
+    if (issue) withholdAmounts(findings);
     // Keep the more specific calendar diagnosis for the same element.
     if (issue && !findings.some(f => f.rule === issue.rule ||
         (f.rule === "ATW-DATE-NOT-A-CALENDAR-DATE" && f.location?.path === issue.location?.path)))
@@ -314,6 +318,52 @@ export function validate(
 
 // ---------------------------------------------------------------------------
 
+// Only relax a calendar finding when the source identifies one unambiguous
+// format-102 date. A parsed ISO value alone can hide malformed source text.
+function ciiCalendarField(root: XmlElement, invoice: InvoiceInput, f: DocumentFinding) {
+  const prior = f.rule === "ATW-DATE-NOT-A-CALENDAR-DATE" && f.field === "BT-26";
+  const period = f.rule === "BR-29" && (f.field === "BT-73" || f.field === "BT-74");
+  const delivery = f.rule === "ATW-DATE-NOT-A-CALENDAR-DATE" && f.field === "BT-72";
+  if (!prior && !period && !delivery) return;
+  if (prior && invoice.precedingInvoices?.length !== 1) return;
+  const { rsm, ram, udt, qdt } = CII_NAMESPACES;
+  const one = (node: XmlElement | undefined, ns: string, local: string) => {
+    const matches = node?.children.filter(c => c.namespace === ns && c.local === local);
+    return matches?.length === 1 ? matches[0] : undefined;
+  };
+  const transaction = one(root, rsm, "SupplyChainTradeTransaction");
+  const settlement = one(transaction, ram, "ApplicableHeaderTradeSettlement");
+  const group = delivery
+    ? one(one(transaction, ram, "ApplicableHeaderTradeDelivery"), ram, "ActualDeliverySupplyChainEvent")
+    : one(settlement, ram, prior ? "InvoiceReferencedDocument" : "BillingSpecifiedPeriod");
+  const read = (name: string, iso: string | undefined) => {
+    const node = one(one(group, ram, name), prior ? qdt : udt, "DateTimeString");
+    if (!node || node.children.length || attr(node, "format") !== "102" ||
+        !/^(?!00)\d{4}(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])$/.test(node.text) ||
+        iso?.replace(/-/g, "") !== node.text) return;
+    return iso;
+  };
+  if (delivery) {
+    const iso = read("OccurrenceDateTime", invoice.deliveryDate);
+    if (iso && !isIsoDate(iso)) return { label: "delivery date" };
+    return;
+  }
+  if (prior) {
+    const iso = read("FormattedIssueDateTime", invoice.precedingInvoices?.[0]?.issueDate);
+    if (iso && !isIsoDate(iso)) return { label: "issue date of the preceding invoice" };
+    return;
+  }
+  // CII BR-29 still rejects a reversed range even if one day is impossible.
+  // Require an ordered pair and a real calendar day at the other endpoint.
+  const start = read("StartDateTime", invoice.invoicingPeriod?.startDate);
+  const end = read("EndDateTime", invoice.invoicingPeriod?.endDate);
+  if (!start || !end || start > end) return;
+  const first = f.field === "BT-73";
+  const iso = first ? start : end;
+  if (!isIsoDate(iso) && isIsoDate(first ? end : start))
+    return { label: first ? "billing period start date" : "billing period end date" };
+}
+
 // XRechnung 3.0.2, scenarios.xml and CII-DT-097. Keep strict findings
 // intact unless the caller explicitly selects the compatibility estimate.
 function assess(findings: DocumentFinding[], mode: "strict" | "kosit", root: XmlElement,
@@ -327,6 +377,7 @@ function assess(findings: DocumentFinding[], mode: "strict" | "kosit", root: Xml
   const reasons = new Set<string>();
   let kositAccepted = true;
   let blockingDate = "";
+  let missingBreakdown = "";
   for (const f of findings) {
     if (f.severity !== "fatal") continue;
     let reason = "";
@@ -365,13 +416,31 @@ function assess(findings: DocumentFinding[], mode: "strict" | "kosit", root: Xml
         }
       }
     }
+    if (syntax === "cii" && !reason) {
+      const field = ciiCalendarField(root, invoice, f);
+      if (field) {
+        reason = (f.shortMessage ?? "Check the " + field.label + ".") +
+          " Strict validation rejects this date. KoSIT can accept the eight digits even when the day does not exist.";
+        f.message = reason;
+        f.fix = "Confirm the " + field.label + " on the original invoice and enter it as YYYYMMDD.";
+      }
+    }
+    if (syntax === "cii" && f.rule === "BR-S-01" &&
+        invoice.lines.filter(line => line.vatCategory === "S").length >= 2 &&
+        !invoice.declaredTotals?.subtotals?.some(group => group.category === "S")) {
+      // KoSIT 1.6.3 / CII BR-S-01 sums line and header counts. Do not
+      // silently approve a missing VAT group on the strength of that count.
+      missingBreakdown = "The standard-rate VAT breakdown is missing. KoSIT can count two standard-rated lines and overlook the missing group. Both Attestwire modes still require it, even when the total is zero.";
+      f.message = missingBreakdown;
+    }
     if (!reason) { kositAccepted = false; continue; }
     if (reasons.size < 5) reasons.add(reason);
-    if (f.rule !== "ATW-DATE-NOT-A-CALENDAR-DATE") f.message = reason + " " + f.message;
+    if (f.message !== reason) f.message = reason + " " + f.message;
     if (mode === "kosit") f.severity = "warning";
   }
+  if (missingBreakdown) reasons.add(missingBreakdown);
   if (blockingDate) reasons.add(blockingDate);
-  else if (reasons.size && !kositAccepted) reasons.add("Other errors still block acceptance.");
+  else if (!missingBreakdown && reasons.size && !kositAccepted) reasons.add("Other errors still block acceptance.");
   return { mode, strictValid, kositAccepted, configuration,
     explanation: reasons.size ? [...reasons].join(" ") : "The strict verdict and the KoSIT estimate agree." };
 }

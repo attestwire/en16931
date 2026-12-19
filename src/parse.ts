@@ -33,6 +33,7 @@ import {
   parseXsDecimal,
   set,
   TreeReader,
+  trimXmlSpace,
   type UnmappedElement,
 } from "./xml-reader.js";
 import {
@@ -40,6 +41,7 @@ import {
   noteLexicalPrecision,
   readDeclaredTotal,
   readDeclaredTotalValue,
+  readSettlementAmounts,
   TAX_AMOUNT_ACCOUNTING_TERM,
   TAX_AMOUNT_TERM,
 } from "./declared-totals.js";
@@ -304,9 +306,11 @@ function readParty(
     const companyId = r.cbc(taxScheme, "CompanyID");
     const scheme = r.cac(taxScheme, "TaxScheme");
     const schemeId = scheme ? r.cbc(scheme, "ID") : undefined;
-    if (schemeId === "VAT") {
+    // The UBL VAT binding compares normalize-space(upper-case(ID)).
+    const normalized = schemeId?.replace(/[ \t\n\r]+/g, " ").replace(/^ | $/g, "").toUpperCase();
+    if (normalized === "VAT") {
       set(party, "vatId", companyId);
-    } else if (schemeId === "FC") {
+    } else if (normalized === "FC") {
       set(party, "taxRegistrationId", companyId);
     } else {
       r.note(
@@ -344,10 +348,16 @@ function readParty(
   return result;
 }
 
-function readPeriod(r: Reader, el: XmlElement): InvoicingPeriod {
+function readPeriod(r: Reader, el: XmlElement, profile: Profile): InvoicingPeriod {
   const period: InvoicingPeriod = {};
-  set(period, "startDate", r.cbc(el, "StartDate"));
-  set(period, "endDate", r.cbc(el, "EndDate"));
+  // xs:date collapses XML whitespace. Peppol F001 also counts the raw
+  // characters, so retain its lexical form for the length check.
+  const date = (name: string) => {
+    const raw = r.cbc(el, name);
+    return raw === undefined || profile === "peppol-bis-3" ? raw : trimXmlSpace(raw);
+  };
+  set(period, "startDate", date("StartDate"));
+  set(period, "endDate", date("EndDate"));
   set(period, "descriptionCode", r.cbc(el, "DescriptionCode"));
   return period;
 }
@@ -413,6 +423,7 @@ function readLine(
   r: Reader,
   el: XmlElement,
   quantityElement: string,
+  profile: Profile,
 ): ReadLineResult {
   // BT-129 is cbc:InvoicedQuantity on an invoice line and cbc:CreditedQuantity
   // on a credit-note line. Reading the wrong one would leave the quantity at 0
@@ -465,7 +476,7 @@ function readLine(
   set(line, "buyerAccountingReference", r.cbc(el, "AccountingCost"));
 
   const period = r.cac(el, "InvoicePeriod");
-  if (period) line.period = readPeriod(r, period);
+  if (period) line.period = readPeriod(r, period, profile);
 
   const orderLine = r.cac(el, "OrderLineReference");
   if (orderLine) set(line, "orderLineReference", r.cbc(orderLine, "LineID"));
@@ -721,7 +732,7 @@ export function parseUblTree(root: XmlElement): ParsedInvoice {
   }
 
   const period = r.cac(root, "InvoicePeriod");
-  if (period) invoice.invoicingPeriod = readPeriod(r, period);
+  if (period) invoice.invoicingPeriod = readPeriod(r, period, profile);
 
   const orderReference = r.cac(root, "OrderReference");
   if (orderReference) {
@@ -1099,8 +1110,7 @@ export function parseUblTree(root: XmlElement): ParsedInvoice {
     );
   }
   if (monetaryTotal) {
-    set(invoice, "paidAmount", r.num(monetaryTotal, "PrepaidAmount"));
-    set(invoice, "roundingAmount", r.num(monetaryTotal, "PayableRoundingAmount"));
+    readSettlementAmounts(r, monetaryTotal, "ubl", CBC, invoice, defects, overPrecise);
   }
   if (defects.length > 0) declared.defects = defects;
   if (Object.keys(declared).length > 0) invoice.declaredTotals = declared;
@@ -1108,7 +1118,7 @@ export function parseUblTree(root: XmlElement): ParsedInvoice {
   const readLines = r
     .cacAll(root, creditNote ? "CreditNoteLine" : "InvoiceLine")
     .map((line) =>
-      readLine(r, line, creditNote ? "CreditedQuantity" : "InvoicedQuantity"),
+      readLine(r, line, creditNote ? "CreditedQuantity" : "InvoicedQuantity", profile),
     );
   invoice.lines = readLines.map((read) => read.line);
   if (readLines.some((read) => read.declaredNetAmount !== undefined)) {

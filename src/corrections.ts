@@ -1,9 +1,11 @@
+import { compareSourceFacts, type SourceFacts } from "./source-facts.js";
 import {validate, type DocumentValidation, type DocumentFinding} from "./validate.js";
+import { deliveryReadiness } from "./outcome.js";
 import type {Party} from "./types.js";
 
 type Input = string | Uint8Array | ArrayBuffer;
 type Failure = "unreadable" | "identity_missing";
-type Snapshot = {key: string; scope: string; errors: Map<string,number>};
+type Snapshot = {key: string; scope: string; errors: Map<string,number>; warnings: Map<string,number>};
 type Read = Snapshot | {reason: Failure;valid:boolean};
 
 function party(p: Party) {
@@ -25,7 +27,21 @@ function snapshot(result: DocumentValidation): Read {
   if (key.length + scope.length > 4096) return {reason:"identity_missing",valid:result.valid};
   const errors = new Map<string,number>();
   for (const {rule} of result.errors) errors.set(rule,(errors.get(rule) ?? 0)+1);
-  return {key,scope,errors};
+  const warnings = new Map<string,number>();
+  for (const {rule} of result.warnings) warnings.set(rule,(warnings.get(rule) ?? 0)+1);
+  return {key,scope,errors,warnings};
+}
+
+type Changes = {resolved:string[]; remaining:string[]; newIssues:string[]};
+
+function changes(previous:Map<string,number>, current:Map<string,number>): Changes {
+  const result: Changes = {resolved:[],remaining:[],newIssues:[]};
+  for (const id of new Set([...previous.keys(),...current.keys()])) {
+    const a = previous.get(id) ?? 0, b = current.get(id) ?? 0;
+    for (let n=0;n<Math.max(a,b);n++)
+      (n>=a ? result.newIssues : n>=b ? result.resolved : result.remaining).push(id);
+  }
+  return result;
 }
 
 export interface InvoiceComparison {
@@ -36,6 +52,8 @@ export interface InvoiceComparison {
   resolved: string[];
   remaining: string[];
   newIssues: string[];
+  /** Matched exports only. Warning counts do not change the blocking verdict. */
+  warnings?: Changes;
   recipientAcceptance: "unknown";
   nextAction: string;
 }
@@ -60,18 +78,15 @@ function compare(previous: Read, current: Read): InvoiceComparison {
     return result;
   }
   result.comparable = true;
-  for (const id of new Set([...previous.errors.keys(),...current.errors.keys()])) {
-    const a = previous.errors.get(id) ?? 0, b = current.errors.get(id) ?? 0;
-    for (let n=0;n<Math.max(a,b);n++)
-      (n>=a ? result.newIssues : n>=b ? result.resolved : result.remaining).push(id);
-  }
+  Object.assign(result,changes(previous.errors,current.errors));
+  result.warnings=changes(previous.warnings,current.warnings);
   result.nextAction = result.currentValid ?
     "No blocking errors remain. Review any warnings and check the buyer’s reply for acceptance." :
     "Run validate on the latest export. Follow the first error’s fix in your invoicing software, export again and recheck.";
   return result;
 }
 
-/** Compare strict blocking rule counts. An occurrence dropping out does not prove a specific line was fixed. */
+/** Compare blocking and warning rule counts separately. An occurrence dropping out does not prove a specific line was fixed. */
 export function compareInvoices(previous: Input,current: Input): InvoiceComparison {
   return compare(snapshot(validate(previous)),snapshot(validate(current)));
 }
@@ -101,13 +116,17 @@ function prevention(rule: string) {
     case "BR-CO-13": return "Check that the total before VAT includes all invoice charges and deducts all invoice allowances.";
     case "BR-CO-14": return "Add the VAT amounts for each category and compare the sum with the invoice VAT total.";
     case "BR-CO-15": return "Check that the export states VAT once in the invoice currency and adds it to the total before VAT.";
-    case "BR-CO-16": return "Check the amount due against the total including VAT, less prepayments, plus any rounding adjustment.";
+    case "BR-CO-16": return "Check the payment ledger first. If a deposit is disputed, wait for proof. Compare the amount due with the total including VAT less prepayments plus rounding.";
+    case "ATW-CREDIT-NOTE-NEGATIVE-AMOUNTS": return "Confirm the direction of the credit and any amount already applied before changing signs.";
+    case "ATW-CREDIT-NOTE-NO-PRECEDING-INVOICE": return "If the buyer needs the original invoice number, wait for a verified match. Never guess from nearby invoice numbers.";
+    case "BR-DE-TMP-32": return "Confirm the actual delivery date or service period with the source record.";
+    case "BR-S-08": return "Group the lines, charges and discounts by VAT rate. Check the taxable amount for each group.";
     case "BR-S-09":
     case "BR-CO-17": return "Check the VAT calculation and rounding for each taxable subtotal.";
     case "BR-DE-1": return "Include the agreed payment instructions in the invoice.";
     case "BR-DE-2":
+    case "BR-DE-6": return "Ask the seller for a verified contact phone number. Save it in the seller record and export again.";
     case "BR-DE-5":
-    case "BR-DE-6":
     case "BR-DE-7": return "Include the seller’s contact name, phone number and email address so the buyer can ask about the invoice.";
     case "BR-DE-3":
     case "BR-DE-4": return "Save the seller’s city and postal code in the business address.";
@@ -119,11 +138,60 @@ function prevention(rule: string) {
     case "BR-DE-19": return "Confirm the IBAN against the seller’s verified payment instructions before exporting again.";
     case "ATW-XSD-CII-SEQUENCE":
     case "ATW-XSD-UBL-STRUCTURE": return "Check the XML line in the finding. Verify the element’s parent, position and required attributes in your export template.";
+    case "DE-R-001": return "Confirm how the buyer should pay and add PaymentMeans to the German domestic invoice.";
+    case "DE-R-023-1": return "Check the receiving account and include PayeeFinancialAccount in each transfer.";
+    case "DE-R-024-1": return "Verify that payment is by card and include masked card details in CardAccount.";
+    case "DE-R-025-1": return "Check the signed mandate and add PaymentMandate to the direct debit.";
+    case "DE-R-023-2":
+    case "DE-R-024-2":
+    case "DE-R-025-2": return "Confirm the payment method before removing any conflicting payment details.";
+    case "DE-R-030": return "Add the verified SEPA creditor identifier to the seller or payee record.";
+    case "DE-R-031": return "Confirm the payer account on the mandate and include PayerFinancialAccount/ID.";
+    case "CII-SR-461": return "Include the VAT point date in only one header VAT breakdown.";
+    case "CII-SR-462": return "Confirm the VAT point event and use one DueDateTypeCode value throughout.";
+    case "CII-SR-463": return "Include ChargeIndicator with true for a charge or false for an allowance.";
+    case "CII-SR-472": return "Split adjustments by VAT category and keep one VAT group per adjustment.";
+    case "CII-SR-473": return "Keep one ActualAmount per adjustment.";
+    case "CII-SR-469": return "Confirm the payment reference and keep at most one PaymentReference in the settlement.";
+    case "CII-SR-470": return "Verify each payee account and include IBANID or ProprietaryID on every transfer.";
+    case "IT-R-001": return "Confirm the seller’s tax registration number. Use 11 to 16 uppercase letters or digits.";
+    case "IT-R-002": return "Add the street and building number to the first line of the seller’s address.";
+    case "IT-R-003": return "Add the city to the seller’s address.";
+    case "IT-R-004": return "Add the postcode to the seller’s address.";
+    case "NL-R-003": return "Check the seller’s registration. Use scheme 0106 for a KVK number or 0190 for an OIN.";
+    case "NL-R-009": return "Add the buyer’s purchase order number to the header so the buyer can match the order line.";
+    case "UBL-DT-07": return "Add the original file name and extension to the attachment’s filename attribute.";
+    case "UBL-DT-01": return "Export monetary amounts with up to two decimal places and no trailing spaces. Keep full precision on unit prices.";
+    case "UBL-SR-16": return "Keep only the identifier agreed with the buyer.";
+    case "UBL-SR-20": return "Keep one payee identifier. A separate SEPA creditor identifier is allowed.";
+    case "UBL-SR-34": return "Combine the notes for this line into one Note.";
+    case "UBL-SR-35": return "Keep the matching purchase order line ID. Split the charge if it covers separate order lines.";
+    case "UBL-SR-36": return "Keep one billing period per line. Put charges for separate periods on separate lines.";
+    case "UBL-SR-37": return "Show one total discount per unit. Check the gross price minus that discount against the net price.";
+    case "UBL-SR-50": return "Combine the item details into one Description under Item.";
+    case "UBL-SR-52": return "Keep one invoiced object reference per line. Move supporting documents to the invoice header.";
+    case "UBL-SR-54": return "Check the card used and keep only one CardAccount across the invoice.";
+    case "UBL-SR-55": return "Confirm the mandate and keep only one PaymentMandate across the invoice.";
     case "UBL-SR-26": return "Check the payment instructions and keep at most one PaymentID per PaymentMeans group.";
+    case "CII-SR-455": return "Keep the seller’s contact details together in one DefinedTradeContact group.";
+    case "CII-SR-456": return "Keep the buyer’s contact details together in one DefinedTradeContact group.";
+    case "CII-SR-459": return "Confirm the seller’s electronic address and keep one URIUniversalCommunication group for the seller.";
+    case "CII-SR-460": return "Confirm the buyer’s electronic address and keep one URIUniversalCommunication group for the buyer.";
+    case "DE-R-002": return "Include the seller’s Contact group with a name, telephone number and email address when the buyer and seller both have German postal addresses.";
+    case "DE-R-003": return "Include the seller’s city in PostalAddress/CityName when the buyer and seller both have German postal addresses.";
+    case "DE-R-004": return "Include the seller’s postcode in PostalAddress/PostalZone when the buyer and seller both have German postal addresses.";
+    case "DE-R-005": return "Include the seller’s contact name in Contact/Name when the buyer and seller both have German postal addresses.";
+    case "DE-R-006": return "Include the seller’s contact telephone number in Contact/Telephone when the buyer and seller both have German postal addresses.";
     case "DE-R-007": return "Include the seller’s contact email in Contact/ElectronicMail when the buyer and seller both have German postal addresses.";
+    case "DE-R-008": return "Include the buyer’s city in PostalAddress/CityName when the buyer and seller both have German postal addresses.";
     case "DE-R-009": return "Include the buyer’s postcode in PostalAddress/PostalZone when the buyer and seller both have German postal addresses.";
     case "DE-R-010": return "Include the delivery city in CityName when the buyer and seller both have German postal addresses.";
     case "DE-R-011": return "Include the delivery postcode in PostalZone when the buyer and seller both have German postal addresses.";
+    case "DE-R-014": return "Check the rate in each VAT breakdown and add it to TaxCategory/Percent, even if it is zero.";
+    case "DE-R-015": return "Add the reference supplied by the buyer to BuyerReference, even if the order number is already present.";
+    case "DE-R-016": return "Provide the seller’s VAT or tax registration number or the tax representative’s details.";
+    case "DE-R-018": return "Use the German Skonto format for each discount line and end it with a line break.";
+    case "DE-R-022": return "Give each supporting attachment a unique filename before exporting.";
     case "PEPPOL-EN16931-R008": return "For an empty CII delivery group, check the ram prefix. For other fields, supply the value or omit the element if optional.";
     case "PEPPOL-EN16931-R130": return "Confirm the price and billed quantity use the same unit on this line.";
     case "PEPPOL-EN16931-R040": return "Multiply the base amount by the percentage and divide by 100. Compare the result with the discount or charge.";
@@ -131,7 +199,7 @@ function prevention(rule: string) {
     case "PEPPOL-EN16931-R042": return "Include the percentage used to calculate the discount or charge.";
     case "UBL-SR-53": return "Complete the tax registration in the seller’s details before exporting.";
     case "CII-SR-453": return "Combine the payment terms into one description.";
-    case "PEPPOL-EN16931-R120": return "Check each line’s quantity, net price and price base quantity. Deduct line discounts and add line charges.";
+    case "PEPPOL-EN16931-R120": return "Verify the quantity, price, discounts and charges against the order and delivery record before changing the line total.";
     case "PEPPOL-EN16931-R001":
     case "PEPPOL-EN16931-R007": return "Confirm the billing process with your buyer and save it in the Peppol export settings.";
     case "PEPPOL-EN16931-R010": return "Confirm the buyer’s electronic address and scheme before exporting.";
@@ -215,30 +283,33 @@ export function createInvoiceTracker() {
 
 /** Only engine-defined fields and static guidance. Raw messages, document
  * values, file names and element paths can contain untrusted invoice text. */
-function issue(finding: DocumentFinding) {
+function issue(finding: DocumentFinding, includeAmounts: boolean) {
   const {rule,field,severity,location}=finding;
   return {
     rule, field:Array.isArray(field) ? field.join(", ") : field, severity,
     fix:prevention(rule),
+    ...(includeAmounts && finding.correction ? { correction: finding.correction } : {}),
     ...(location?.exact ? {line:location.line} : {}),
   };
 }
 
 const maxIssues=50;
 
-function describe(result: DocumentValidation, tracked: TrackResult & {checks:number|null}) {
-  const issues=result.errors.slice(0,maxIssues).map(issue);
+function describe(result: DocumentValidation, tracked: TrackResult & {checks:number|null}, includeAmounts = false) {
+  const issues=result.errors.slice(0,maxIssues).map(f => issue(f,includeAmounts));
   for (const warning of result.warnings) {
     if (issues.length===maxIssues) break;
-    issues.push(issue(warning));
+    issues.push(issue(warning,includeAmounts));
   }
   let truncated=result.errors.length+result.warnings.length>maxIssues;
   const comparison=tracked.comparison;
   if (comparison) {
     for (const key of ["resolved","remaining","newIssues"] as const) {
-      if (comparison[key].length>maxIssues) {
-        truncated=true;
-        comparison[key].length=maxIssues;
+      for (const group of [comparison,comparison.warnings]) {
+        if (group && group[key].length>maxIssues) {
+          truncated=true;
+          group[key].length=maxIssues;
+        }
       }
     }
   }
@@ -256,22 +327,28 @@ function describe(result: DocumentValidation, tracked: TrackResult & {checks:num
     profile_changed:"The format or rules changed. Use the same export settings to compare both versions.",
   }[tracked.reason];
   return {
+    readiness:deliveryReadiness(result),
+    // The full explanation may quote dates from the invoice.
+    ...(result.verdicts ? {verdicts:{
+      mode:result.verdicts.mode, strictValid:result.verdicts.strictValid,
+      kositAccepted:result.verdicts.kositAccepted, configuration:result.verdicts.configuration,
+    }} : {}),
     ...tracked, trackingNote, valid:result.valid, issues,
     errorCount:result.errors.length, warningCount:result.warnings.length, truncated,
     nextAction, recipientAcceptance:"unknown" as const,
   };
 }
 
-function sessionState() {
+function sessionState(mode?: "strict" | "kosit") {
   const history=createHistory();
   let checks=0, untracked=0, rechecks=0;
-  function assess(document: Input) {
-    const result=validate(document);
+  function assess(document: Input, includeAmounts = false) {
+    const result=validate(document,mode ? {mode} : {});
     const tracked=history.track(result);
     checks++;
     if (!tracked.tracked) untracked++;
     if (tracked.comparison) rechecks++;
-    return {result,insights:describe(result,tracked)};
+    return {result,insights:describe(result,tracked,includeAmounts)};
   }
   function report() {
     const summary=history.report();
@@ -290,12 +367,15 @@ function sessionState() {
   return {assess,report,clear};
 }
 
-/** Free, local, strict checks. Use one session per business and invoice series.
+/** Free, local checks. Strict by default. Use one session per business and invoice series.
  * Check each export in chronological order. A recheck counts even if the
  * file was unchanged. All state is in memory until clear() or process exit. */
-export function createValidationSession() {
-  const {assess,report,clear}=sessionState();
-  return {check:(document:Input)=>assess(document).insights,report,clear};
+export function createValidationSession(options: {mode?: "strict" | "kosit"} = {}) {
+  const {mode}=options;
+  if (mode !== undefined && mode !== "strict" && mode !== "kosit") throw new TypeError("Choose strict or kosit.");
+  const {assess,report,clear}=sessionState(mode);
+  return {check:(document:Input, details?: {includeAmounts?: boolean})=>
+    assess(document,details?.includeAmounts === true).insights,report,clear};
 }
 
 export type SessionCheck = ReturnType<ReturnType<typeof createValidationSession>["check"]>;
@@ -311,4 +391,50 @@ export function createValidator(options: {insights:true}) {
     return {...result,insights};
   }
   return Object.assign(check,{report,clear});
+}
+
+/** One local review. Facts come from the caller, never from the draft itself.
+ * Keep rule counts separate from the number of amounts to review. */
+export function reviewDraft(xml: string, options: {
+  facts?: SourceFacts; unresolved?: boolean; includeAmounts?: boolean;
+} = {}) {
+  const evidence=options.facts===undefined ? undefined : compareSourceFacts(xml,options.facts);
+  return summarizeDraft(validate(xml),options,evidence);
+}
+
+/** Internal projection for the CLI and SDK. Read the original bytes once. */
+export function summarizeDraft(result: DocumentValidation, options: {
+  unresolved?: boolean; includeAmounts?: boolean;
+}, evidence?: ReturnType<typeof compareSourceFacts>) {
+  const blocked=!result.valid || evidence?.matches===false || options.unresolved===true;
+  const nextAction=options.unresolved===true
+    ? "Hold this draft until the source owner resolves the conflicting or missing records."
+    : evidence?.matches===false
+    ? "Hold this draft. Verify the fields that did not match, correct the source and recheck the export."
+    : !result.valid ? "Review the blocking errors against the original records. Correct the source and recheck."
+    : "Review any warnings and advisories. Confirm the order, payments and buyer requirements before sending.";
+  const findings=[...result.errors,...result.warnings,...result.information];
+  const items: (ReturnType<typeof issue> & {rules:string[]})[]=[];
+  const groups=new Map<string,number>();
+  for (const f of findings) {
+    const c=f.correction;
+    const key=c && c.index!==undefined && (c.bt==="BT-117" || c.bt==="BT-116")
+      ? [f.severity,c.bt,c.index,c.actual,c.expected,c.currency].join("/") : undefined;
+    const prior=key && groups.get(key);
+    if (typeof prior==="number") {
+      const rules=items[prior]!.rules;
+      if (!rules.includes(f.rule)) rules.push(f.rule);
+      continue;
+    }
+    if (key) groups.set(key,items.length);
+    items.push({...issue(f,options.includeAmounts===true),rules:[f.rule]});
+  }
+  return {
+    decision:blocked ? "hold" as const : "review" as const, nextAction,
+    formatValid:result.valid, evidence:evidence?.checks ?? null,
+    errorCount:result.errors.length, warningCount:result.warnings.length,
+    advisoryCount:result.information.length, unmappedCount:result.unmapped.length,
+    items:items.slice(0,maxIssues),truncated:items.length>maxIssues,
+    recipientAcceptance:"unknown" as const,
+  };
 }

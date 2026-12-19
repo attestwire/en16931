@@ -104,3 +104,16 @@ test("capacity does not block validation or further checks of existing invoices"
   expect(s.report()).toMatchObject({untracked:1, invoices:250, checks:251});
   expect(s.check(good).comparison?.resolved).toEqual(["BR-DE-15"]);
 });
+
+test("separates warning deltas from blocking corrections without matching different invoices", () => {
+  const session = createValidationSession();
+  const rule = "PEPPOL-EN16931-R120";
+  const warning = good.replace(">4.0000<",">5.0000<");
+  session.check(good);
+  expect(session.check(warning)).toMatchObject({valid:true,comparison:{
+    newIssues:[], warnings:{newIssues:[rule],resolved:[],remaining:[]}}});
+  expect(session.check(other(good)).comparison).toBeNull();
+  expect(session.check(warning).comparison?.warnings?.remaining).toEqual([rule]);
+  expect(session.check(good).comparison).toMatchObject({resolved:[],
+    warnings:{resolved:[rule],remaining:[],newIssues:[]}});
+});

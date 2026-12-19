@@ -18,11 +18,16 @@ describe("the input type check", () => {
     // SourceLocation `validate` attaches: `path`, `attachment`) and the
     // reader-set declaredTotals.specificationIdentifier.
     const OUTPUT_OR_READER = new Set([
+      "actual", // AmountCorrection
+      "expected",
+      "difference",
       "docsUrl",
       "example",
       "fix",
       "message",
       "shortMessage",
+      "groupVatIfConfirmed", // Output-only VAT preview.
+      "groupTaxableIfConfirmed", // Output-only taxable base preview.
       "inputPath",
       "xpath",
       "path",

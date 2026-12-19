@@ -210,7 +210,8 @@ export {
  */
 export { recipientClass, type RecipientClass } from "./recipient-class.js";
 
-import { runInputRules } from "./rules.js";
+import { runInputRules, type InputValidationOptions } from "./rules.js";
+export type { InputValidationOptions } from "./rules.js";
 import type { InvoiceFacts, InvoiceInput, Profile, ValidationResult } from "./types.js";
 
 /**
@@ -237,9 +238,15 @@ import type { InvoiceFacts, InvoiceInput, Profile, ValidationResult } from "./ty
  * and every rule judges that invoice. The facts themselves are judged as
  * stated (`ATW-VAT-SCENARIO-*`), and what was filled in comes back in
  * `information`.
+ *
+ * For a Peppol export, pass the syntax you plan to generate. For example,
+ * `validateInput(invoice, { syntax: "ubl" })` also checks German domestic
+ * UBL requirements. Leave it out for a syntax-independent Peppol preflight.
  */
-export function validateInput(inv: InvoiceInput | InvoiceFacts): ValidationResult {
-  const findings = runInputRules(inv);
+export function validateInput(inv: InvoiceInput | InvoiceFacts): ValidationResult;
+export function validateInput(inv: InvoiceInput | InvoiceFacts, options?: InputValidationOptions): ValidationResult;
+export function validateInput(inv: InvoiceInput | InvoiceFacts, options: InputValidationOptions = {}): ValidationResult {
+  const findings = runInputRules(inv, options);
   return {
     valid: findings.every((e) => e.severity !== "fatal"),
     // Read defensively: a JavaScript caller can pass anything, and the
@@ -259,6 +266,7 @@ export * from "./regression.js";
 export * from "./recovery-csv.js";
 
 export * from "./shopify-recovery.js";
-export { invoiceHelp } from "./outcome.js";
+export { invoiceHelp, deliveryReadiness } from "./outcome.js";
 export {compareInvoices, createInvoiceTracker, type InvoiceComparison, type TrackResult} from "./corrections.js";
-export {createValidator, createValidationSession, type SessionCheck, type SessionReport} from "./corrections.js";
+export {reviewDraft, createValidator, createValidationSession, type SessionCheck, type SessionReport} from "./corrections.js";
+export {compareSourceFacts, type SourceFacts, type SourceComparison} from "./source-facts.js";

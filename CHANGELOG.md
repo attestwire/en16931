@@ -5,6 +5,12 @@ All notable changes to `@attestwire/en16931`.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.23.0] — 2026-12-18
+
+- **Recheck your exports before upgrading production.** Earlier versions could miss missing seller phone numbers on German Peppol invoices. This release also checks VAT group precision, XML structure and identifiers more closely. Some verdicts change. Compare representative exports against your installed version and review any new failures with the issuer.
+- Use `--review` for grouped findings and conditional amount previews. Use `--facts` to check a single XML draft against selected verified records. A match cannot confirm payment or buyer acceptance.
+- Review warning changes separately from blocking errors in matched correction sessions. [See the benchmark and its limits](https://attestwire.com/accuracy).
+
 ## [1.22.0] — 2026-12-18
 
 - Recheck your XML before sending. A missing contact email (DE-R-007), buyer postcode (DE-R-009) or delivery city (DE-R-010) can block a German Peppol invoice. We also check for repeated payment references (UBL-SR-26) and lowercase currency codes on amounts (BR-CL-03). [Compare results and rerun the benchmark](https://attestwire.com/accuracy).

@@ -12,6 +12,7 @@ import {
   formatNumber,
   formatQuantity,
   formatPrice,
+  formatPriceDiscount,
 } from "./totals.js";
 import { document, el, group, groupAlways, type XmlNode } from "./xml.js";
 import { expandDefaults } from "./defaults.js";
@@ -320,7 +321,7 @@ function documentAllowanceChargeNode(
     el("cbc:AllowanceChargeReason", entry.reason),
     entry.percentage === undefined
       ? null
-      : el("cbc:MultiplierFactorNumeric", formatNumber(entry.percentage)),
+      : el("cbc:MultiplierFactorNumeric", formatPrice(entry.percentage)),
     el("cbc:Amount", formatAmount(entry.amount), { currencyID: currency }),
     entry.baseAmount === undefined
       ? null
@@ -352,7 +353,7 @@ function lineAllowanceChargeNode(
     el("cbc:AllowanceChargeReason", entry.reason),
     entry.percentage === undefined
       ? null
-      : el("cbc:MultiplierFactorNumeric", formatNumber(entry.percentage)),
+      : el("cbc:MultiplierFactorNumeric", formatPrice(entry.percentage)),
     el("cbc:Amount", formatAmount(entry.amount), { currencyID: currency }),
     entry.baseAmount === undefined
       ? null
@@ -531,7 +532,7 @@ export function generateXRechnungUBL(
             // BT-147 and BT-148 are prices too, and carry no decimal cap.
             el(
               "cbc:Amount",
-              formatPrice(line.priceDiscount ?? line.grossUnitPrice - line.unitPrice),
+              formatPriceDiscount(line.grossUnitPrice, line.unitPrice, line.priceDiscount),
               { currencyID: currency },
             ),
             el("cbc:BaseAmount", formatPrice(line.grossUnitPrice), {

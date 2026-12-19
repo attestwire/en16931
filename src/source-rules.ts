@@ -1,3 +1,4 @@
+import { compareAmounts, type AmountPair } from "./amount-correction.js";
 /**
  * Constraints whose proof is in the XML, not in a normalized InvoiceInput.
  * Reference: EN16931 UBL/CII syntax bindings and XRechnung 3.0.2 Schematron.
@@ -5,9 +6,11 @@
  * payment, invoice line or allowance cannot vouch for later siblings.
  */
 import { ALLOWANCE_REASON_CODES_SET, CHARGE_REASON_CODES_SET, CURRENCY_CODES_SET } from "./codelists/index.js";
+import { trimXmlSpace } from "./xml-reader.js";
+import { adjustmentMatches, sourceLines } from "./line-arithmetic.js";
 import { CII_NAMESPACES } from "./generate-cii.js";
 import { attr, childrenNamed, firstChild, type XmlElement as Node } from "./xml-parse.js";
-import type { BusinessTerm, InvoiceInput } from "./types.js";
+import type { AmountCorrection, BusinessTerm, InvoiceInput } from "./types.js";
 
 const CBC = "urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2";
 const CAC = "urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2";
@@ -16,26 +19,50 @@ const one = (n: Node | undefined, ns: string, name: string) => n && firstChild(n
 const value = (n: Node | undefined, ns: string, name: string) => one(n, ns, name)?.text.trim();
 const isTransfer = (code: string | undefined) => code === "30" || code === "58";
 const isLine = (n: Node) => n.namespace === CAC && (n.local === "InvoiceLine" || n.local === "CreditNoteLine");
-type Fail = (rule:string, field:BusinessTerm | BusinessTerm[], message:string, fix:string, node?:Node) => void;
+type Fail = (rule:string, field:BusinessTerm | BusinessTerm[], message:string, fix:string, node?:Node, correction?:AmountCorrection) => void;
 
-// Compare the unrounded product in decimal arithmetic. At the inclusive
-// tolerance boundary binary floating point can be off by one unit of precision.
-// Limit the operand size before converting a caller-supplied decimal to BigInt.
-function decimal(text: string) {
-  if (text.length > 100 || !/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(text)) return null;
-  const point = text.indexOf(".");
-  return { units: BigInt(text.replace(".", "")), scale: 10n ** BigInt(point < 0 ? 0 : text.length - point - 1) };
+// XPath compares VAT groups using xs:decimal. A binary float can merge
+// distinct rates, even when both lie within the usual 0–100 range.
+export function sourceVatRates(inv: InvoiceInput, root: Node) {
+  const rates = new Map<object, string>();
+  const cii = root.namespace === rsm;
+  const record = (item: object | undefined, rate: number | undefined, tax?: Node) => {
+    if (!item || rate === undefined) return;
+    const raw = cii ? value(tax, ram, "RateApplicablePercent") : value(tax, CBC, "Percent");
+    if (!raw || Number(raw) !== rate) return;
+    const match = /^([+-]?)(\d*)(?:\.(\d*))?$/.exec(raw);
+    if (!match || !(match[2] || match[3])) return;
+    const whole = match[2]!.replace(/^0+/, "") || "0";
+    const fraction = match[3] ?? "";
+    let end = fraction.length;
+    while (end && fraction[end - 1] === "0") end--;
+    const sign = match[1] === "-" && (whole !== "0" || end) ? "-" : "";
+    rates.set(item, sign + whole + (end ? "." + fraction.slice(0, end) : ""));
+  };
+  const lines = sourceLines(root);
+  if (lines.length === inv.lines.length) lines.forEach((node, i) => {
+    const line = inv.lines[i];
+    record(line, line?.vatRate, cii
+      ? one(one(node, ram, "SpecifiedLineTradeSettlement"), ram, "ApplicableTradeTax")
+      : one(one(node, CAC, "Item"), CAC, "ClassifiedTaxCategory"));
+  });
+  const header = cii ? one(one(root, rsm, "SupplyChainTradeTransaction"), ram, "ApplicableHeaderTradeSettlement") : root;
+  if (!header) return rates;
+  const taxes = cii ? childrenNamed(header, ram, "ApplicableTradeTax")
+    : childrenNamed(header, CAC, "TaxTotal").flatMap(n => childrenNamed(n, CAC, "TaxSubtotal"));
+  const stated = inv.declaredTotals?.subtotals;
+  if (stated && taxes.length === stated.length) taxes.forEach((node, i) =>
+    record(stated[i], stated[i]?.rate, cii ? node : one(node, CAC, "TaxCategory")));
+  let charges = 0, allowances = 0;
+  for (const node of childrenNamed(header, cii ? ram : CAC, cii ? "SpecifiedTradeAllowanceCharge" : "AllowanceCharge")) {
+    const flag = cii ? value(one(node, ram, "ChargeIndicator"), udt, "Indicator") : value(node, CBC, "ChargeIndicator");
+    const entry = flag === "true" || flag === "1" ? inv.charges?.[charges++] : inv.allowances?.[allowances++];
+    record(entry, entry?.vatRate, cii ? one(node, ram, "CategoryTradeTax") : one(node, CAC, "TaxCategory"));
+  }
+  return rates;
 }
 
-function agrees(amount: string, base: string, rate: string, huf: boolean) {
-  const a = decimal(amount), b = decimal(base), p = decimal(rate);
-  if (!a || !b || !p) return false;
-  const productScale = b.scale * p.scale;
-  const diff = 100n * a.units * productScale - b.units * p.units * a.scale;
-  return (diff < 0n ? -diff : diff) <= (huf ? 50n : 2n) * productScale * a.scale;
-}
-
-function adjustment(n: Node, line: boolean, cii: boolean, huf: boolean, fail: Fail) {
+function adjustment(n: Node, line: boolean, cii: boolean, huf: boolean, fail: Fail, currency: string) {
   const ns = cii ? ram : CBC;
   const amount = value(n, ns, cii ? "ActualAmount" : "Amount");
   const base = value(n, ns, cii ? "BasisAmount" : "BaseAmount");
@@ -45,7 +72,8 @@ function adjustment(n: Node, line: boolean, cii: boolean, huf: boolean, fail: Fa
   const scope = line ? "line" : "invoice";
   const name = charge ? "charge" : "allowance";
   const field: BusinessTerm = line ? charge ? "BG-28" : "BG-27" : charge ? "BG-21" : "BG-20";
-  if (!amount)
+  // CII checks presence on the actual group in document-rules, including plain EN 16931.
+  if (!cii && !amount)
     fail(line ? charge ? "BR-43" : "BR-41" : charge ? "BR-36" : "BR-31", field,
       `The ${scope} ${name} on XML line ${n.line} has no amount.`,
       "Enter the adjustment amount in the source invoice and export it again.");
@@ -55,9 +83,13 @@ function adjustment(n: Node, line: boolean, cii: boolean, huf: boolean, fail: Fa
   if (base && !rate)
     fail("PEPPOL-EN16931-R042",field,`The ${scope} ${name} on XML line ${n.line} gives a base amount without a percentage.`,
       "Enter the percentage, or omit the base for a flat amount.");
-  if (amount && base && rate && !agrees(amount,base,rate,huf))
+  let pair: AmountPair | undefined;
+  if (base && rate && !adjustmentMatches(amount ?? "0",base,rate,huf,value => { pair = value; })) {
+    const bt = line ? charge ? "BT-141" : "BT-136" : charge ? "BT-99" : "BT-92";
     fail("PEPPOL-EN16931-R040",field,`The ${scope} ${name} on XML line ${n.line} does not match its percentage and base amount.`,
-      "Check the base and rate in the source invoice. Recalculate the adjustment as base × percentage ÷ 100 before exporting.");
+      "Check the base and rate in the source invoice. Recalculate the adjustment as base × percentage ÷ 100 before exporting.",
+      n, amount ? compareAmounts(currency, bt, pair).correction : undefined);
+  }
   if (line) return;
   const category = cii ? one(n,ram,"CategoryTradeTax") : one(n,CAC,"TaxCategory");
   const scheme = cii ? value(category,ram,"TypeCode") : value(one(category,CAC,"TaxScheme"),CBC,"ID");
@@ -175,6 +207,244 @@ function reasonCodes(node: Node, cii: boolean, fail: Fail) {
   }
 }
 
+// Compare the XML groups directly. InvoiceInput carries only the first
+// instruction, so its account cannot satisfy another transfer on this invoice.
+function paymentGroups(root: Node, xr: boolean, domestic: boolean, fail: Fail) {
+  const cii = root.namespace === rsm;
+  const header = cii
+    ? one(one(root, rsm, "SupplyChainTradeTransaction"), ram, "ApplicableHeaderTradeSettlement")
+    : root;
+  if (!header) return;
+  const groups = cii ? childrenNamed(header, ram, "SpecifiedTradeSettlementPaymentMeans")
+    : childrenNamed(header, CAC, "PaymentMeans");
+  if (domestic && !groups.length)
+    fail("DE-R-001", "BG-16", "This German domestic invoice has no payment instructions.",
+      "Check the agreed payment method and add a PaymentMeans group to the export.", header);
+
+  const mandates = !cii && (domestic || xr) ? groups.flatMap(g => childrenNamed(g, CAC, "PaymentMandate")) : [];
+  if (mandates.length) {
+    const seller = one(one(root, CAC, "AccountingSupplierParty"), CAC, "Party");
+    const creditor = [seller, one(root, CAC, "PayeeParty")].some(party => party &&
+      childrenNamed(party, CAC, "PartyIdentification").some(id =>
+        childrenNamed(id, CBC, "ID").some(n => attr(n, "schemeID") === "SEPA")));
+    if (!creditor)
+      fail(xr ? "BR-DE-30" : "DE-R-030", "BT-90", "The debit mandate has no SEPA creditor identifier.",
+        "Confirm the creditor identifier and add it to the seller or payee PartyIdentification with schemeID SEPA.", mandates[0]);
+    if (!mandates.some(m => one(one(m, CAC, "PayerFinancialAccount"), CBC, "ID")))
+      fail(xr ? "BR-DE-31" : "DE-R-031", "BT-91", "The debit mandate does not identify the account to debit.",
+        "Check the signed mandate and add the payer account ID to PaymentMandate/PayerFinancialAccount.", mandates[0]);
+  }
+
+  const terms = cii ? childrenNamed(header, ram, "SpecifiedTradePaymentTerms") : [];
+  const mandateID = terms.some(t => one(t, ram, "DirectDebitMandateID"));
+  const creditorID = cii && !!one(header, ram, "CreditorReferenceID");
+  const debitHeader = mandateID || creditorID;
+  if (cii && xr) {
+    // XRechnung evaluates the three parts of the debit group across the
+    // settlement. A creditor or payer ID on its own is also incomplete.
+    const payerID = groups.some(g => one(one(g, ram, "PayerPartyDebtorFinancialAccount"), ram, "IBANID"));
+    if (debitHeader || payerID) {
+      if (!creditorID || !(mandateID || payerID))
+        fail("BR-DE-30", "BT-90", "The debit details do not link a creditor to a mandate or payer account.",
+          "Verify the mandate, creditor identifier and payer account. Include CreditorReferenceID in the settlement.", header);
+      if (!payerID || !debitHeader)
+        fail("BR-DE-31", "BT-91", "The debit details do not link a payer account to a mandate or creditor.",
+          "Check the signed mandate. Include the payer IBAN in PayerPartyDebtorFinancialAccount and confirm the creditor.", header);
+    }
+  }
+  if (cii) {
+    const duplicate = childrenNamed(header, ram, "PaymentReference")[1];
+    if (duplicate)
+      fail("CII-SR-469", "BT-83", "The buyer needs one payment reference to match the transfer. The invoice lists more than one.",
+        "Check the agreed reference and keep at most one PaymentReference in ApplicableHeaderTradeSettlement.", duplicate);
+  }
+  let means: string | undefined, info: string | undefined;
+  for (const [index, group] of groups.entries()) {
+    const code = cii ? value(group, ram, "TypeCode") : value(group, CBC, "PaymentMeansCode");
+    const transfer = isTransfer(code);
+    const account = cii ? one(group, ram, "PayeePartyCreditorFinancialAccount") : one(group, CAC, "PayeeFinancialAccount");
+    if (cii) {
+      if (!code)
+        fail("BR-49", "BT-81", "The payment instructions lack a payment method.",
+          "Select the payment method and export its TypeCode.", group);
+      if (code && means && code !== means)
+        fail("CII-SR-467", "BT-81", "The payment instructions specify different methods.",
+          "Use the same payment means code for each account.", group);
+      means ??= code;
+      for (const entry of childrenNamed(group, ram, "Information")) {
+        // XPath normalize-space uses XML whitespace only.
+        const detail = entry.text.replace(/[ \t\r\n]+/g, " ").replace(/^ | $/g, "");
+        info ??= detail;
+        if (detail !== info) {
+          fail("CII-SR-468", "BT-82", "The payment instructions describe different methods.",
+            "Use the same payment method description for each account.", entry);
+          break;
+        }
+      }
+      const iban = one(account, ram, "IBANID"), local = one(account, ram, "ProprietaryID");
+      if (transfer && account && !iban && !local)
+        fail("BR-61", "BT-84", "This credit transfer account has no payee identifier.",
+          "Check the payee account and include its IBANID or ProprietaryID.", account);
+      if (transfer && !iban && !local)
+        fail("CII-SR-470", "BT-84", "This transfer does not identify the account that should receive payment.",
+          "Verify the payee account and include IBANID or ProprietaryID in this instruction’s PayeePartyCreditorFinancialAccount.", group);
+      if (transfer && account && !iban?.text.trim() && !local?.text.trim())
+        fail("BR-50", "BT-84", "The credit transfer account has no identifier.",
+          "Use the payee’s IBAN or local account ID.", account);
+    } else {
+      const duplicate = childrenNamed(group, CBC, "PaymentID")[1];
+      if (duplicate)
+        fail("UBL-SR-26", "BT-83", "This payment instruction lists more than one reference. The buyer needs a single reference to match the payment.",
+          "Check the payment instructions and keep at most one PaymentID in each PaymentMeans group. Export again.", duplicate);
+      if (transfer && !one(account, CBC, "ID"))
+        fail("BR-61", "BT-84", "This credit transfer has no payee account number.",
+          "Verify the payee account and enter its ID for this transfer.", group);
+      if (transfer && account && !value(account, CBC, "ID"))
+        fail("BR-50", "BT-84", "The credit transfer account has no identifier.",
+          "Verify the payee account and include its ID in PayeeFinancialAccount.", account);
+    }
+
+    const mandate = cii ? mandateID : !!one(one(group, CAC, "PaymentMandate"), CBC, "ID");
+    if ((xr || index) && (code === "49" || code === "59") && !mandate)
+      fail("PEPPOL-EN16931-R061", "BT-89", "The buyer cannot match this direct debit to a mandate.",
+        "Verify the mandate reference and include it in the payment instructions.", group);
+
+    // The XRechnung and German domestic rules test the XML groups
+    // themselves, even when a required child of a group is absent.
+    if (!domestic && !xr) continue;
+    const card = cii ? one(group, ram, "ApplicableTradeSettlementFinancialCard") : one(group, CAC, "CardAccount");
+    const debit = cii ? debitHeader || one(one(group, ram, "PayerPartyDebtorFinancialAccount"), ram, "IBANID")
+      : one(group, CAC, "PaymentMandate");
+    const conflict = "Check the agreed payment method. Remove unrelated payment details from this instruction.";
+    if (transfer) {
+      if (!account) fail(xr ? "BR-DE-23-a" : "DE-R-023-1", "BG-17", "The credit transfer has no receiving account.",
+        "Verify the account with the payee and include it in this transfer.", group);
+      if (card || debit) fail(xr ? "BR-DE-23-b" : "DE-R-023-2", "BT-81",
+        "The transfer instruction also includes card or debit details.", conflict, group);
+    } else if (code === "48" || code === "54" || code === "55") {
+      if (!card) fail(xr ? "BR-DE-24-a" : "DE-R-024-1", "BG-18", "The selected card payment has no card details.",
+        "Check the payment method. For card payments include the masked card details.", group);
+      if (account || debit) fail(xr ? "BR-DE-24-b" : "DE-R-024-2", "BT-81",
+        "The card instruction also includes transfer or debit details.", conflict, group);
+    } else if (code === "59") {
+      if (!debit) fail(xr ? "BR-DE-25-a" : "DE-R-025-1", "BG-19", "The direct debit has no mandate details.",
+        "Confirm the signed mandate and include its details with this debit.", group);
+      if (account || card || (cii && (one(group, ram, "PayeeSpecifiedCreditorFinancialInstitution") ||
+          one(group, ram, "PayerSpecifiedDebtorFinancialInstitution"))))
+        fail(xr ? "BR-DE-25-b" : "DE-R-025-2", "BT-81",
+          "The debit instruction also includes transfer or card details.", conflict, group);
+    }
+  }
+}
+
+// Peppol BIS 3.0.21 gates Italy by supplierCountry. Unlike the Dutch
+// checks, a VAT prefix can take priority over the seller's postal country.
+export function italianSellerFields(inv: InvoiceInput, root: Node | undefined, syntax: "ubl" | "cii" | undefined, fail: Fail) {
+  const country = (s?: string) => typeof s === "string" ? trimXmlSpace(s).toUpperCase() : "";
+  const prefix = (s?: string) => typeof s === "string" ? s.slice(0, 2) : "";
+  function registration(id: string, node?: Node) {
+    if (!/^[A-Z0-9]{11,16}$/.test(trimXmlSpace(id)))
+      fail("IT-R-001", "BT-32", "The Italian seller’s tax registration number has an unexpected format.",
+        "Confirm the number with the seller. Use 11 to 16 uppercase letters or digits without spaces.", node);
+  }
+  function address(street: boolean, city: boolean, postal: boolean, node?: Node) {
+    if (!street) fail("IT-R-002", "BT-35", "Peppol requires the Italian seller’s street address.",
+      "Add the street and building number to the first line of the seller’s address.", node);
+    if (!city) fail("IT-R-003", "BT-37", "Peppol requires the Italian seller’s city.",
+      "Add the city to the seller’s postal address and export the invoice again.", node);
+    if (!postal) fail("IT-R-004", "BT-38", "Peppol requires the Italian seller’s postcode.",
+      "Confirm the postcode with the seller and add it to the seller’s postal address.", node);
+  }
+  if (!root) {
+    const seller = inv.seller;
+    if (!seller) return;
+    const location = seller.address;
+    const postal = location?.countryCode;
+    const ubl = prefix(seller.vatId) || prefix(inv.taxRepresentative?.vatId) || postal;
+    // CII emits VA, while this release's match explicitly asks for VAT.
+    // Without a target syntax, require agreement between both bindings.
+    if (syntax !== "cii" && country(ubl) !== "IT") return;
+    if (syntax !== "ubl" && country(postal) !== "IT") return;
+    if (typeof seller.taxRegistrationId === "string" && seller.taxRegistrationId)
+      registration(seller.taxRegistrationId);
+    address(location?.line1 != null, location?.city != null,
+      syntax === "cii" ? !!location?.postalCode : location?.postalCode != null);
+    return;
+  }
+  const cii = root.namespace === rsm;
+  const agreement = one(one(root, rsm, "SupplyChainTradeTransaction"), ram, "ApplicableHeaderTradeAgreement");
+  const seller = cii ? one(agreement, ram, "SellerTradeParty") : one(one(root, CAC, "AccountingSupplierParty"), CAC, "Party");
+  if (!seller) return;
+  const representative = cii ? one(agreement, ram, "SellerTaxRepresentativeTradeParty") : one(root, CAC, "TaxRepresentativeParty");
+  const groups = (party: Node) => cii ? childrenNamed(party, ram, "SpecifiedTaxRegistration") : childrenNamed(party, CAC, "PartyTaxScheme");
+  const taxID = (group: Node) => cii ? one(group, ram, "ID") : one(group, CBC, "CompanyID");
+  const scheme = (group: Node) => {
+    const id = taxID(group);
+    return cii ? id && attr(id, "schemeID") : one(one(group, CAC, "TaxScheme"), CBC, "ID")?.text;
+  };
+  const vat = (party?: Node) => {
+    const group = party && groups(party).find(g => scheme(g) === "VAT");
+    return group ? prefix(taxID(group)?.text) : "";
+  };
+  const locations = cii ? childrenNamed(seller, ram, "PostalTradeAddress") : childrenNamed(seller, CAC, "PostalAddress");
+  const postal = cii ? one(locations[0], ram, "CountryID") : one(one(locations[0], CAC, "Country"), CBC, "IdentificationCode");
+  if (country(vat(seller) || vat(representative) || postal?.text) !== "IT") return;
+  for (const group of groups(seller)) {
+    const id = taxID(group);
+    const code = trimXmlSpace(scheme(group) ?? "");
+    if (cii ? !id || code === "FC" : code !== "VAT") registration(id?.text ?? "", id ?? group);
+  }
+  // The assertions check element presence. Empty UBL elements have their
+  // own R008 diagnostic. A second address line cannot supply BT-35.
+  const has = (ubl: string, other: string) => locations.some(a => cii ? one(a, ram, other) : one(a, CBC, ubl));
+  address(has("StreetName","LineOne"), has("CityName","CityName"), has("PostalZone","PostcodeCode"), locations[0] ?? seller);
+}
+
+// Both Peppol bindings use the seller's postal country here, regardless of
+// the VAT ID prefix or the buyer's address. The identifier itself is optional.
+export function dutchSellerFields(inv: InvoiceInput, root: Node | undefined, fail: Fail) {
+  const country = inv.seller?.address?.countryCode;
+  if (typeof country !== "string" || !/^[ \t\r\n]*NL[ \t\r\n]*$/i.test(country)) return;
+  function legal(id: string, scheme?: string, node?: Node) {
+    if (!/[^ \t\r\n]/.test(id) || !/(?:^| )(?:0106|0190)(?: |$)/.test(scheme ?? ""))
+      fail("NL-R-003", "BT-30", "Peppol cannot identify the Dutch seller from this legal registration.",
+        "Enter the seller’s KVK number with scheme 0106 or OIN with scheme 0190. Confirm the number and scheme with the seller before exporting again.", node);
+  }
+  function missingOrder(node?: Node) {
+    fail("NL-R-009", ["BT-13", "BT-132"], "The buyer cannot match this order line without the purchase order number.",
+      "Add the buyer’s purchase order number to the invoice header. A buyer reference alone does not identify the order.", node);
+  }
+  if (!root) {
+    const seller = inv.seller;
+    if (seller.legalRegistrationId) legal(seller.legalRegistrationId, seller.legalRegistrationSchemeId);
+    if (!inv.orderReference && Array.isArray(inv.lines) && inv.lines.some(line => line?.orderLineReference)) missingOrder();
+    return;
+  }
+  // XML may contain repeated groups or explicitly empty elements. Use
+  // the original nodes for the two XPath presence tests and locations.
+  if (root.namespace === rsm) {
+    const transaction = one(root, rsm, "SupplyChainTradeTransaction");
+    if (!transaction) return;
+    const header = one(transaction, ram, "ApplicableHeaderTradeAgreement");
+    const seller = one(header, ram, "SellerTradeParty");
+    if (seller) for (const org of childrenNamed(seller, ram, "SpecifiedLegalOrganization"))
+      for (const id of childrenNamed(org, ram, "ID")) legal(id.text, attr(id, "schemeID"), id);
+    if (header && childrenNamed(header, ram, "BuyerOrderReferencedDocument").some(ref => one(ref, ram, "IssuerAssignedID"))) return;
+    for (const line of childrenNamed(transaction, ram, "IncludedSupplyChainTradeLineItem"))
+      for (const agreement of childrenNamed(line, ram, "SpecifiedLineTradeAgreement"))
+        for (const ref of childrenNamed(agreement, ram, "BuyerOrderReferencedDocument"))
+          for (const id of childrenNamed(ref, ram, "LineID")) missingOrder(id);
+  } else {
+    const seller = one(one(root, CAC, "AccountingSupplierParty"), CAC, "Party");
+    if (seller) for (const org of childrenNamed(seller, CAC, "PartyLegalEntity"))
+      for (const id of childrenNamed(org, CBC, "CompanyID")) legal(id.text, attr(id, "schemeID"), id);
+    if (childrenNamed(root, CAC, "OrderReference").some(ref => one(ref, CBC, "ID"))) return;
+    for (const line of root.children.filter(isLine))
+      for (const ref of childrenNamed(line, CAC, "OrderLineReference"))
+        for (const id of childrenNamed(ref, CBC, "LineID")) missingOrder(id);
+  }
+}
+
 // OpenPeppol BIS 3.0.21 domestic rules apply to UBL only. The German flags use
 // postal countries, even if VAT registration or delivery countries differ.
 function domesticFields(root: Node, fail: Fail) {
@@ -182,41 +452,117 @@ function domesticFields(root: Node, fail: Fail) {
   const buyer = one(one(root, CAC, "AccountingCustomerParty"), CAC, "Party");
   function country(party: Node | undefined) {
     const address = one(party, CAC, "PostalAddress");
-    return value(one(address, CAC, "Country"), CBC, "IdentificationCode")?.toUpperCase();
+    const code = one(one(address, CAC, "Country"), CBC, "IdentificationCode");
+    return code?.text.replace(/[ \t\r\n]+/g, " ").replace(/^ | $/g, "").toUpperCase();
   }
-  if (!seller || !buyer || country(seller) !== "DE" || country(buyer) !== "DE") return;
-  // Each test is scoped to the supplied group. A buyer contact or endpoint
-  // cannot stand in for the email on the seller's contact record.
-  for (const contact of childrenNamed(seller, CAC, "Contact")) {
-    if (!value(contact, CBC, "ElectronicMail"))
-      fail("DE-R-007", "BT-43",
-        "The seller contact needs an email address because both parties have German postal addresses.",
-        "Add the seller’s contact email to Contact/ElectronicMail in the seller record and export again.",
-        one(contact, CBC, "ElectronicMail") ?? contact);
+  if (!seller || !buyer || country(seller) !== "DE" || country(buyer) !== "DE") return false;
+  // Each group is independent. In particular, a buyer contact cannot
+  // supply the seller's details. A missing group gets one actionable finding.
+  function required(group: Node, name: string, rule: string, term: BusinessTerm, label: string, fix: string) {
+    // XPath tests for any child with nonempty normalize-space(). Only
+    // ordinary XML whitespace collapses. Syntax and format checks are separate.
+    const fields = childrenNamed(group, CBC, name);
+    if (fields.some(field => /[^ \t\r\n]/.test(field.text))) return;
+    fail(rule, term, label + " is required because both parties have German postal addresses.",
+      fix + " and export again.", fields[0] ?? group);
+  }
+  required(root, "BuyerReference", "DE-R-015", "BT-10", "The buyer reference",
+    "Ask the buyer for their reference. Add it to BuyerReference even if you have an order number");
+  for (const total of childrenNamed(root, CAC, "TaxTotal")) {
+    for (const subtotal of childrenNamed(total, CAC, "TaxSubtotal")) {
+      const categories = childrenNamed(subtotal, CAC, "TaxCategory");
+      if (!categories.some(cat => childrenNamed(cat, CBC, "Percent").some(rate => /[^ \t\r\n]/.test(rate.text))))
+        fail("DE-R-014", "BT-119",
+          "Each VAT breakdown needs a rate when both parties have German postal addresses.",
+          "Check this category’s rate in your tax records. Include it in TaxCategory/Percent, even if it is zero.",
+          one(categories[0], CBC, "Percent") ?? categories[0] ?? subtotal);
+    }
+  }
+  const registered = childrenNamed(seller, CAC, "PartyTaxScheme").some(scheme =>
+    childrenNamed(scheme, CBC, "CompanyID").some(id => /[^ \t\r\n]/.test(id.text)));
+  if (!registered && !one(root, CAC, "TaxRepresentativeParty")) {
+    // DE-R-016 reads the categories on lines and document-level adjustments,
+    // independently of the stated breakdown and the buyer's tax registration.
+    const taxed = (parent: Node, name: string) => childrenNamed(parent, CAC, name).some(category =>
+      childrenNamed(category, CBC, "ID").some(id => /^(S|Z|E|AE|K|G|L|M)$/.test(id.text)));
+    if (root.children.some(child =>
+      (isLine(child) && childrenNamed(child, CAC, "Item").some(item => taxed(item, "ClassifiedTaxCategory"))) ||
+      (child.namespace === CAC && child.local === "AllowanceCharge" &&
+       childrenNamed(child, CBC, "ChargeIndicator").some(flag => flag.text === "true" || flag.text === "false") &&
+       taxed(child, "TaxCategory"))))
+      fail("DE-R-016", ["BT-31", "BT-32", "BG-11"],
+        "The VAT categories on this German domestic invoice require seller tax details.",
+        "Add the seller’s VAT or tax registration number to PartyTaxScheme/CompanyID. If a tax representative acts for the seller, include their details instead.", seller);
+  }
+  for (const terms of childrenNamed(root, CAC, "PaymentTerms")) {
+    const note = one(terms, CBC, "Note");
+    if (!note) continue;
+    // Only a line starting with # is a structured discount. Ordinary text
+    // (including # inside a line) must not trigger the discount grammar.
+    const lines = note.text.split(/\r?\n/);
+    if (lines.some((raw, index) => {
+      const line = raw.replace(/[ \t\r]+/g, " ").replace(/^ | $/g, "");
+      return line.startsWith("#") && (index === lines.length - 1 ||
+        !/^#SKONTO#TAGE=[0-9]+#PROZENT=[0-9]+\.[0-9]{2}(#BASISBETRAG=-?[0-9]+\.[0-9]{2})?#$/.test(line));
+    }))
+      fail("DE-R-018", "BT-20",
+        "The buyer cannot read a discount line in the payment terms. A line starting with # needs the German Skonto format.",
+        "Use a separate line such as #SKONTO#TAGE=14#PROZENT=2.00# with your actual terms. End it with a line break.", note);
+  }
+  // The 3.0.21 XPath compares literal filenames across sibling references.
+  const filenames = new Set<string>();
+  attachments: for (const ref of childrenNamed(root, CAC, "AdditionalDocumentReference")) {
+    const current = childrenNamed(ref, CAC, "Attachment").flatMap(a => childrenNamed(a, CBC, "EmbeddedDocumentBinaryObject"));
+    for (const file of current) {
+      const name = attr(file, "filename");
+      if (name !== undefined && filenames.has(name)) {
+        fail("DE-R-022", "BT-125",
+          "Two supporting documents have the same filename. The buyer could overwrite one when saving the files.",
+          "Give each attachment a unique filename in your invoice software and export again.", file);
+        break attachments;
+      }
+    }
+    for (const file of current) {
+      const name = attr(file, "filename");
+      if (name !== undefined) filenames.add(name);
+    }
+  }
+  const contacts = childrenNamed(seller, CAC, "Contact");
+  if (!contacts.length)
+    fail("DE-R-002", "BG-6",
+      "The buyer needs a seller contact for questions about this German domestic invoice.",
+      "Add the contact name, telephone number and email address to the seller’s Contact group and export again.", seller);
+  for (const address of childrenNamed(seller, CAC, "PostalAddress")) {
+    required(address, "CityName", "DE-R-003", "BT-37", "The seller’s city",
+      "Add the city to PostalAddress/CityName in the seller record");
+    required(address, "PostalZone", "DE-R-004", "BT-38", "The seller’s postcode",
+      "Add the postcode to PostalAddress/PostalZone in the seller record");
+  }
+  for (const contact of contacts) {
+    required(contact, "Name", "DE-R-005", "BT-41", "The seller’s contact name",
+      "Add the person or department to Contact/Name in the seller record");
+    required(contact, "Telephone", "DE-R-006", "BT-42", "The seller’s contact telephone number",
+      "Add the telephone number to Contact/Telephone in the seller record");
+    required(contact, "ElectronicMail", "DE-R-007", "BT-43", "The seller’s contact email address",
+      "Add the email address to Contact/ElectronicMail in the seller record");
   }
   for (const address of childrenNamed(buyer, CAC, "PostalAddress")) {
-    if (!value(address, CBC, "PostalZone"))
-      fail("DE-R-009", "BT-53",
-        "The buyer’s postcode is required because both parties have German postal addresses.",
-        "Add the buyer’s postcode to PostalAddress/PostalZone in the customer record and export again.",
-        one(address, CBC, "PostalZone") ?? address);
+    required(address, "CityName", "DE-R-008", "BT-52", "The buyer’s city",
+      "Add the city to PostalAddress/CityName in the customer record");
+    required(address, "PostalZone", "DE-R-009", "BT-53", "The buyer’s postcode",
+      "Add the postcode to PostalAddress/PostalZone in the customer record");
   }
   for (const delivery of childrenNamed(root, CAC, "Delivery")) {
     for (const location of childrenNamed(delivery, CAC, "DeliveryLocation")) {
       for (const address of childrenNamed(location, CAC, "Address")) {
-        if (!value(address, CBC, "CityName"))
-          fail("DE-R-010", "BT-77",
-            "The delivery address needs a city because the seller and buyer both have German addresses.",
-            "Add the delivery city to CityName in DeliveryLocation/Address and export again.",
-            one(address, CBC, "CityName") ?? address);
-        if (childrenNamed(address, CBC, "PostalZone").some(postcode => postcode.text.trim())) continue;
-        fail("DE-R-011", "BT-78",
-          "The delivery address needs a postcode because the seller and buyer both have German addresses.",
-          "Add the delivery postcode to PostalZone in DeliveryLocation/Address and export again.",
-          one(address, CBC, "PostalZone") ?? address);
+        required(address, "CityName", "DE-R-010", "BT-77", "The delivery city",
+          "Add the delivery city to CityName in DeliveryLocation/Address");
+        required(address, "PostalZone", "DE-R-011", "BT-78", "The delivery postcode",
+          "Add the delivery postcode to PostalZone in DeliveryLocation/Address");
       }
     }
   }
+  return true;
 }
 
 // The invoice model assumes VAT, so inspect the supplied scheme before
@@ -246,14 +592,41 @@ function vatScheme(node: Node, parent: Node, cii: boolean, fail: Fail) {
     "Check the tax in your invoice. Use VAT in TaxScheme/ID only for value added tax.", id ?? scheme ?? node);
 }
 
+// A caller validating a model for UBL gets the very same checks as a file.
+// This path uses the emitted header, including optional groups and defaults.
+export function peppolUblHeader(root: Node, fail: Fail) {
+  const domestic = domesticFields(root, fail);
+  paymentGroups(root, false, domestic, fail);
+  const second = childrenNamed(root, CBC, "Note")[1];
+  if (!domestic && second)
+    fail("PEPPOL-EN16931-R002", "BT-22", "Peppol UBL allows multiple invoice notes only for German domestic invoices.",
+      "Combine the invoice notes into one Note. Leave line notes on their own lines.", second);
+}
+
 export function sourceRules(inv: InvoiceInput, root: Node, xr: boolean, fail: Fail) {
   const cii = root.namespace === rsm;
   const huf = inv.currency === "HUF";
   taxCurrencies(root, cii, xr, fail);
-  if (!cii && !xr) domesticFields(root, fail);
+  if (!xr) {
+    dutchSellerFields(inv, root, fail);
+    italianSellerFields(inv, root, undefined, fail);
+  }
+  if (!cii && !xr) peppolUblHeader(root, fail);
+  else paymentGroups(root, xr, false, fail);
+  // Peppol CII R002 is distinct from UBL. The German domestic exception
+  // is UBL-only. XRechnung does not apply this Peppol assertion.
+  if (cii && !xr) {
+    const document = one(root, rsm, "ExchangedDocument");
+    const notes = document ? childrenNamed(document, ram, "IncludedNote") : [];
+    const subject = notes.length && one(notes[0], ram, "SubjectCode");
+    const offender = notes[1] ?? subject;
+    if (offender)
+      fail("PEPPOL-EN16931-R002", notes[1] ? "BT-22" : "BT-21",
+        "Peppol CII allows one invoice note without a subject code.",
+        "Combine the document notes in one IncludedNote. Put any subject in Content and remove SubjectCode.", offender);
+  }
   const currency = value(root, CBC, "DocumentCurrencyCode");
   if (xr && !cii) totals(root, false, fail);
-  let means: string | undefined, info: string | undefined;
   return (node:Node, parent:Node) => {
     const {namespace:ns,local} = node;
     if (cii ? ns === ram && local.endsWith("TradeTax") :
@@ -328,25 +701,21 @@ export function sourceRules(inv: InvoiceInput, root: Node, xr: boolean, fail: Fa
       if (cii ? ns === ram && local === "SpecifiedTradeAllowanceCharge" : ns === CAC && local === "AllowanceCharge")
         reasonCodes(node, cii, fail);
     }
-    // CEN UBL-SR-26 applies to each payment group across both profiles.
-    if (!cii && ns === CAC && local === "PaymentMeans") {
-      const second = childrenNamed(node, CBC, "PaymentID")[1];
-      if (second)
-        fail("UBL-SR-26", "BT-83",
-          "This payment instruction lists more than one reference. The buyer needs a single reference to match the payment.",
-          "Check the payment instructions and keep at most one PaymentID in each PaymentMeans group. Export again.", second);
+    // Check the source values. Normalizing a missing amount to zero or
+    // comparing binary floats can change a verdict at the ±0.02 boundary.
+    if (!xr) {
+      if (cii && ns === ram && local === "SpecifiedTradeAllowanceCharge")
+        adjustment(node, parent.local === "SpecifiedLineTradeSettlement", true, false, fail, inv.currency);
+      if (!cii && ns === CAC && local === "AllowanceCharge" && (parent === root || isLine(parent)))
+        adjustment(node, parent !== root, false, false, fail, inv.currency);
+      return;
     }
-    // The Peppol input rules already evaluate the mapped adjustments.
-    if (!xr) return;
     const singleton = (name:string, rule:string, term:BusinessTerm, required=false) => {
       const count = childrenNamed(node,cii ? ram : CBC,name).length;
       if (count>1 || (required && count===0))
         fail(rule,term,`The ${local} group on XML line ${node.line} contains ${count} ${name} elements.`,
           required ? `Supply exactly one ${name} per group.` : `Keep at most one ${name} per group.`);
     };
-    if (!cii && ns === CBC && local === "EmbeddedDocumentBinaryObject" && !attr(node,"filename"))
-      fail("UBL-DT-07","BT-125","The embedded attachment has no filename.",
-        "Include the file name and extension in the filename attribute.");
     if (!cii && ns === CAC) {
       switch(local) {
         case "TaxRepresentativeParty":
@@ -357,29 +726,20 @@ export function sourceRules(inv: InvoiceInput, root: Node, xr: boolean, fail: Fa
         case "TaxCategory":
           if (parent.local === "TaxSubtotal") singleton("TaxExemptionReason","UBL-SR-32","BT-120");
           break;
-        case "PaymentMeans":
-          if (isTransfer(value(node,CBC,"PaymentMeansCode")) && !value(one(node,CAC,"PayeeFinancialAccount"),CBC,"ID"))
-            fail("BR-61","BT-84",`The credit transfer on XML line ${node.line} has no payee account number.`,
-              "Enter the payee account ID for this transfer.");
-          break;
         case "AllowanceCharge":
           if (parent===root || isLine(parent)) {
             const charge = ["1","true"].includes(value(node,CBC,"ChargeIndicator")??"");
             singleton("AllowanceChargeReason", charge?"UBL-SR-31":"UBL-SR-30",charge?"BT-104":"BT-97");
-            adjustment(node,parent!==root,false,huf,fail);
+            adjustment(node,parent!==root,false,huf,fail, inv.currency);
           }
           break;
         case "AdditionalDocumentReference": singleton("DocumentDescription","UBL-SR-33","BT-123"); break;
-        case "InvoiceLine":
-        case "CreditNoteLine": singleton("Note","UBL-SR-34","BT-127"); break;
-        case "Item": if(isLine(parent))singleton("Description","UBL-SR-50","BT-154"); break;
       }
     }
     if (!cii || ns !== ram) return;
     switch(local) {
       case "ApplicableHeaderTradeSettlement": {
         totals(node,true,fail);
-        singleton("PaymentReference","CII-SR-469","BT-83");
         const terms = childrenNamed(node,ram,"SpecifiedTradePaymentTerms");
         if (terms.length>1)
           fail("CII-SR-452","BT-20","Payment terms are split between groups.","Combine the terms in one SpecifiedTradePaymentTerms group.");
@@ -388,36 +748,12 @@ export function sourceRules(inv: InvoiceInput, root: Node, xr: boolean, fail: Fa
         break;
       }
       case "SpecifiedTradeAllowanceCharge":
-        adjustment(node,parent.local==="SpecifiedLineTradeSettlement",true,huf,fail);
+        adjustment(node,parent.local==="SpecifiedLineTradeSettlement",true,huf,fail, inv.currency);
         break;
       case "SellerTaxRepresentativeTradeParty":
         if (!childrenNamed(node,ram,"SpecifiedTaxRegistration").some(s=>childrenNamed(s,ram,"ID").some(id=>attr(id,"schemeID")==="VA" && id.text.trim())))
           fail("BR-56","BT-63","The tax representative has no VAT registration under scheme VA.",
             "Include the representative’s VAT number with schemeID VA.");
-        break;
-      case "SpecifiedTradeSettlementPaymentMeans": {
-        const code = value(node, ram, "TypeCode");
-        if (!code)
-          fail("BR-49","BT-81",`The payment instructions on XML line ${node.line} lack a payment means code.`,
-            "Select the payment method and export its TypeCode.");
-        if (code && means && code!==means)
-          fail("CII-SR-467","BT-81","The payment instructions specify different methods.","Use the same payment means code for each account.");
-        means ??= code;
-        for (const entry of childrenNamed(node, ram, "Information")) {
-          // XPath normalize-space uses XML whitespace only.
-          const detail = entry.text.replace(/[ \t\r\n]+/g, " ").replace(/^ | $/g, "");
-          info ??= detail;
-          if (detail !== info) {
-            fail("CII-SR-468","BT-82","The payment instructions describe different methods.","Use the same payment method description for each account.");
-            break;
-          }
-        }
-        break;
-      }
-      case "PayeePartyCreditorFinancialAccount":
-        if (isTransfer(value(parent,ram,"TypeCode")) && !value(node,ram,"IBANID") && !value(node,ram,"ProprietaryID"))
-          fail("BR-50","BT-84",`The credit transfer account on XML line ${node.line} has no identifier.`,
-            "Use the payee’s IBAN or local account ID.");
         break;
       case "AdditionalReferencedDocument": {
         const code = value(node,ram,"TypeCode");

@@ -77,6 +77,31 @@ const wrongCaseHint = (value: string, set: ReadonlySet<string>): string =>
 const COMMON_ICD =
   '"0088" GLN, "0060" D-U-N-S, "0037" Finnish OVT, "0106" Dutch KvK/OIN, "0198" Danish CVR, "0204" German Leitweg-ID, "0002" French SIRENE';
 
+/**
+ * BR-51 counts Unicode code points after XPath normalize-space(). Both
+ * bindings cap BT-87 at ten characters. Only the CII binding is fatal.
+ * Never include the original card data in a diagnostic.
+ */
+export function cardNumberFinding(value: string | undefined, cii: boolean): TeachingError | null {
+  if (!value) return null;
+  const normalized = value.replace(/[ \t\r\n]+/g, " ").replace(/^ | $/g, "");
+  let length = 0;
+  for (const _ of normalized) length++;
+  if (length <= 10) return null;
+  return err({
+    rule: "BR-51",
+    field: "BT-87",
+    severity: cii ? "fatal" : "warning",
+    message: `The card identifier has ${length} characters. BR-51 allows at most 10 to limit exposure of card details. CII rejects longer values. UBL issues a warning.`,
+    fix: "Use only the last four digits in payment.card.primaryAccountNumber. Never include the full card number.",
+    example: '"card": { "primaryAccountNumber": "1234" }',
+    xpath: cii
+      ? "/rsm:CrossIndustryInvoice/rsm:SupplyChainTradeTransaction/ram:ApplicableHeaderTradeSettlement/ram:SpecifiedTradeSettlementPaymentMeans/ram:ApplicableTradeSettlementFinancialCard/ram:ID"
+      : "/ubl:Invoice/cac:PaymentMeans/cac:CardAccount/cbc:PrimaryAccountNumberID",
+    docsUrl: `${DOCS}/BR-51`,
+  });
+}
+
 /** UNTDID 1153 codes worth naming for an object identifier scheme. */
 const COMMON_OBJECT_SCHEMES =
   '"CT" contract number, "ON" order number, "AAJ" delivery order number, "VN" vendor order number, "MG" meter number, "IV" invoice number';
@@ -331,27 +356,12 @@ export const referenceRules: RuleFn[] = [
     return out;
   },
 
-  // BR-51: In accordance with card payments security standards an invoice
-  // should never include a full card primary account number (BT-87).
-  //
-  // Flagged `warning` in the reference schematron, and we keep it there: an
-  // invoice carrying a full PAN is accepted by every validator and is still a
-  // reportable incident.
-  (inv) => {
-    const pan = inv.payment?.card?.primaryAccountNumber;
-    if (blank(pan)) return null; // BG-18 without a PAN is BR-DE-23's business
-    const trimmed = normalise(pan!);
-    if (trimmed.length <= 10) return null;
-    return err({
-      rule: "BR-51",
-      field: "BT-87",
-      severity: "warning",
-      message: `The payment card primary account number (BT-87) is ${trimmed.length} characters long, and BR-51 admits at most 10. The PCI Security Standards Council permits an invoice to show the first six digits and the last four and nothing else, which is where the ten comes from. This is a warning rather than an error, so the document will be accepted — but an invoice is forwarded, archived, printed and emailed by people who never think of it as cardholder data, and a full PAN inside one puts every system it touches into PCI DSS scope. If it leaks, the disclosure obligation and the card-scheme fines are yours, not the validator's.`,
-      fix: 'Truncate before you build the payload: set payment.card.primaryAccountNumber to the first six and last four digits only, e.g. "411111" + "1111" as "4111111111", or simply the last four. Never store or transmit the full number here.',
-      example: `"card": { "primaryAccountNumber": "4111111111", "holderName": "M Mustermann" }`,
-      xpath: "/ubl:Invoice/cac:PaymentMeans/cac:CardAccount/cbc:PrimaryAccountNumberID",
-      docsUrl: `${DOCS}/BR-51`,
-    });
+  // Imported XML is checked on the source tree, including later accounts.
+  (inv, ctx) => {
+    if (ctx?.document) return null;
+    const cii = ctx?.syntax ? ctx.syntax === "cii" :
+      inv.profile === "xrechnung-cii" || inv.profile === "facturx-en16931";
+    return cardNumberFinding(inv.payment?.card?.primaryAccountNumber, cii);
   },
 
   // BR-54: Each Item attribute (BG-32) shall contain an Item attribute name
@@ -481,7 +491,6 @@ export const referenceRules: RuleFn[] = [
       if (blank(value)) return false;
       if (isIsoDate(value)) return true;
       out.push({
-        ...dateFeedback(`invoicingPeriod.${element === "StartDate" ? "startDate" : "endDate"}`, value, ctx?.document),
         rule: "BR-29",
         field,
         severity: "fatal",
@@ -490,6 +499,7 @@ export const referenceRules: RuleFn[] = [
         example: `"invoicingPeriod": { "startDate": "2026-07-01", "endDate": "2026-07-31" }`,
         xpath: `/ubl:Invoice/cac:InvoicePeriod/cbc:${element}`,
         docsUrl: `${DOCS}/BR-29`,
+        ...dateFeedback(`invoicingPeriod.${element === "StartDate" ? "startDate" : "endDate"}`, value, ctx?.document),
       });
       return false;
     };
@@ -569,7 +579,6 @@ export const referenceRules: RuleFn[] = [
         if (blank(value)) return false;
         if (isIsoDate(value)) return true;
         out.push({
-          ...dateFeedback(`lines[${index}].period.${element === "StartDate" ? "startDate" : "endDate"}`, value, ctx?.document),
           rule: "BR-30",
           field,
           severity: "fatal",
@@ -578,6 +587,7 @@ export const referenceRules: RuleFn[] = [
           example: `"period": { "startDate": "2026-07-01", "endDate": "2026-07-15" }`,
           xpath: `/ubl:Invoice/cac:InvoiceLine[${index + 1}]/cac:InvoicePeriod/cbc:${element}`,
           docsUrl: `${DOCS}/BR-30`,
+          ...dateFeedback(`lines[${index}].period.${element === "StartDate" ? "startDate" : "endDate"}`, value, ctx?.document),
         });
         return false;
       };
@@ -868,6 +878,8 @@ export const referenceRules: RuleFn[] = [
   // The UBL binding also admits "SEPA", but only under the supplier or the
   // payee: that is where the SEPA creditor identifier (BT-90) lives.
   (inv, ctx) => {
+    // documentRules checks every XML identifier under its syntax binding.
+    if (ctx?.document) return null;
     const checks: SchemeCheck[] = [
       {
         value: inv.seller?.identifier?.schemeId,
@@ -926,6 +938,7 @@ export const referenceRules: RuleFn[] = [
   // cac:PartyLegalEntity/cbc:CompanyID[@schemeID] — seller (BT-30-1), buyer
   // (BT-47-1), payee (BT-61-1). No "SEPA" escape on this element.
   (inv, ctx) => {
+    if (ctx?.document) return null; // Checked on each source node by documentRules.
     const checks: SchemeCheck[] = [
       {
         value: inv.seller?.legalRegistrationSchemeId,
@@ -1061,7 +1074,8 @@ export const referenceRules: RuleFn[] = [
   //
   // The schematron upper-cases the element content before testing, so this is
   // the one code-list rule in the standard that is genuinely case-insensitive.
-  (inv) => {
+  (inv, ctx) => {
+    if (ctx?.document?.root.local === "CrossIndustryInvoice") return null;
     const codes = inv.vatExemptionReasonCodes;
     if (!codes) return null;
     const out: TeachingError[] = [];

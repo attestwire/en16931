@@ -70,24 +70,28 @@ export const creditNoteRules: RuleFn[] = [
     if (outcome.threw) return null;
     const totals = outcome.totals;
     const negativeLines = totals.lineNetAmounts
-      .map((amount, index) => ({ amount, index }))
+      .map((amount, index) => ({ amount: inv.declaredTotals?.lineNetAmounts?.[index] ?? amount, index }))
       .filter((entry) => entry.amount < 0);
-    const negativeTotal = totals.payableAmount < 0;
+    // A recalculated balance can differ from the stated balance when a
+    // line is wrong. A payment offset is not proof of an inverted credit.
+    const stated = inv.declaredTotals?.payableAmount;
+    const payable = stated ?? totals.payableAmount;
+    const negativeTotal = payable < 0;
     if (negativeLines.length === 0 && !negativeTotal) return null;
 
     const where =
       negativeLines.length > 0
         ? `line ${negativeLines[0]!.index + 1} has a net amount (BT-131) of ${negativeLines[0]!.amount}`
-        : `the amount due for payment (BT-115) is ${totals.payableAmount}`;
+        : `the amount due for payment (BT-115) is ${payable}`;
 
     return err({
       rule: "ATW-CREDIT-NOTE-NEGATIVE-AMOUNTS",
-      field: ["BT-3", "BT-131"],
+      field: negativeLines.length ? ["BT-3", "BT-131"] : "BT-115",
       severity: "warning",
-      message: `This document is a credit note (BT-3 = "${(inv.invoiceTypeCode ?? "").trim()}") and states negative amounts: ${where}. EN 16931 credit notes carry **positive** amounts — the document type is what conveys the direction of the money, and stating it twice reverses it. A credit note for 500.00 says 500.00; a credit note for −500.00 says the buyer owes 500.00 more, which is an invoice. The two idioms are both lawful separately: a "negative invoice" (BT-3 = "380" with negative amounts) is a different, equally legal construct, and the schematron rejects neither, so no validator will stop this. That is exactly why it is worth saying here.`,
-      fix: 'Make the amounts positive and leave invoiceTypeCode at "381". If you meant a negative invoice instead, set invoiceTypeCode to "380" and keep the negative amounts. Either is fine; both together is not. Whichever you pick, name the invoice being adjusted in precedingInvoices (BT-25) so the receiver can net the two documents.',
-      example: `"invoiceTypeCode": "381", "lines": [{ "quantity": 2, "unitPrice": 250 }]`,
-      xpath: "/ubl:CreditNote/cac:CreditNoteLine/cbc:LineExtensionAmount",
+      message: `Check the direction of this credit. ${where}. A negative invoice and a credit note can represent different adjustments.`,
+      fix: "Check the signed return, the amount already applied and the balance. Confirm the document type before changing any signs.",
+      xpath: negativeLines.length ? `/ubl:CreditNote/cac:CreditNoteLine[${negativeLines[0]!.index+1}]/cbc:LineExtensionAmount`
+        : "/ubl:CreditNote/cac:LegalMonetaryTotal/cbc:PayableAmount",
       docsUrl: LIMITS_DOCS,
     });
   },
@@ -164,10 +168,8 @@ export const creditNoteRules: RuleFn[] = [
       rule: "ATW-CREDIT-NOTE-NO-PRECEDING-INVOICE",
       field: ["BG-3", "BT-25"],
       severity: "information",
-      message:
-        'This credit note names no preceding invoice (BG-3 / BT-25). No rule requires one: BR-DE-26 is often read as demanding it, and it does not — its test fires on the corrected-invoice code 384, on either document type, and never on 381. KoSIT accepts a credit note with no reference, and so does the EN 16931 schematron. What it leaves is a reconciliation problem: the buyer holds a credit with nothing to net it against, and your own VAT return cannot show which supply the adjustment belongs to. A credit note that says what it credits is the ordinary case, which is why this is worth one line of advice at the level the regulator uses for advice.',
-      fix: 'Set precedingInvoices to the invoice being credited — [{ "invoiceNumber": "2026-000142", "issueDate": "2026-08-09" }]. BT-26, the issue date, is optional and worth supplying: it is what lets the buyer find the original after a numbering reset. If the credit note is genuinely standalone (a goodwill credit, a volume rebate over many invoices), leave it out — that is a real case and this finding is advisory for exactly that reason.',
-      example: `"precedingInvoices": [{ "invoiceNumber": "2026-000142", "issueDate": "2026-08-09" }]`,
+      message: "This credit note does not identify an original invoice. The buyer may need that number to apply the credit. BR-DE-26 does not require it for a type 381 credit note.",
+      fix: "If this credit applies to a specific invoice, confirm the original invoice number with the returns or accounts team. Set precedingInvoices with that number and, if known, its issue date. If several invoices could match, wait for confirmation. Standalone credits may omit this reference.",
       xpath: "/ubl:CreditNote/cac:BillingReference/cac:InvoiceDocumentReference/cbc:ID",
       docsUrl: LIMITS_DOCS,
     };

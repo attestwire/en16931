@@ -19,7 +19,7 @@ import type { BusinessTerm, InvoiceInput, TeachingError } from "./types.js";
  * `ATW-SIREN-INVALID`, `ATW-SIRET-INVALID`: the check digits and formats of the
  * identifiers an invoice is routed and paid on.
  *
- * All five are warnings. The regulation requires none of these checks, KoSIT
+ * These checks produce warnings. The regulation requires none of these checks, KoSIT
  * and Peppol run none of them (bar `BR-DE-19`'s IBAN check, below), and a
  * document that fails one passes the official validators. What fails is what
  * happens next: the portal cannot route to a Leitweg-ID nobody holds, the bank returns
@@ -33,6 +33,7 @@ import type { BusinessTerm, InvoiceInput, TeachingError } from "./types.js";
  *    reference (BT-10) only when that has the complete form of one on an
  *    invoice addressed to Germany. A business buyer may put any reference in
  *    BT-10, and an arbitrary one is never checked;
+ *  - a Finnish OVT address on the seller or buyer endpoint under scheme 0216;
  *  - an IBAN in BT-84 when the payment means is a SEPA credit transfer (58), or
  *    when the value starts the way an IBAN does, since BT-84 also carries
  *    account numbers that are not IBANs;
@@ -286,6 +287,27 @@ export const identifierRules: RuleFn[] = [
         } ${LEITWEG_ID_WHY} ${NOT_A_RULE}`,
         fix: `${LEITWEG_ID_FIX} If the value is not a Leitweg-ID at all, change ${slot.path}'s scheme identifier to the scheme it belongs to.`,
         example: slot.example("0204", LEITWEG_ID_EXAMPLE),
+        xpath: slot.xpath,
+        docsUrl: LIMITS_DOCS,
+      });
+    }
+    return out;
+  },
+
+  // OpenPeppol eDEC Participant Identifier Schemes v9.8, FI:OVT2.
+  // The invoice can pass BIS checks but fail at the access point. Warn on
+  // endpoint format only. Registration and delivery require separate evidence.
+  (inv) => {
+    const out: TeachingError[] = [];
+    for (const slot of schemedSlots(inv)) {
+      if (slot.schemeId !== "0216" || (slot.field !== "BT-34" && slot.field !== "BT-49")) continue;
+      if (/^0037[0-9]{8}[0-9A-Z]{0,5}$/.test(slot.value)) continue;
+      out.push({
+        rule: "ATW-OVT-INVALID",
+        field: slot.field,
+        severity: "warning",
+        message: `The ${slot.label} uses scheme 0216 but has the wrong format for a Finnish OVT address. Peppol delivery may fail even if the invoice passes validation.`,
+        fix: "Confirm the registered OVT address with the trading partner. Enter 0037 followed by the eight Business ID digits without a hyphen. Include any registered suffix of up to five uppercase letters or digits. Keep 0216 in the scheme field.",
         xpath: slot.xpath,
         docsUrl: LIMITS_DOCS,
       });

@@ -70,7 +70,7 @@ export class AmountRangeError extends RangeError {
  * then added as a BigInt, so a 10,000-line invoice cannot drift by the cent
  * that repeated float addition loses.
  */
-function toCents(value: number): bigint {
+export function toCents(value: number): bigint {
   if (Math.abs(value) > MAX_MONETARY_AMOUNT) throw new AmountRangeError(value);
   return BigInt(Math.round(round2(value) * 100));
 }
@@ -83,7 +83,7 @@ function fromCents(value: bigint): number {
 }
 
 /** Σ of already-rounded amounts, exact, negative adjustments included. */
-function sumAmounts(values: readonly number[]): number {
+export function sumAmounts(values: readonly number[]): number {
   return fromCents(values.reduce((sum, value) => sum + toCents(value), 0n));
 }
 
@@ -207,6 +207,25 @@ export function formatPrice(value: number): string {
   }
   const [whole, decimals = ""] = mantissa!.split(".");
   return sign + whole + "." + decimals.padEnd(2, "0");
+}
+
+// A caller can leave BT-147 out or compute it as gross - net. Only
+// recognise that exact JS result, never a nearby independent discount.
+// Binary subtraction would write 100.10 - 100 as 0.09999999999999432.
+export function derivesPriceDiscount(gross: number, net: number, discount?: number): boolean {
+  return gross >= net && (discount === undefined || discount === gross - net);
+}
+
+// Subtract the exact prices that go on the invoice.
+export function formatPriceDiscount(gross: number, net: number, discount?: number): string {
+  if (discount !== undefined && !derivesPriceDiscount(gross, net, discount)) return formatPrice(discount);
+  const a = formatPrice(gross), b = formatPrice(net);
+  const places = Math.max(a.length - a.indexOf("."), b.length - b.indexOf(".")) - 1;
+  const units = (s: string) => BigInt(s.replace(".", "").padEnd(s.indexOf(".") + places, "0"));
+  const difference = units(a) - units(b);
+  const digits = String(difference < 0n ? -difference : difference).padStart(places + 1, "0");
+  const fraction = digits.slice(-places).replace(/0+$/, "").padEnd(2, "0");
+  return (difference < 0n ? "-" : "") + digits.slice(0, -places) + "." + fraction;
 }
 
 /** Maximum decimals kept on a quantity. See {@link formatQuantity}. */

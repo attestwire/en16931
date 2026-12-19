@@ -1,9 +1,10 @@
-// Rebuild synthetic documents in memory from public samples. No local invoice input.
+// Rebuild synthetic documents in memory from the fictional Dolibarr example. No local invoice input.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { validate } from '../../dist/index.js';
+import { validate, generateXRechnungUBL, generateCii } from '../../dist/index.js';
+import { mapInvoice } from '../../adapters/dolibarr.js';
 
 const read = name => readFileSync(new URL(name, import.meta.url));
 const sha = b => createHash('sha256').update(b).digest('hex');
@@ -21,24 +22,22 @@ const output = process.argv.includes('--export') ? process.argv[process.argv.ind
 if (process.argv.includes('--export')) {
   assert(output,'Pass an unused directory after --export');
   mkdirSync(output);
-  for (const syntax of ['XRechnung','UBL','CII']) mkdirSync(join(output,syntax));
+  for (const syntax of ['XRechnung','UBL','CII','templates']) mkdirSync(join(output,syntax));
   writeFileSync(join(output,'manifest.json'),manifest);
 }
-const commit = '44c3905c69ca236aa3b94c04be1b7e9bd066ba03';
-const base = 'https://raw.githubusercontent.com/itplr-kosit/xrechnung-testsuite/'+commit+'/src/test/business-cases/standard/';
+const { sales, settings } = JSON.parse(read('../../examples/native/dolibarr/fixture.json'));
+const invoice = mapInvoice(sales, settings);
 const seeds = new Map();
-for (const [name,digest] of Object.entries(sources)) {
-  assert.match(name,/^[\w.-]+\.xml$/);
-  const response = await fetch(base+name,{signal:AbortSignal.timeout(30000)});
-  assert(response.ok,name+' returned HTTP '+response.status);
-  const b = Buffer.from(await response.arrayBuffer());
-  assert.equal(sha(b),digest,name);
-  seeds.set(name,b);
+for (const [syntax,generate] of [['UBL',generateXRechnungUBL],['CII',generateCii]]) {
+  const b = Buffer.from(generate({...invoice,profile:'xrechnung-'+syntax.toLowerCase()}));
+  assert.equal(sha(b),sources[syntax],syntax);
+  seeds.set(syntax,b);
+  if (output) writeFileSync(join(output,'templates',syntax+'.xml'),b,{flag:'wx'});
 }
 function patch(input,edits) {
   return Buffer.concat(edits.map(e => typeof e==='string' ? Buffer.from(e,'hex') : input.subarray(e[0],e[0]+e[1])));
 }
-const originals = new Map(Object.entries(templates).map(([key,ops])=>[key,patch(seeds.get(key.split('/')[1]),ops)]));
+const originals = new Map(Object.entries(templates).map(([key,ops])=>[key,patch(seeds.get(key.split('/')[0]),ops)]));
 const docs = rows.map((row,i)=>{
   const [key,ops]=edits[i];
   const bytes=patch(originals.get(key),ops);

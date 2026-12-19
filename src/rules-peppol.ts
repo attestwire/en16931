@@ -1,10 +1,12 @@
+import { compareAmounts, type AmountPair } from "./amount-correction.js";
+import { dutchSellerFields, italianSellerFields } from "./source-rules.js";
+import {adjustmentMatches, priceMatches, sourceLines} from "./line-arithmetic.js";
 import {
   PEPPOL_CURRENCY_CODES_SET,
-  PEPPOL_EAS_SCHEME_CODES,
   PEPPOL_EAS_SCHEME_CODES_SET,
 } from "./codelists/index.js";
 import { documentKindOf } from "./document-type.js";
-import { lineNetAmount, round2 } from "./totals.js";
+import { derivesPriceDiscount, formatAmount, formatPrice, lineNetAmount, round2 } from "./totals.js";
 import {
   DOCS,
   blank,
@@ -855,6 +857,17 @@ const DEFAULT_TYPE_CODE = "380";
 // ---------------------------------------------------------------------------
 
 export const peppolRules: RuleFn[] = [
+  (inv, ctx) => {
+    if (!isPeppol(inv) || ctx?.document) return null;
+    const findings: TeachingError[] = [];
+    const report: Parameters<typeof dutchSellerFields>[2] = (rule, field, message, fix) => {
+      findings.push({ rule, field, message, fix, severity: "fatal", docsUrl: page(rule) });
+    };
+    dutchSellerFields(inv, undefined, report);
+    italianSellerFields(inv, undefined, ctx?.syntax, report);
+    return findings;
+  },
+
   // --- PEPPOL-EN16931-R003: a reference the buyer can post against --------
   (inv) => {
     if (!isPeppol(inv)) return null;
@@ -895,7 +908,9 @@ export const peppolRules: RuleFn[] = [
   // shape. The generator drops the element under `peppol-bis-3` as well, so the
   // emitted document is conformant either way, and this finding is what tells
   // the caller that happened.
-  (inv) => {
+  (inv, ctx) => {
+    // Original XML is checked directly against the relevant binding.
+    if (ctx?.document) return null;
     if (!isPeppol(inv)) return null;
     if (blank(inv.noteSubjectCode)) return null;
     return err({
@@ -984,12 +999,14 @@ export const peppolRules: RuleFn[] = [
         rule: "PEPPOL-EN16931-CL008",
         field: entry.field,
         severity: "fatal",
-        message: PEPPOL_EAS_SCHEME_CODES_SET.has(entry.schemeId.trim())
-          ? `The ${entry.label} (${entry.field}) uses the scheme identifier "${entry.schemeId}", with whitespace around "${entry.schemeId.trim()}". Peppol compares the scheme identifier character for character against its Participant Identifier Scheme list, so the padded value is on no list, and the address cannot be resolved. A fixed-width database column or form field is the usual source. ${PROFILE_NOTE}`
-          : `The ${entry.label} (${entry.field}) uses the scheme identifier "${entry.schemeId}", which is not in the Peppol Participant Identifier Scheme list. This is the rule people are most surprised by, because "${entry.schemeId}" may well be a perfectly valid CEF Electronic Address Scheme code and satisfy BR-CL-25: the CEN list is the *register* of address schemes, and this one is the subset an access point will actually resolve. A code in the first and not the second gives you a document that passes every validator you can run locally and is refused at the network edge. ${PROFILE_NOTE}`,
+        message: entry.schemeId === "EM"
+          ? `The ${entry.label.toLowerCase()} uses email (EM). The peppol-bis-3 profile needs a registered participant address to route this invoice.`
+          : PEPPOL_EAS_SCHEME_CODES_SET.has(entry.schemeId.trim())
+            ? `The ${entry.label.toLowerCase()} has spaces around the scheme code. The peppol-bis-3 profile requires the exact code.`
+            : `The ${entry.label} uses scheme "${entry.schemeId}". The peppol-bis-3 profile cannot route invoices with this scheme.`,
         fix: PEPPOL_EAS_SCHEME_CODES_SET.has(entry.schemeId.trim())
-          ? `Remove the whitespace: set ${entry.path}.schemeId to "${entry.schemeId.trim()}".`
-          : `Set ${entry.path}.schemeId to a code from the PEPPOL_EAS_SCHEME_CODES list this package exports — ${PEPPOL_EAS_SCHEME_CODES.slice(0, 6).join(", ")} and ${PEPPOL_EAS_SCHEME_CODES.length - 6} others. In practice the choice is made for you: it is whichever scheme your counterparty is registered under in the Peppol directory, so look them up rather than guessing.`,
+          ? `Remove the whitespace around ${entry.path}.schemeId and use "${entry.schemeId.trim()}".`
+          : `Confirm the registered Peppol address with the ${entry.field === "BT-34" ? "seller" : "buyer"}. Set both ${entry.path}.schemeId and ${entry.path}.value from that registration. Export and check again.`,
         example: `"electronicAddress": { "schemeId": "0088", "value": "7300010000001" }`,
         xpath: entry.xpath,
         docsUrl: page("PEPPOL-EN16931-CL008"),
@@ -1066,8 +1083,8 @@ export const peppolRules: RuleFn[] = [
   },
 
   // --- PEPPOL-EN16931-R041 / R042: percentage and base travel together ---
-  (inv) => {
-    if (!isPeppol(inv)) return null;
+  (inv, ctx) => {
+    if (!isPeppol(inv) || ctx?.document) return null;
     const out: TeachingError[] = [];
     for (const entry of allowanceChargeEntries(inv)) {
       const hasPercentage = isNumber(entry.percentage);
@@ -1102,16 +1119,20 @@ export const peppolRules: RuleFn[] = [
   },
 
   // --- PEPPOL-EN16931-R040: and then the arithmetic must hold ------------
-  (inv) => {
-    if (!isPeppol(inv)) return null;
+  (inv, ctx) => {
+    if (!isPeppol(inv) || ctx?.document) return null;
     const out: TeachingError[] = [];
     for (const entry of allowanceChargeEntries(inv)) {
       if (!isNumber(entry.percentage) || !isNumber(entry.baseAmount)) continue;
       const amount = isNumber(entry.amount) ? entry.amount : 0;
       const expected = (entry.baseAmount * entry.percentage) / 100;
-      if (withinSlack(amount, expected)) continue;
+      const percentage = Math.abs(entry.percentage) < 1e21 ? formatPrice(entry.percentage) : String(entry.percentage);
+      let pair: AmountPair | undefined;
+      if (adjustmentMatches(formatAmount(amount), formatAmount(entry.baseAmount), percentage, false, value => { pair = value; }) ??
+          withinSlack(amount, expected)) continue;
       out.push({
         rule: "PEPPOL-EN16931-R040",
+        ...(isNumber(entry.amount) ? compareAmounts(inv.currency, entry.terms.amount, pair) : {}),
         field: [entry.terms.amount, entry.terms.base, entry.terms.percentage],
         severity: "fatal",
         message: `The ${entry.label} states an amount of ${amount.toFixed(2)} ${inv.currency}, a base amount of ${entry.baseAmount.toFixed(2)} and a percentage of ${entry.percentage}%. Peppol requires the three to agree: ${entry.baseAmount.toFixed(2)} x ${entry.percentage}% = ${round2(expected).toFixed(2)}, and the difference here is ${Math.abs(round2(amount - expected)).toFixed(2)}. The tolerance is 0.02 in the invoice currency — tight, unlike the whole-unit tolerance EN 16931 allows on the VAT rules, because this is not a rounding-strategy question but a multiplication that either was or was not performed. The usual cause is a base amount that was updated when the line changed and an amount that was not. ${PROFILE_NOTE}`,
@@ -1128,21 +1149,29 @@ export const peppolRules: RuleFn[] = [
   (inv, ctx) => {
     if (!isPeppol(inv) && !isXr3Document(inv, ctx)) return null;
     const out: TeachingError[] = [];
+    const sources = sourceLines(ctx?.document?.root);
     for (const [index, line] of linesOf(inv).entries()) {
       if (!line || !isNumber(line.grossUnitPrice)) continue;
       const discount = isNumber(line.priceDiscount) ? line.priceDiscount : 0;
       const expected = line.grossUnitPrice - discount;
       if (!isNumber(line.unitPrice)) continue;
-      if (round2(line.unitPrice) === round2(expected)) continue;
+      // JSON can derive BT-147. A received XML document must already
+      // carry the exact discount, regardless of how it was calculated.
+      if (!ctx?.document && derivesPriceDiscount(line.grossUnitPrice, line.unitPrice, line.priceDiscount)) continue;
+      // BIS section 10.2.1 applies to both syntaxes, even though the
+      // Peppol 3.0.21 CII stylesheet omits R046. XRechnung checks both.
+      let pair: AmountPair | undefined;
+      if (priceMatches(line.unitPrice, line.grossUnitPrice, discount, sources[index], value => { pair = value; }) ??
+          (round2(line.unitPrice) === round2(expected))) continue;
       out.push({
         rule: "PEPPOL-EN16931-R046",
+        ...compareAmounts(inv.currency, "BT-146", pair, index),
         field: ["BT-146", "BT-147", "BT-148"],
         severity: "fatal",
-        message: `Line ${index + 1} states an item gross price (BT-148) of ${line.grossUnitPrice} and an item price discount (BT-147) of ${discount}, so the item net price (BT-146) must be ${round2(expected)} — but it is ${line.unitPrice}. Peppol requires the identity BT-146 = BT-148 − BT-147 exactly, with no tolerance at all, because these three terms are a single statement written three ways: the list price, what you took off it, and what you actually charged. Two of them disagreeing does not make the third ambiguous, it makes the line untrue. Note that BT-146 is the price the line total is computed from; BT-148 is disclosure. ${isPeppol(inv) ? PROFILE_NOTE : "XRechnung 3.0 also requires this Peppol rule."}`,
-        fix:
-          expected > 0
-            ? `Set lines[${index}].unitPrice to ${round2(expected)}, or adjust grossUnitPrice / priceDiscount so the three agree. If there is no discount to disclose, drop grossUnitPrice and priceDiscount and state unitPrice alone — the group is optional.`
-            : `Correct the discount, not the net price: lines[${index}].priceDiscount (${discount}) takes away all of grossUnitPrice (${line.grossUnitPrice}), so the identity would put the item net price at ${round2(expected)} — and BR-27 refuses a negative BT-146 outright, because EN 16931 models a reduction as an allowance rather than as a negative price. Lower priceDiscount below grossUnitPrice, or raise grossUnitPrice to the real list price, and then set unitPrice to the difference. If the reduction genuinely exceeds the list price, express it as a line allowance instead: lines[${index}].allowances[] carries the amount (BT-136), an optional base amount and percentage (BT-137/BT-138) and a reason (BT-139/BT-140), and it is subtracted from the line net amount for you.`,
+        message: `Line ${index + 1} has conflicting prices under ${inv.profile}. The gross price less the item discount must equal the net price before rounding.` +
+          (isPeppol(inv) && ctx?.document?.root.local === "CrossIndustryInvoice"
+            ? " The Peppol 3.0.21 CII reference checker skips this price check." : ""),
+        fix: "Compare the agreed gross price, item discount and net price. Correct the source amounts and preserve their decimal places when exporting.",
         example: `"unitPrice": 90, "grossUnitPrice": 100, "priceDiscount": 10`,
         xpath: `/ubl:Invoice/cac:InvoiceLine[${index + 1}]/cac:Price/cbc:PriceAmount`,
         docsUrl: page("PEPPOL-EN16931-R046"),
@@ -1204,6 +1233,13 @@ export const peppolRules: RuleFn[] = [
     if (!isPeppol(inv) && !isXr3Document(inv, ctx)) return null;
     const documentPeriod = inv.invoicingPeriod;
     if (!documentPeriod) return null;
+    // CII R110/R111 compare the YYYYMMDD strings directly, even for a
+    // non-calendar day. The parsed YYYY-MM-DD values preserve that order.
+    // UBL casts to xs:date, so only compare real dates there.
+    const cii = ctx?.document?.root.local === "CrossIndustryInvoice";
+    const comparable = (value: string | undefined) => cii
+      ? typeof value === "string" && /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(value)
+      : isIsoDate(value);
     const out: TeachingError[] = [];
 
     for (const [index, line] of linesOf(inv).entries()) {
@@ -1237,7 +1273,7 @@ export const peppolRules: RuleFn[] = [
 
       for (const check of checks) {
         if (blank(check.lineValue) || blank(check.documentValue)) continue;
-        if (!isIsoDate(check.lineValue) || !isIsoDate(check.documentValue)) continue;
+        if (!comparable(check.lineValue) || !comparable(check.documentValue)) continue;
         if (!check.bad(check.lineValue!, check.documentValue!)) continue;
         out.push({
           rule: check.rule,
@@ -1406,7 +1442,7 @@ export const peppolRules: RuleFn[] = [
   },
 
   // --- PEPPOL-EN16931-P0104..P0111: a VATEX code that names a category ---
-  (inv) => {
+  (inv, ctx) => {
     if (!isPeppol(inv)) return null;
     const codes = inv.vatExemptionReasonCodes;
     if (!codes) return null;
@@ -1425,6 +1461,11 @@ export const peppolRules: RuleFn[] = [
           fix: `Either move the code — set vatExemptionReasonCodes.${spec.category} instead of vatExemptionReasonCodes.${category} — or pick a code that matches category ${category}. The VATEX list also carries article-level codes (VATEX-EU-132-1A and its siblings) which name a provision rather than a treatment and are not constrained to any category.`,
           example: `"vatExemptionReasonCodes": { "${spec.category}": "${spec.code}" }`,
           xpath: "/ubl:Invoice/cac:TaxTotal/cac:TaxSubtotal/cac:TaxCategory/cbc:TaxExemptionReasonCode",
+          ...(ctx?.document?.root.local === "CrossIndustryInvoice" ? {
+            message: `The VAT breakdown uses category ${category}, but ${spec.code} indicates ${spec.means} (${spec.category}). The Peppol 3.0.21 CII checker skips this comparison.`,
+            fix: "Confirm the VAT treatment in your records. Correct the category or exemption reason in the source invoice and export again.",
+            example: `<ram:CategoryCode>${spec.category}</ram:CategoryCode><ram:ExemptionReasonCode>${spec.code}</ram:ExemptionReasonCode>`,
+          } : {}),
           docsUrl: page(spec.rule),
         });
       }

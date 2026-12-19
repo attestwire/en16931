@@ -75,6 +75,7 @@ export declare function generateXmlWithDetails(
 export declare function validateInput(invoice: InvoiceInput, options?: ValidationOptions): Promise<ManagedValidation>;
 export type XmlValidationOptions = ValidationOptions & { mode?: 'strict' | 'kosit' };
 export declare function validate(document: string | Uint8Array, options?: XmlValidationOptions): Promise<ManagedValidation & {
+  readiness?: ReturnType<typeof import('../dist/index.js').deliveryReadiness>;
   verdicts?: DocumentValidation['verdicts'];
   syntax: 'ubl' | 'cii'; customizationId: string | null; profileId: string | null;
   container: unknown; unmapped: unknown[];

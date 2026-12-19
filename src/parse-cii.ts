@@ -39,11 +39,13 @@ import {
   parseXsDecimal,
   set,
   TreeReader,
+  trimXmlSpace,
 } from "./xml-reader.js";
 import {
   DECLARED_TOTAL_TERMS,
   readDeclaredTotal,
   readDeclaredTotalValue,
+  readSettlementAmounts,
   TAX_AMOUNT_ACCOUNTING_TERM,
   TAX_AMOUNT_TERM,
   noteLexicalPrecision,
@@ -198,7 +200,7 @@ function readAddress(r: Reader, el: XmlElement): PostalAddress {
   const address: PostalAddress = {
     city: r.ram(el, "CityName") ?? "",
     postalCode: r.ram(el, "PostcodeCode") ?? "",
-    countryCode: r.ram(el, "CountryID") ?? "",
+    countryCode: trimXmlSpace(r.ram(el, "CountryID") ?? ""),
   };
   set(address, "line1", r.ram(el, "LineOne"));
   set(address, "line2", r.ram(el, "LineTwo"));
@@ -998,8 +1000,7 @@ export function parseCiiTree(root: XmlElement): ParsedInvoice {
       "SpecifiedTradeSettlementHeaderMonetarySummation",
     );
     if (summation) {
-      set(invoice, "paidAmount", r.num(summation, "TotalPrepaidAmount"));
-      set(invoice, "roundingAmount", r.num(summation, "RoundingAmount"));
+      readSettlementAmounts(r, summation, "cii", RAM, invoice, defects, overPrecise);
 
       // BT-110 and BT-111 are one element twice over, told apart only by
       // @currencyID. The VAT accounting currency is BT-6.
@@ -1055,7 +1056,9 @@ export function parseCiiTree(root: XmlElement): ParsedInvoice {
           inAccountingCurrency ? TAX_AMOUNT_ACCOUNTING_TERM : TAX_AMOUNT_TERM,
           amount.path,
           defects,
-          overPrecise,
+          // CII BR-DEC-13/15 compare decimal values. Trailing zeroes
+          // and surrounding XML space do not change the number of cents.
+          /\.\d{0,2}0*[ \t\r\n]*$/.test(amount.text) ? undefined : overPrecise,
         );
         if (value === undefined) continue;
         if (inAccountingCurrency) {

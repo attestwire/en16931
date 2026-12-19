@@ -50,6 +50,16 @@ function explain(path: DateInputPath, value: unknown, cii: boolean): string {
 /** File diagnostics use the source syntax and XPath instead of an invoice object path. */
 export function dateFeedback(inputPath: DateInputPath, value: unknown, document: RuleContext["document"]) {
   const shortMessage = explain(inputPath, value, document?.root.local === "CrossIndustryInvoice");
+  // CII stores format 102 as eight digits even when the common model
+  // uses an ISO date. Never send a reader back to the UBL representation.
+  if (document?.root.local === "CrossIndustryInvoice") {
+    return {
+      shortMessage,
+      message: shortMessage + " A CII checker can accept eight digits even when the day does not exist.",
+      fix: "Confirm the " + label(inputPath) + " in the source records. Export it as YYYYMMDD with format 102.",
+      example: "20260731",
+    };
+  }
   return document ? { shortMessage } : { inputPath, shortMessage };
 }
 

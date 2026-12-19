@@ -47,10 +47,10 @@ import type {
   DeclaredTotalKey,
   DeclaredTotalState,
   DeclaredTotals,
+  InvoiceInput,
   OverPreciseAmount,
 } from "./types.js";
 import {
-  countLexicalDecimals,
   decimalRejectionReason,
   parseXsDecimal,
   TreeReader,
@@ -103,11 +103,8 @@ export interface DeclaredTotalFieldTerm extends DeclaredTotalTerm {
  * are in `TAX_TOTAL_TERMS` below, read by the two parsers at the place where the
  * ambiguity is resolved, and reported by exactly the same rules.
  *
- * BT-113 (prepaid) and BT-114 (rounding) live in the same block and are NOT
- * here either: they land on `invoice.paidAmount` / `invoice.roundingAmount`, are
- * optional in both syntaxes, and an unreadable one is still only reported as an
- * `unmapped` note. That is a narrower version of the same gap and it is named
- * in the CHANGELOG rather than quietly widened here.
+ * The optional prepaid and rounding amounts belong on InvoiceInput and
+ * use the same defect and precision handling via readSettlementAmounts.
  */
 export const DECLARED_TOTAL_TERMS: DeclaredTotalFieldTerm[] = [
   {
@@ -208,13 +205,41 @@ export const TAX_TOTAL_TERMS: DeclaredTotalTerm[] = [
   },
 ];
 
+const SETTLEMENT_TERMS = [
+  {
+    key: "paidAmount", field: "BT-113", label: "Paid amount",
+    ubl: "PrepaidAmount", cii: "TotalPrepaidAmount",
+    why: "A deposit reduces the outstanding balance.",
+  },
+  {
+    key: "roundingAmount", field: "BT-114", label: "Rounding amount",
+    ubl: "PayableRoundingAmount", cii: "RoundingAmount",
+    why: "Rounding changes the amount the buyer should pay.",
+  },
+] as const satisfies readonly DeclaredTotalTerm[];
+
+// Omission is valid. If present, even zero must be a readable decimal
+// and the original spelling matters for the two-decimal limit.
+export function readSettlementAmounts(
+  r: TreeReader, block: XmlElement, syntax: "ubl" | "cii", ns: string,
+  invoice: InvoiceInput, defects: DeclaredTotalDefect[], overPrecise: OverPreciseAmount[],
+): void {
+  for (const term of SETTLEMENT_TERMS) {
+    const el = r.leafEl(block, ns, term[syntax]);
+    if (!el) continue;
+    const amount = readDeclaredTotalValue(r, el, term, el.path, defects, overPrecise);
+    if (amount !== undefined) invoice[term.key] = amount;
+  }
+}
+
 /** The term for a declared total, by model key. */
 export function declaredTotalTerm(
   key: DeclaredTotalKey,
 ): DeclaredTotalTerm | undefined {
   return (
     DECLARED_TOTAL_TERMS.find((t) => t.key === key) ??
-    TAX_TOTAL_TERMS.find((t) => t.key === key)
+    TAX_TOTAL_TERMS.find((t) => t.key === key) ??
+    SETTLEMENT_TERMS.find((t) => t.key === key)
   );
 }
 
@@ -373,7 +398,11 @@ export function noteLexicalPrecision(
   where: { line?: number; group?: number } = {},
 ): void {
   if (!into) return;
-  const decimals = countLexicalDecimals(lexical);
+  // CEN BR-DEC-* uses string-length(substring-after(., '.')) on the
+  // original element. Leading whitespace is harmless. A trailing space
+  // after two fractional digits is a third character, even on a valid decimal.
+  const dot = lexical.indexOf(".");
+  const decimals = dot < 0 ? 0 : lexical.length - dot - 1;
   if (decimals <= 2) return;
   into.push({
     field,
@@ -443,6 +472,6 @@ export function readDeclaredTotalValue(
   // Readable, and possibly written at a precision no BR-DEC rule allows. The
   // value is kept either way — an over-precise total is still the total the
   // document states, and BR-CO-13 and friends have to compare it.
-  noteLexicalPrecision(overPrecise, term.field, raw, xpath);
+  noteLexicalPrecision(overPrecise, term.field, el.text, xpath);
   return value;
 }

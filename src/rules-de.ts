@@ -1,5 +1,5 @@
 import { DEFAULT_INVOICE_TYPE_CODE } from "./generate.js";
-import { DOCS, blank, err, isXRechnung, linesOf, totalsOutcomeOf } from "./rule-kit.js";
+import { DOCS, blank, err, isXRechnung, isXr3Document, linesOf, totalsOutcomeOf } from "./rule-kit.js";
 import type { RuleFn } from "./rule-kit.js";
 import type { InvoicingPeriod, TeachingError } from "./types.js";
 
@@ -213,7 +213,10 @@ export const germanRules: RuleFn[] = [
   // the payment group must agree — each code requires exactly its own group,
   // and forbids the other two. The `-a` half checks presence, the `-b` half
   // checks exclusivity, and KoSIT reports them separately, so we do too.
-  (inv) => {
+  (inv, ctx) => {
+    // The XML binding checks account group presence independently of
+    // identifiers, across every instruction in the original document.
+    if (isXr3Document(inv, ctx)) return null;
     if (!isXRechnung(inv)) return null;
     const payment = inv.payment;
     const code = payment?.meansCode?.trim();
@@ -338,7 +341,10 @@ export const germanRules: RuleFn[] = [
   },
 
   // BR-DE-30 / BR-DE-31: BG-19 is not optional in its parts.
-  (inv) => {
+  (inv, ctx) => {
+    // The XML binding checks account group presence independently of
+    // identifiers, across every instruction in the original document.
+    if (isXr3Document(inv, ctx)) return null;
     if (!isXRechnung(inv)) return null;
     const debit = inv.payment?.directDebit;
     if (!debit) return null;

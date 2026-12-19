@@ -59,7 +59,12 @@ function validTime(t: string): boolean {
 
 function validValue(kind: string, raw: string): boolean {
   if (kind === "string" || kind === "token" || kind === "normalizedString") return true;
-  const t = raw.trim();
+  // XML Schema collapses only space, tab, LF and CR. JavaScript trim()
+  // also hides nonbreaking spaces and BOMs copied from a spreadsheet.
+  let start = 0, end = raw.length;
+  while (start < end && /[ \r\n\t]/.test(raw[start]!)) start++;
+  while (end > start && /[ \r\n\t]/.test(raw[end-1]!)) end--;
+  const t = raw.slice(start, end);
   if (kind === "decimal") return /^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)$/.test(t);
   if (kind === "boolean") return ["true", "false", "0", "1"].includes(t);
   if (kind === "base64Binary") {
@@ -114,7 +119,7 @@ export function schemaError(root: XmlElement, container: string | null): Documen
         `${tag} has an invalid XML value.`, `Use ${formats[kind] ?? "text"} in ${tag} without child elements.`);
       return;
     }
-    if (node.text.trim()) return fail(node, `${tag} requires child elements.`,
+    if (/[^ \r\n\t]/.test(node.text)) return fail(node, `${tag} requires child elements.`,
       `Move the text in ${tag} into the correct child element.`);
     if (kind === "choice" && node.children.length !== 1) return fail(node,
       `${tag} needs exactly one child element.`, `Use one of ${required.map(r=>r.name).join(" or ")} in ${tag}.`);

@@ -131,6 +131,18 @@ const LEXICAL_SPECS: Record<
     xpath: "/ubl:Invoice/cac:LegalMonetaryTotal/cbc:TaxInclusiveAmount",
     why: DEC_SPECS[3]!.why,
   },
+  "BT-113": {
+    rule: "BR-DEC-16",
+    label: "Paid amount",
+    xpath: "/ubl:Invoice/cac:LegalMonetaryTotal/cbc:PrepaidAmount",
+    why: "A deposit reduces the balance due. Check its value against the payment record.",
+  },
+  "BT-114": {
+    rule: "BR-DEC-17",
+    label: "Rounding amount",
+    xpath: "/ubl:Invoice/cac:LegalMonetaryTotal/cbc:PayableRoundingAmount",
+    why: "Rounding changes how much the buyer should pay.",
+  },
   "BT-115": {
     rule: "BR-DEC-18",
     label: "Amount due for payment",
@@ -279,11 +291,8 @@ export const decimalRules: RuleFn[] = [
   // rule looks at. The two parsers now count the digits at the point of
   // reading, into `declaredTotals.overPrecise`, and this reports them.
   //
-  // The rule ids are the ones this build already ships, mapped by business
-  // term. A term with no id here — BT-111, BT-113, BT-114 — records nothing
-  // rather than borrowing a neighbour's id: a confidently wrong rule id sends
-  // the reader to the wrong page of the standard, and is worse than silence
-  // that the CHANGELOG names.
+  // BT-113/114 also have numeric rules for JSON amounts. Report only
+  // once when the numeric value itself already has excess precision.
   (inv) => {
     const raw = inv.declaredTotals?.overPrecise;
     if (!Array.isArray(raw)) return null;
@@ -295,6 +304,9 @@ export const decimalRules: RuleFn[] = [
       if (typeof entry !== "object" || entry === null || Array.isArray(entry)) continue;
       const spec = LEXICAL_SPECS[String(entry.field)];
       if (!spec) continue;
+      const settlement = entry.field === "BT-113" ? inv.paidAmount
+        : entry.field === "BT-114" ? inv.roundingAmount : undefined;
+      if (typeof settlement === "number" && Number.isFinite(settlement) && decimalPlaces(settlement) > 2) continue;
       const decimals = entry.decimals;
       if (typeof decimals !== "number" || !Number.isFinite(decimals) || decimals <= 2) {
         continue;
@@ -311,8 +323,12 @@ export const decimalRules: RuleFn[] = [
           rule: spec.rule,
           field: entry.field,
           severity: "fatal",
-          message: `The allowed maximum number of decimals for the ${spec.label} (${entry.field}) is 2, but the document writes${where} ${JSON.stringify(text)}, which has ${decimals}. BR-DEC rules are measured on the serialised value, not on the number behind it: trailing zeros count, so ${JSON.stringify(text)} fails even though it is arithmetically identical to a two-decimal amount and every total in the document still balances. ${spec.why}`,
-          fix: `Serialise the amount with exactly two decimal places. This is almost always a formatting setting rather than a data problem — a ledger or ORM emitting its native decimal scale (six places is the usual default) straight into the XML. Fixing it at the point of serialisation fixes every amount in the document at once.`,
+          message: /[ \t\r\n]$/.test(text)
+            ? `The ${spec.label} (${entry.field})${where} has whitespace after the decimal digits. The receiver counts every character after the decimal point and allows at most two.`
+            : `The allowed maximum number of decimals for the ${spec.label} (${entry.field}) is 2, but the document writes${where} ${JSON.stringify(text)}, which has ${decimals}. BR-DEC rules are measured on the serialised value, not on the number behind it: trailing zeros count, so ${JSON.stringify(text)} fails even though it is arithmetically identical to a two-decimal amount and every total in the document still balances. ${spec.why}`,
+          fix: /[ \t\r\n]$/.test(text)
+            ? "Remove trailing whitespace from the exported amount and check the decimal places again."
+            : `Serialise the amount with exactly two decimal places. This is almost always a formatting setting rather than a data problem — a ledger or ORM emitting its native decimal scale (six places is the usual default) straight into the XML. Fixing it at the point of serialisation fixes every amount in the document at once.`,
           example: `<${(typeof entry.xpath === "string" ? entry.xpath : "").split("/").pop() || "Amount"}>${text.split(".")[0] ?? "0"}.00</${(typeof entry.xpath === "string" ? entry.xpath : "").split("/").pop() || "Amount"}>`,
           xpath: typeof entry.xpath === "string" ? entry.xpath : spec.xpath,
           docsUrl: `${DOCS}/${spec.rule}`,

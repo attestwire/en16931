@@ -469,3 +469,55 @@ it("keeps optional help out of automated, quiet and successful checks", async ()
   }
   expect((await run(file)).stderr).not.toContain("invoice-feedback");
 });
+
+it("selects the exit policy explicitly and explains warning differences", async () => {
+  const path = join(scratch, "unknown-unit.xml");
+  writeFileSync(path, readFileSync(fixture("xrechnung-ubl-minimal.xml"), "utf8").replace('unitCode="HUR"', 'unitCode="BAD-UNIT"'));
+  expect((await run(path)).code).toBe(EXIT.findings);
+  const result = await run(path, "--mode=kosit", "--json");
+  expect(result.code).toBe(EXIT.ok);
+  expect(result.stdout).toContain('"strictValid": false');
+  expect((await run("--mode", "strict", path)).stdout).toContain("KoSIT estimate pass");
+  expect((await run("--mode", "kosit", "--fail-on", "warning", path)).code).toBe(EXIT.findings);
+  expect(() => parseArgs(["--mode", "auto"])).toThrow(UsageError);
+  expect(() => parseArgs(["--mode=strict", "--mode=kosit"])).toThrow(UsageError);
+});
+
+describe("local review", () => {
+  const xml = fixture("xrechnung-ubl-minimal.xml");
+  const facts = join(scratch, "facts.json");
+  it("checks trusted records without printing their values", async () => {
+    writeFileSync(facts, JSON.stringify({dueDate:"2026-09-08"}));
+    const ok = await run("--review", "--facts", facts, xml);
+    expect(ok.code).toBe(0);
+    expect(ok.stdout).toContain("dueDate match");
+    writeFileSync(facts, JSON.stringify({buyerReference:"PRIVATE-ABC"}));
+    const held = await run("--json", "--review", "--facts", facts, xml);
+    expect(held.code).toBe(1);
+    expect(held.stdout).not.toContain("PRIVATE-ABC");
+    expect(JSON.parse(held.stdout)[0]).toMatchObject({decision:"hold", evidence:{buyerReference:"mismatch"}});
+  });
+  it("rejects ambiguous records, directories and incompatible flags", async () => {
+    for (const data of ['{"dueDate":"2026-01-01","due\\u0044ate":"2026-09-08"}', '{}', '{', '{"dueDate":3}']) {
+      writeFileSync(facts, data);
+      expect((await run("--review","--facts",facts,xml)).code).toBe(2);
+    }
+    const dir = join(scratch, "single.xml");
+    mkdirSync(dir);
+    writeFileSync(join(dir,"draft.xml"), readFileSync(xml));
+    writeFileSync(facts, '{"dueDate":"2026-09-08"}');
+    for (const args of [["--facts",facts,dir],["--short",xml],["--quiet",xml],["--mode","kosit",xml],["--facts",facts,xml,xml]]) {
+      expect((await run("--review", ...args)).code).toBe(2);
+    }
+  });
+  it("does not describe a calculated negative credit as a stated negative amount", async () => {
+    const credit = join(scratch,"offset.xml");
+    writeFileSync(credit, readFileSync(fixture("xrechnung-ubl-credit-note.xml"),"utf8")
+      .replace(">10.0000</cbc:CreditedQuantity>",">8.0000</cbc:CreditedQuantity>")
+      .replace('<cbc:PayableAmount currencyID="EUR">1891.79', '<cbc:PrepaidAmount currencyID="EUR">1891.79</cbc:PrepaidAmount><cbc:PayableAmount currencyID="EUR">0.00'));
+    const result = await run("--review",credit);
+    expect(result.stdout).toContain("R120");
+    expect(result.stdout).not.toContain("ATW-CREDIT-NOTE-NEGATIVE-AMOUNTS");
+    expect((await run("--review","--fail-on","warning",credit)).code).toBe(1);
+  });
+});

@@ -20,6 +20,9 @@
 import { readdir, readFile, realpath, stat } from "node:fs/promises";
 import { join } from "node:path";
 
+import { compareSourceFacts, type SourceFacts } from "./source-facts.js";
+import { summarizeDraft } from "./corrections.js";
+import { deliveryReadiness } from "./outcome.js";
 import { notXml, validate } from "./validate.js";
 import type { Profile, TeachingError } from "./types.js";
 
@@ -54,12 +57,16 @@ findings; not a PDF/A verdict). A directory is searched recursively for .xml
 and .pdf files. Everything runs locally: no account, no key, no network call.
 
 Options:
+  --facts <file.json>  Compare one UTF-8 XML draft with verified facts in --review
+  --review             Group issues for review. May show amounts and line numbers.
+                       Check the order and payments separately. Add --json for agents.
   --short              One line per finding: rule, business term, the problem
   -q, --quiet          Print only failing documents and the summary
   --json               Print the results as JSON instead of text
   --fail-on <level>    error (default), or warning to fail on warnings too
   --profile <name>     Judge every document against this profile instead of
                        the one it declares: ${PROFILES.join(", ")}
+  --mode strict|kosit  Show both XRechnung estimates. The selected mode sets the exit status.
   --large              Accept documents past the default size limits
                        (about 3,000 invoice lines or 8 MB of XML)
   -v, --version        Print the version
@@ -79,9 +86,12 @@ Exit status: 0 when every document passes, 1 when any fails, 2 on a usage error.
 Rule reference: https://attestwire.com/rules/`;
 
 export interface CliOptions {
+  mode?: "strict" | "kosit";
   paths: string[];
   profile: Profile | null;
   failOn: "error" | "warning";
+  facts?: string;
+  review?: boolean;
   json: boolean;
   quiet: boolean;
   short: boolean;
@@ -113,12 +123,13 @@ const BOOLEAN_FLAGS: Record<string, keyof CliOptions> = {
   "-v": "version",
   "--version": "version",
   "--json": "json",
+  "--review": "review",
   "-q": "quiet",
   "--quiet": "quiet",
   "--short": "short",
   "--large": "large",
 };
-const VALUE_FLAGS = ["--profile", "--fail-on"];
+const VALUE_FLAGS = ["--facts", "--profile", "--fail-on", "--mode"];
 const ALL_FLAGS = [...Object.keys(BOOLEAN_FLAGS), ...VALUE_FLAGS];
 
 /** Levenshtein distance, for "did you mean". Inputs here are a few characters. */
@@ -216,6 +227,22 @@ export function parseArgs(argv: readonly string[]): CliOptions {
       continue;
     }
     switch (flag) {
+      case "--facts": {
+        const [path, j] = valueOf(i, flag, inline);
+        if (!path || opts.facts) throw new UsageError("Supply one JSON file with --facts.");
+        opts.facts = path;
+        i = j;
+        break;
+      }
+      case "--mode": {
+        const [mode, j] = valueOf(i, flag, inline);
+        if (opts.mode || (mode !== "strict" && mode !== "kosit")) {
+          throw new UsageError("Use --mode once with strict or kosit.");
+        }
+        opts.mode = mode;
+        i = j;
+        break;
+      }
       case "--profile": {
         const [value, j] = valueOf(i, flag, inline);
         i = j;
@@ -239,6 +266,12 @@ export function parseArgs(argv: readonly string[]): CliOptions {
       }
     }
   }
+  if (opts.facts && (!opts.review || opts.paths.length!==1 || !/\.xml$/i.test(opts.paths[0]!))) {
+    throw new UsageError("Use --review --facts records.json with one XML file.");
+  }
+  if (opts.review && (opts.short || opts.quiet || opts.mode==="kosit")) {
+    throw new UsageError("--review needs strict checks and visible warnings. Remove --short, --quiet and --mode kosit.");
+  }
   if (opts.paths.includes("-")) {
     throw new UsageError("Reading from stdin is not supported; pass a file path.");
   }
@@ -249,6 +282,9 @@ export function parseArgs(argv: readonly string[]): CliOptions {
 // Reading one file
 
 interface FileResult {
+  review?: ReturnType<typeof summarizeDraft>;
+  readiness?: ReturnType<typeof deliveryReadiness>;
+  verdicts?: ReturnType<typeof validate>["verdicts"];
   file: string;
   syntax: "ubl" | "cii" | null;
   profile: Profile | null;
@@ -284,7 +320,7 @@ function unreadable(file: string, rule: string, message: string, fix: string): F
 const LARGE_XML = { maxCharacters: 512_000_000, maxElements: 20_000_000 };
 const LARGE_PDF = { maxStreamBytes: 512 * 1024 * 1024, maxTotalInflatedBytes: 1024 * 1024 * 1024, maxAttachmentBytes: 512 * 1024 * 1024 };
 
-async function validateFile(file: string, profile: Profile | null = null, large = false): Promise<FileResult> {
+async function validateFile(file: string, profile: Profile | null = null, large = false, mode?: CliOptions["mode"], review = false, facts?: SourceFacts): Promise<FileResult> {
   let bytes: Uint8Array;
   try {
     bytes = await readFile(file);
@@ -314,7 +350,16 @@ async function validateFile(file: string, profile: Profile | null = null, large 
     );
   }
 
+  let evidence: ReturnType<typeof compareSourceFacts> | undefined;
+  if (facts) {
+    const xml=new TextDecoder("utf-8",{fatal:true}).decode(bytes);
+    if (isPdf || xml.includes("\0") || /^<\?xml[^?]*encoding\s*=\s*["'](?!utf-8["'])/i.test(xml)) {
+      throw new UsageError("Use UTF-8 XML for source comparisons.");
+    }
+    evidence=compareSourceFacts(xml,facts);
+  }
   const result = validate(bytes, {
+    ...(mode ? { mode } : {}),
     ...(profile ? { profile } : {}),
     ...(large ? { limits: LARGE_XML, pdfLimits: LARGE_PDF } : {}),
   });
@@ -335,6 +380,8 @@ async function validateFile(file: string, profile: Profile | null = null, large 
   });
   return {
     file,
+    ...(review ? {review:summarizeDraft(result,{includeAmounts:true},evidence)} : {}),
+    ...(result.verdicts ? { verdicts: result.verdicts, readiness: deliveryReadiness(result) } : {}),
     syntax: result.syntax,
     profile: result.profile,
     container: result.container,
@@ -424,7 +471,7 @@ const countOf = (r: FileResult, severity: string) => r.findings.filter((f) => f.
 
 /** Does this document fail? Warnings count when --fail-on warning asked them to. */
 function failsFile(r: FileResult, failOn: FailOn): boolean {
-  return countOf(r, "fatal") > 0 || (failOn === "warning" && countOf(r, "warning") > 0);
+  return r.review?.decision==="hold" || countOf(r, "fatal") > 0 || (failOn === "warning" && countOf(r, "warning") > 0);
 }
 
 function tally(results: readonly FileResult[], failOn: FailOn): Counts {
@@ -486,6 +533,12 @@ function formatText(
     const verdict = failed ? c.red("FAIL") : c.green("PASS");
     lines.push(`${verdict} ${c.bold(r.file)}${what ? c.dim(`  ${what}`) : ""}`);
 
+    if (r.verdicts && !opts.quiet) {
+      const { mode, strictValid, kositAccepted, explanation } = r.verdicts;
+      const estimate = kositAccepted === null ? "unavailable" : kositAccepted ? "pass" : "fail";
+      lines.push(`  Mode ${mode} · Strict ${strictValid ? "pass" : "fail"} · KoSIT estimate ${estimate}`);
+      if (!opts.short) lines.push("  " + explanation);
+    }
     for (const f of r.findings) {
       if (opts.quiet && !decisive(f.severity)) continue;
       const fields = Array.isArray(f.field) ? f.field.join(", ") : f.field;
@@ -539,6 +592,46 @@ function formatJson(results: readonly FileResult[], version: string, failOn: Fai
 
 // ---------------------------------------------------------------------------
 
+function formatReview(results: readonly FileResult[], opts: CliOptions): string {
+  const rows = results.map(r => ({
+    file:r.file, profile:r.profile, failed:failsFile(r,opts.failOn),
+    ...(r.review ?? { decision:"hold", formatValid:false, nextAction:r.findings[0]?.fix ?? "Check the file path.", items:[] }),
+  }));
+  if (opts.json) return JSON.stringify(rows);
+  const lines=["Check the order, buyer instructions and payments separately. Confirm the inputs before changing amounts."];
+  for (const row of rows) {
+    const status=row.decision==="hold" ? "HOLD" : row.failed ? "FAILED WARNING POLICY" : "REVIEW";
+    lines.push(`${status} ${JSON.stringify(row.file)}  ${row.profile ?? "unreadable"}`);
+    if (!("warningCount" in row)) { lines.push(row.nextAction); continue; }
+    if (row.evidence) {
+      for (const [field,status] of Object.entries(row.evidence)) lines.push("  "+field+" "+status);
+    }
+    if (!row.items.length && !row.unmappedCount && row.formatValid) lines.push("  No format issues found.");
+    if (row.decision==="hold") lines.push("  "+row.nextAction);
+    let totals="";
+    for (const item of row.items) {
+      const c=item.correction;
+      const at=item.line ? " L"+item.line : "";
+      let note=item.fix;
+      if (c?.recheckAfter?.length) note="Recheck "+c.recheckAfter.join(", ")+" first.";
+      else if (c) {
+        note=`${c.actual} ${c.currency}, calculated ${c.expected}. `+note;
+        if (c.groupTaxableIfConfirmed) note+=" If confirmed, group net "+c.groupTaxableIfConfirmed+".";
+        if (c.groupVatIfConfirmed) note+=" If confirmed, group VAT "+c.groupVatIfConfirmed+".";
+        const t=c.totalsIfConfirmed;
+        if (t) totals=`  If confirmed (${c.currency})${t.excludingVat ? " net "+t.excludingVat : ""} VAT ${t.vat}, gross ${t.includingVat}, due ${t.due}. Recheck the export.`;
+      }
+      lines.push(`  ${item.severity}${at} ${item.rules.join("+")} ${item.field}  ${note}`);
+    }
+    if (totals) lines.push(totals);
+    if (row.unmappedCount) lines.push(`  ${row.unmappedCount} unmapped fields. Check the full report.`);
+    if (row.truncated) lines.push(opts.facts
+      ? "  For all format findings, remove --review and --facts with its JSON path. That run skips the records check."
+      : "  For all format findings, run again without --review.");
+  }
+  return lines.join("\n");
+}
+
 export async function main(argv: readonly string[], io: CliIo): Promise<number> {
   let opts: CliOptions;
   try {
@@ -577,17 +670,40 @@ export async function main(argv: readonly string[], io: CliIo): Promise<number> 
       "Check the path and that you have permission to read it.",
     ),
   );
-  for (const file of files) results.push(await validateFile(file, opts.profile, opts.large));
+  if (opts.facts) {
+    try {
+      if (files.length!==1 || badPaths.length || !(await stat(opts.paths[0]!)).isFile()) throw new UsageError("Choose exactly one readable XML file.");
+      const raw=await readFile(opts.facts);
+      if (raw.length>65536) throw new UsageError("Use a source record of 64 KiB or less.");
+      const text=new TextDecoder("utf-8",{fatal:true}).decode(raw);
+      const facts=JSON.parse(text);
+      // Every field name in the supported schema is unique, including nested fields.
+      const seen=new Set<string>();
+      for (const token of text.matchAll(/"(?:[^"\\]|\\.)*"(\s*:)?/g)) {
+        if (!token[1]) continue;
+        const key=JSON.parse(token[0].slice(0,-token[1].length));
+        if (seen.has(key)) throw new UsageError("Use each source field only once.");
+        seen.add(key);
+      }
+      if (!facts || typeof facts!=="object" || Array.isArray(facts)) throw new TypeError();
+      results.push(await validateFile(files[0]!, opts.profile, opts.large, opts.mode, true, facts));
+    } catch (e) {
+      io.stderr((e instanceof UsageError ? e.message : "Check the UTF-8 XML and the verified fields in your JSON file. No comparison was completed.")+"\n");
+      return EXIT.usage;
+    }
+  } else {
+    for (const file of files) results.push(await validateFile(file, opts.profile, opts.large, opts.mode, opts.review));
+  }
   results.sort((x, y) => (x.file < y.file ? -1 : x.file > y.file ? 1 : 0));
 
   io.stdout(
     `${
-      opts.json
+      opts.review ? formatReview(results, opts) : opts.json
         ? formatJson(results, io.version, opts.failOn)
         : formatText(results, { quiet: opts.quiet, short: opts.short, color: io.color, failOn: opts.failOn })
     }\n`,
   );
-  if (io.interactive && !opts.json && !opts.short && !opts.quiet &&
+  if (io.interactive && !opts.review && !opts.json && !opts.short && !opts.quiet &&
       results.some(r => r.syntax && countOf(r, "fatal") > 0)) {
     io.stderr("Correct the fields above in your invoicing software. Export again and rerun this check for free.\n" +
       "Still blocked? See what a €99 human review covers at https://attestwire.com/fix (one payment plus applicable tax).\n" +

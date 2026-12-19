@@ -9,13 +9,14 @@ const LIMITS_DOCS = "https://github.com/attestwire/en16931#not-implemented-yet";
 
 const IDS = [
   "ATW-LEITWEG-ID-INVALID",
+  "ATW-OVT-INVALID",
   "ATW-IBAN-INVALID",
   "ATW-BIC-INVALID",
   "ATW-SIREN-INVALID",
   "ATW-SIRET-INVALID",
 ] as const;
 
-/** Every finding of the five identifier rules, whatever its severity. */
+/** Every finding of the identifier rules, whatever its severity. */
 const identifierFindings = (inv: InvoiceInput): TeachingError[] => {
   const r = validateInput(inv);
   return [...r.errors, ...r.warnings, ...r.information].filter((f) =>
@@ -301,6 +302,7 @@ describe("the identifier rules as a family", () => {
   it("are warnings: an invoice carrying every one of them is still valid", () => {
     const inv = withInvoice({
       buyerReference: "04011000-1234512345-07",
+      buyer: { ...clean.buyer, electronicAddress: { schemeId: "0216", value: "12345671" } },
       seller: { ...clean.seller, legalRegistrationId: "123456789", legalRegistrationSchemeId: "0002", identifier: { schemeId: "0009", value: "12345678200011" } },
       payment: { meansCode: "30", iban: "DE02120300000000202052", bic: "byladem1001" },
     });
@@ -332,5 +334,32 @@ describe("the identifier rules as a family", () => {
     const ciiFinding = cii.warnings.find((f) => f.rule === "ATW-LEITWEG-ID-INVALID");
     expect(ciiFinding?.location).toMatchObject({ exact: true });
     expect(ciiFinding?.xpath).toMatch(/ram:BuyerReference$/);
+  });
+});
+
+describe("Finnish OVT delivery addresses under scheme 0216", () => {
+  const rule = "ATW-OVT-INVALID";
+  const sample = (value: string, who: "buyer" | "seller" = "buyer") =>
+    withInvoice({ profile: "peppol-bis-3", [who]: { ...clean[who], electronicAddress: { schemeId: "0216", value } } });
+
+  it("keeps valid prefixes, leading zeros and every supported suffix length", () => {
+    for (const suffix of ["", "T", "T1", "TST", "TST0", "TST01"])
+      expect(ruleIds(sample("003704944842" + suffix))).not.toContain(rule);
+    expect(ruleIds(core({ buyer: { ...clean.buyer, identifier: { schemeId: "0216", value: "12345671" } } }))).not.toContain(rule);
+  });
+
+  it("warns only on the address, without echoing the supplied value", () => {
+    for (const bad of ["FI12345671", "12345671", "0216:003712345671", "00371234567-1", "003712345671abc", "003712345671X12345"]) {
+      for (const who of ["buyer", "seller"] as const) {
+        const inv = sample(bad, who);
+        for (const result of [validateInput(inv), validate(generateXRechnungUBL(inv)), validate(generateCii(inv))]) {
+          expect(result.valid, bad).toBe(true);
+          const issues = result.warnings.filter(f => f.rule === rule);
+          expect(issues).toHaveLength(1);
+          expect(issues[0]?.field).toBe(who === "buyer" ? "BT-49" : "BT-34");
+          expect(issues[0]?.message).not.toContain(bad);
+        }
+      }
+    }
   });
 });

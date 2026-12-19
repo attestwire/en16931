@@ -346,7 +346,7 @@ export const vatRules: RuleFn[] = [
   (inv, ctx) => {
     const out: TeachingError[] = [];
     for (const category of REASON_REQUIRED) {
-      if (category === "E") continue; // BR-E-10, in rules.ts
+      if (ctx?.document || category === "E") continue; // Source groups are checked individually in document-rules.ts.
       if (!usesCategoryAnywhere(inv, category, ctx)) continue;
       const supplied = inv.vatExemptionReasons?.[category];
       // `undefined` picks up the library default (see DEFAULT_EXEMPTION_REASONS);

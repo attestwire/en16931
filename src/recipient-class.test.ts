@@ -21,7 +21,7 @@ const sources = readdirSync(srcDir)
 const literals = (pattern: RegExp) => new Set(sources.flatMap((text) => [...text.matchAll(pattern)].map((m) => m[1]!)));
 
 const RULE_IDS = new Set([
-  ...literals(/"((?:BR|PEPPOL|ATW|UBL|CII|DE-R)-[A-Za-z0-9-]+)"/g),
+  ...literals(/"((?:BR|PEPPOL|ATW|UBL|CII|DE-R|NL-R|IT-R)-[A-Za-z0-9-]+)"/g),
   ...Object.values(CATEGORY_RULE_INFIX).flatMap((infix) =>
     Array.from({ length: 10 }, (_unused, i) => `BR-${infix}-${String(i + 1).padStart(2, "0")}`),
   ),

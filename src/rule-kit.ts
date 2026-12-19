@@ -1,4 +1,4 @@
-import { VAT_RATE_DECIMALS, computeTotals, roundTo } from "./totals.js";
+import { VAT_RATE_DECIMALS, computeTotals, round2, roundTo } from "./totals.js";
 import type {
   DocumentAllowanceCharge,
   InvoiceInput,
@@ -231,7 +231,10 @@ export const documentAllowanceCharges = (
     entries: DocumentAllowanceCharge[] | undefined,
     isCharge: boolean,
   ) => {
-    for (const [index, entry] of (entries ?? []).entries()) {
+    // representableRules reports malformed lists as ATW-INPUT-TYPE. The
+    // shared cache is built before the guarded rules run.
+    if (!Array.isArray(entries)) return;
+    for (const [index, entry] of entries.entries()) {
       if (!entry) continue;
       const position = out.length + 1;
       out.push({
@@ -311,6 +314,8 @@ export const computeTotalsOutcome = (inv: InvoiceInput): TotalsOutcome => {
  * per run provably identical to the ten it replaces.
  */
 export interface RuleContext {
+  /** The caller's intended output syntax, if provided when checking a model. */
+  readonly syntax?: "ubl" | "cii";
   /** Present only for an incoming file. Generated XML controls its own BT-23 and BT-24. */
   readonly document?: { root: import("./xml-parse.js").XmlElement; customizationId?: string; profileId?: string };
   /** `computeTotals(inv)`, run exactly once. */
@@ -364,8 +369,20 @@ export const usesCategoryAnywhere = (
   allowanceChargesOf(inv, ctx).some((t) => t.entry.vatCategory === cat);
 
 /** BT-31 or BT-32 — either satisfies the "seller is tax-identified" family. */
-export const sellerTaxIdentified = (seller: Party): boolean =>
-  !blank(seller.vatId) || !blank(seller.taxRegistrationId);
+export function sellerTaxIdentified(seller: Party, ctx?: RuleContext): boolean {
+  if (!blank(seller.vatId) || !blank(seller.taxRegistrationId)) return true;
+  // UBL BT-32 permits a local registration scheme other than FC. Its ID
+  // counts for the presence check but cannot establish VAT registration.
+  // Leave unfamiliar schemes unmapped so a re-export cannot relabel them.
+  const root = ctx?.document?.root;
+  if (!root || (root.local !== "Invoice" && root.local !== "CreditNote")) return false;
+  const cac = "urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2";
+  const cbc = "urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2";
+  const supplier = root.children.find(e => e.namespace === cac && e.local === "AccountingSupplierParty");
+  const party = supplier?.children.find(e => e.namespace === cac && e.local === "Party");
+  return party?.children.some(e => e.namespace === cac && e.local === "PartyTaxScheme" &&
+    e.children.some(id => id.namespace === cbc && id.local === "CompanyID" && !blank(id.text))) ?? false;
+}
 
 /**
  * Count the decimal places a caller's number actually carries.
@@ -422,11 +439,26 @@ export const VAT_TOLERANCE = 1;
  * value and compares it with Σ exactly. The two part only where BT-116 is
  * exactly 1.00 from Σ and the difference lands on the double Σ is read as:
  * KoSIT accepts a UBL BT-116 of 17.13 on a line of 16.13, which this rejects
- * (2026-10-03, not yet matched). The other `-08` rules compare exactly
+ * before applying withinUblBaseTolerance below. Other `-08` rules compare exactly
  * (`EXACT_08` in rules.ts).
  */
 export const withinSignedTolerance = (actual: number, expected: number): boolean =>
   actual - VAT_TOLERANCE < expected && actual + VAT_TOLERANCE > expected;
+
+/**
+ * BR-S-08 (also AF/AG) in UBL subtracts one in double precision, then
+ * casts each bound to a decimal before comparing to the exact sum of
+ * cents. Only a one-unit gap needs that distinction. For cent amounts
+ * the nearest nonzero gap between a double and the true decimal is
+ * greater than 10^-20, so 28 fractional digits distinguish both sides.
+ */
+export function withinUblBaseTolerance(actual: number, expected: number): boolean {
+  if (Math.abs(round2(actual - expected)) !== 1 || Math.abs(actual) > 1e12)
+    return withinSignedTolerance(actual, expected);
+  const cents = BigInt(Math.round(expected * 100)) * 10n ** 26n;
+  const bound = (n: number) => BigInt(n.toFixed(28).replace(".", ""));
+  return bound(actual - 1) < cents && bound(actual + 1) > cents;
+}
 
 /**
  * An amount in hundredths, as the decimal it was written as: 32.01 is 3201,

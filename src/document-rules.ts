@@ -1,14 +1,19 @@
+import { trimXmlSpace } from "./xml-reader.js";
 import {currencyCodeRule, sourceRules} from "./source-rules.js";
+import { cardNumberFinding } from "./rules-references.js";
 import { sequenceError } from "./cii-order.js";
 import {
   CREDIT_NOTE_TYPE_CODES_CL_SET,
   INVOICE_TYPE_CODES_SET,
   NOTE_SUBJECT_CODES_SET,
+  VAT_CATEGORY_CODES_SET,
+  VATEX_CODES_SET,
+  ICD_SCHEME_CODES_SET,
 } from "./codelists/index.js";
 // Constraints on the received XML, before the model loses cardinality and lexical forms.
 // KoSIT xrechnung-schematron v2.6.0, common.sch, UBL/CII rules and peppol-into-xr.xsl.
 import { CII_NAMESPACES } from "./generate-cii.js";
-import { isXr3Document, isPeppol, isXrCvd, isXrExtension, type RuleContext } from "./rule-kit.js";
+import { admitsDiga, isXr3Document, isPeppol, isXrCvd, isXrExtension, type RuleContext } from "./rule-kit.js";
 import type { BusinessTerm, InvoiceInput, TeachingError } from "./types.js";
 import { attr, childrenNamed, firstChild, type XmlElement } from "./xml-parse.js";
 
@@ -91,16 +96,166 @@ export function documentRules(inv: InvoiceInput, root: XmlElement, ctx: RuleCont
   // Retain only coordinates, never the tree. Source rules run synchronously
   // before descent, so each repeated group has its own position.
   let current = root;
-  const report: Parameters<typeof sourceRules>[3] = (rule, field, message, fix, element) => {
+  const report: Parameters<typeof sourceRules>[3] = (rule, field, message, fix, element, correction) => {
     const finding = fail(rule, field, message, fix);
+    if (correction) finding.correction = correction;
     const { line, column, path } = element ?? current;
     const exact = !!element || rule === "PEPPOL-EN16931-R040" || rule === "PEPPOL-EN16931-R008";
     finding.location = { line, column, path, exact };
   };
+  // CII BR-62/63 apply to the first communication group even when the
+  // exporter omitted URIID itself. That empty group disappears in the model.
+  if (cii) {
+    const transaction = firstChild(root, rsm, "SupplyChainTradeTransaction");
+    const agreement = transaction && firstChild(transaction, ram, "ApplicableHeaderTradeAgreement");
+    // D16B and Factur-X EN 16931 both require this wrapper even when it
+    // has no content. The full D16B model may differ for newer CII releases.
+    if (transaction && ctx.document?.customizationId === "urn:cen.eu:en16931:2017") {
+      const deliveries = childrenNamed(transaction, ram, "ApplicableHeaderTradeDelivery");
+      const settlement = firstChild(transaction, ram, "ApplicableHeaderTradeSettlement");
+      const position = deliveries[0] && transaction.children.indexOf(deliveries[0]);
+      if (deliveries.length !== 1 ||
+          (position !== undefined && ((agreement && position < transaction.children.indexOf(agreement)) ||
+            (settlement && position > transaction.children.indexOf(settlement))))) {
+        report("ATW-XSD-CII-SEQUENCE", "BG-13",
+          "The buyer’s system expects exactly one delivery group between the invoice agreement and settlement.",
+          "In the export template, place one ram:ApplicableHeaderTradeDelivery before ram:ApplicableHeaderTradeSettlement. If you have no delivery details, leave the group empty.",
+          deliveries[1] ?? deliveries[0] ?? settlement ?? transaction);
+      }
+    }
+    for (const role of ["Seller", "Buyer"] as const) {
+      const party = agreement && firstChild(agreement, ram, role + "TradeParty");
+      const group = party && firstChild(party, ram, "URIUniversalCommunication");
+      if (!group) continue;
+      const uri = firstChild(group, ram, "URIID");
+      if (uri && trimXmlSpace(attr(uri, "schemeID") ?? "")) continue;
+      report(role === "Seller" ? "BR-62" : "BR-63", role === "Seller" ? "BT-34" : "BT-49",
+        `The ${role.toLowerCase()}’s electronic address has no scheme. The receiver needs it to interpret the address.`,
+        "Confirm the address and scheme with the party. Include both in URIID using the schemeID attribute and export again.",
+        uri ?? group);
+    }
+  }
+  // CEN applies these counts to each UBL line, including credit lines.
+  // Count the named descendants, not their containers. A price adjustment
+  // and a line adjustment, for example, are distinct business terms.
+  function lineCardinality(line: XmlElement) {
+    const groups = (name: string) => childrenNamed(line, CAC, name);
+    const items = groups("Item");
+    const discounts = groups("Price").flatMap(price => childrenNamed(price, CAC, "AllowanceCharge"));
+    function once(nodes: XmlElement[], rule: string, field: BusinessTerm, label: string, fix: string) {
+      const duplicate = nodes[1];
+      if (duplicate) report(rule, field, `This line has more than one ${label}.`, fix, duplicate);
+    }
+    once(childrenNamed(line, CBC, "Note"), "UBL-SR-34", "BT-127", "note",
+      "Combine the notes for this line into one Note.");
+    once(values(groups("OrderLineReference"), "LineID"), "UBL-SR-35", "BT-132", "purchase order line reference",
+      "Keep the matching order line ID. If the charge covers separate order lines, split it across invoice lines.");
+    once(groups("InvoicePeriod"), "UBL-SR-36", "BG-26", "billing period",
+      "Use one InvoicePeriod per line. Put charges for separate periods on separate lines.");
+    once(values(discounts, "Amount"), "UBL-SR-37", "BT-147", "unit price discount amount",
+      "State the total discount per unit once under Price. Check that the gross price minus the discount equals the net price.");
+    once(values(items, "Description"), "UBL-SR-50", "BT-154", "item description",
+      "Combine the details into one Description under Item.");
+    once(groups("DocumentReference"), "UBL-SR-52", "BT-128", "document reference",
+      "Keep one invoiced object reference on the line. Put supporting documents in the invoice header.");
+    const categories = items.flatMap(item => childrenNamed(item, CAC, "ClassifiedTaxCategory"));
+    if (categories.length !== 1)
+      report("UBL-SR-48", "BT-151", "Each line needs exactly one VAT category.",
+        "Check the VAT treatment. Keep one ClassifiedTaxCategory under Item.", categories[1] ?? items[0] ?? line);
+  }
   const source = network ? sourceRules(inv, root, xr, report) : null;
-  function visit(node: XmlElement, parent: XmlElement) {
+  let taxPointCode: string | undefined;
+  let conflictingTaxPoint = false;
+  // BR-CL-10/11 bind to source nodes. The invoice model loses repeated
+  // identifiers and cannot distinguish omitted attributes from empty ones.
+  const ancestors: XmlElement[] = [];
+  function identifierScheme(node: XmlElement, parent: XmlElement, scheme: string) {
+    const within = (name: string) => ancestors.some(a =>
+      a.namespace === (cii ? ram : CAC) && a.local === name);
+    const id = node.local === "ID";
+    const legal = cii
+      ? id && parent.namespace === ram && parent.local === "SpecifiedLegalOrganization"
+      : node.local === "CompanyID" && parent.namespace === CAC && parent.local === "PartyLegalEntity";
+    if (cii) {
+      if (id ? within("SpecifiedTaxRegistration") :
+        node.local !== "GlobalID" || within("SpecifiedTradeProduct") || within("ShipToTradeParty")) return;
+    } else if (!legal && !(id && parent.namespace === CAC && parent.local === "PartyIdentification")) return;
+    const code = trimXmlSpace(scheme);
+    if (ICD_SCHEME_CODES_SET.has(code) || admitsDiga(inv, ctx, code)) return;
+    const seller = within(cii ? "SellerTradeParty" : "AccountingSupplierParty");
+    const buyer = within(cii ? "BuyerTradeParty" : "AccountingCustomerParty");
+    const payee = within(cii ? "PayeeTradeParty" : "PayeeParty");
+    if (!cii && !legal && code === "SEPA" && (seller || payee)) return;
+    const role = seller ? "seller" : buyer ? "buyer" : payee ? "payee" : "";
+    const field: TeachingError["field"] = seller ? (legal ? "BT-30" : "BT-29") : buyer ? (legal ? "BT-47" : "BT-46") :
+      payee ? (legal ? "BT-61" : "BT-60") : [];
+    report((cii ? id : legal) ? "BR-CL-11" : "BR-CL-10", field,
+      `The receiver cannot identify the scheme for this ${role ? role + " " : ""}${legal ? "registration number" : "identifier"}.`,
+      "Check the identifier with its issuer. Set schemeID to the matching ISO 6523 code. If the scheme is optional, omit the attribute instead of leaving it empty.", node);
+  }
+  function visit(node: XmlElement, parent: XmlElement, priceAdjustment = false) {
     const { namespace: ns, local, text } = node;
     current = node;
+    if (ns === (cii ? ram : CBC) && (local === "ID" || local === (cii ? "GlobalID" : "CompanyID"))) {
+      const scheme = attr(node, "schemeID");
+      if (scheme !== undefined) identifierScheme(node, parent, scheme);
+    }
+    if (cii && ns === ram && local === "ExemptionReasonCode" &&
+        !VATEX_CODES_SET.has(trimXmlSpace(text).toUpperCase())) {
+      report("BR-CL-22", "BT-121", "The VAT exemption code is empty or unrecognised.",
+        "Check the VAT treatment and use the matching VATEX code. Remove an unused code element.", node);
+    }
+    // UBL-DT-07 tests the presence of the attribute, across all UBL profiles.
+    if (!cii && local.endsWith("BinaryObject") && attr(node, "filename") === undefined)
+      report("UBL-DT-07", "BT-125", "The buyer cannot identify the embedded file because its filename is missing.",
+        "Add the original file name and extension in the filename attribute.", node);
+    // UBL-DT-01 counts characters after the point in the original XML.
+    // Unit prices and amounts below a Price with an AllowanceCharge are exempt.
+    const exemptPrice = priceAdjustment ||
+      (!cii && ns === CAC && local === "Price" && !!firstChild(node, CAC, "AllowanceCharge"));
+    if (!cii && !priceAdjustment && local.endsWith("Amount") && !local.endsWith("PriceAmount")) {
+      const dot = text.indexOf(".");
+      if (dot >= 0 && text.length - dot - 1 > 2) {
+        report("UBL-DT-01", [], "This amount has more than two characters after the decimal point.",
+          "Check the amount and export it with up to two decimal places. Remove trailing spaces.", node);
+      }
+    }
+    if (cii ? ns === ram && local === "ID" && parent.namespace === ram && parent.local === "ApplicableTradeSettlementFinancialCard"
+      : ns === CBC && local === "PrimaryAccountNumberID" && parent.namespace === CAC && parent.local === "CardAccount") {
+      const finding = cardNumberFinding(text, cii);
+      if (finding) {
+        const { line, column, path } = node;
+        finding.location = { line, column, path, exact: true };
+        errors.push(finding);
+      }
+    }
+    // Read every group separately. The flattened model keeps just one
+    // exemption reason per category and may supply defaults on generation.
+    const tax = cii ? ns === ram && local === "ApplicableTradeTax" &&
+      parent.local === "ApplicableHeaderTradeSettlement" :
+      ns === CAC && local === "TaxCategory" && parent.local === "TaxSubtotal";
+    const adjustment = cii ? ns === ram && local === "CategoryTradeTax" :
+      ns === CAC && local === "TaxCategory" && parent.local === "AllowanceCharge";
+    if (tax || adjustment) {
+      const get = (name: string) => firstChild(node, cii ? ram : CBC, name)?.text.trim();
+      const category = get(cii ? "CategoryCode" : "ID");
+      if (adjustment && category && !VAT_CATEGORY_CODES_SET.has(category)) {
+        const flag = cii ? firstChild(parent, ram, "ChargeIndicator")?.children[0]?.text.trim()
+          : firstChild(parent, CBC, "ChargeIndicator")?.text.trim();
+        fail("BR-CL-17", flag === "true" || flag === "1" ? "BT-102" : "BT-95",
+          "This adjustment has an unrecognised VAT category.",
+          "Check the VAT treatment of this allowance or charge and export the corresponding category code.");
+      }
+      if (tax && !get(cii ? "ExemptionReason" : "TaxExemptionReason") &&
+          !get(cii ? "ExemptionReasonCode" : "TaxExemptionReasonCode")) {
+        const reason = category === "K" ? "BR-IC-10" : category === "G" ? "BR-G-10" :
+          category === "O" ? "BR-O-10" : category === "AE" ? "BR-AE-10" :
+          category === "E" ? "BR-E-10" : undefined;
+        if (reason) fail(reason, ["BT-120","BT-121"],
+          `VAT category ${category} needs a reason so the buyer can see why no VAT was charged.`,
+          "Include the exemption reason or its code in this VAT breakdown. Check the exported XML again.");
+      }
+    }
     currencyCodeRule(node, cii, report);
     source?.(node,parent);
     if (network && ((!cii && ns === CBC && local === "BaseQuantity") ||
@@ -108,7 +263,64 @@ export function documentRules(inv: InvoiceInput, root: XmlElement, ctx: RuleCont
         text.trim() && Number(text) <= 0 && !isPeppol(inv))
       fail("PEPPOL-EN16931-R121", "BT-149", "The price base quantity must be positive.", "Use the positive quantity to which the price applies.");
     if (cii && ns === ram) {
-      if (local === "ApplicableHeaderTradeAgreement") singleton(node, ram, "BuyerReference", "BT-10");
+      // CEN distinguishes a repeated date in the header from conflicting
+      // date codes anywhere in ApplicableTradeTax. Repeating one code is OK.
+      if (local === "ApplicableHeaderTradeSettlement") {
+        const second = childrenNamed(node, ram, "ApplicableTradeTax").flatMap(t => childrenNamed(t, ram, "TaxPointDate"))[1];
+        if (second) report("CII-SR-461", "BT-7",
+          "The VAT point date applies to the whole invoice. More than one VAT breakdown contains the date.",
+          "Keep TaxPointDate in one header VAT breakdown, even if all rates use the same date.", second);
+      }
+      if (local === "DueDateTypeCode" && parent.namespace === ram && parent.local === "ApplicableTradeTax") {
+        taxPointCode ??= text;
+        if (!conflictingTaxPoint && taxPointCode !== text) {
+          conflictingTaxPoint = true;
+          report("CII-SR-462", "BT-8",
+            "The VAT groups disagree about which event determines the VAT point date.",
+            "Confirm the event and use one DueDateTypeCode value across the invoice.", node);
+        }
+      }
+      if (local === "SpecifiedTradeAllowanceCharge") {
+        const indicator = child(node, "ChargeIndicator");
+        const flag = indicator && firstChild(indicator, udt, "Indicator")?.text.trim();
+        const line = parent.local === "SpecifiedLineTradeSettlement";
+        const charge = flag === "true" || flag === "1";
+        const group = line ? charge ? "BG-28" : "BG-27" : charge ? "BG-21" : "BG-20";
+        if (!indicator) report("CII-SR-463", [],
+          "The buyer cannot tell whether to add or subtract the adjustment.",
+          "Include ChargeIndicator with true for a charge or false for an allowance.", node);
+        const values = childrenNamed(node, ram, "ActualAmount");
+        if (indicator && !values[0]?.text.trim())
+          report(line ? charge ? "BR-43" : "BR-41" : charge ? "BR-36" : "BR-31",
+            line ? charge ? "BT-141" : "BT-136" : charge ? "BT-99" : "BT-92",
+            `The ${line ? "line" : "invoice"} ${charge ? "charge" : "allowance"} has no amount.`,
+            "Check the agreed amount and include it in ActualAmount, even when it is zero.", values[0] ?? node);
+        if (values[1]) report("CII-SR-473", group, "One adjustment has multiple amounts.",
+          "Keep one ActualAmount per adjustment. Use separate groups for separate charges or allowances.", values[1]);
+        const duplicate = childrenNamed(node, ram, "CategoryTradeTax")[1];
+        if (duplicate) report("CII-SR-472", group, "One adjustment has multiple VAT groups.",
+          "Split the adjustment by VAT category. Keep one CategoryTradeTax group for each adjustment.", duplicate);
+      }
+      if (local === "ApplicableHeaderTradeAgreement") {
+        singleton(node, ram, "BuyerReference", "BT-10");
+        // CEN CII counts direct children of each party role separately.
+        // EmailURIUniversalCommunication inside a contact is not an endpoint.
+        for (const role of ["SellerTradeParty", "BuyerTradeParty"]) {
+          const parties = childrenNamed(node, ram, role);
+          const seller = role === "SellerTradeParty";
+          const owner = seller ? "seller" : "buyer";
+          const contact = parties.flatMap(p => childrenNamed(p, ram, "DefinedTradeContact"))[1];
+          if (contact)
+            report(seller ? "CII-SR-455" : "CII-SR-456", seller ? "BG-6" : "BG-9",
+              `The ${owner} has more than one contact. The recipient needs one contact for invoice questions.`,
+              `Confirm the ${owner} contact and keep their details in one DefinedTradeContact group.`, contact);
+          const endpoint = parties.flatMap(p => childrenNamed(p, ram, "URIUniversalCommunication"))[1];
+          if (endpoint)
+            report(seller ? "CII-SR-459" : "CII-SR-460", seller ? "BT-34" : "BT-49",
+              `The ${owner} has more than one electronic address. This can prevent delivery.`,
+              `Confirm the ${owner} address and keep one URIUniversalCommunication group for that party.`, endpoint);
+        }
+      }
       if (xr && local === "SpecifiedLineTradeSettlement" && childrenNamed(node, ram, "ApplicableTradeTax").length > 1)
         fail("CII-SR-454", "BT-151", "Multiple tax groups on one XRechnung line.",
           "Keep one ApplicableTradeTax per line. Put the tax breakdowns in the header settlement.");
@@ -124,18 +336,6 @@ export function documentRules(inv: InvoiceInput, root: XmlElement, ctx: RuleCont
             "BT-152",
             "CII requires a positive IGIC rate on the line.",
             "Check the rate and category against the transaction.",
-          );
-        if (
-          parent.local === "ApplicableHeaderTradeSettlement" &&
-          (cat === "O" || cat === "AE") &&
-          !child(node, "ExemptionReason") &&
-          !child(node, "ExemptionReasonCode")
-        )
-          fail(
-            cat === "O" ? "BR-O-10" : "BR-AE-10",
-            "BT-120",
-            "The VAT breakdown is missing its exemption reason.",
-            "Provide an exemption reason or code on the VAT breakdown.",
           );
       }
       if (local === "SpecifiedTradeAllowanceCharge" && parent.local === "ApplicableHeaderTradeSettlement") {
@@ -233,18 +433,6 @@ export function documentRules(inv: InvoiceInput, root: XmlElement, ctx: RuleCont
     )
       fail("CII-DT-097", "BT-2", "A CII format 102 date has the wrong shape.", "Use YYYYMMDD without hyphens.");
     if (!cii && ns === CAC) {
-      if (
-        local === "PartyIdentification" &&
-        attrIf(child(node, "ID"), "schemeID") === "SEPA" &&
-        parent.local === "Party" &&
-        buyerParty === parent
-      )
-        fail(
-          isXrExtension(inv, ctx) ? "BR-DEX-04" : "BR-CL-10",
-          "BT-46",
-          "The buyer cannot be a SEPA creditor identifier.",
-          "Use the buyer's registered scheme. Reserve SEPA for the seller or payee.",
-        );
       if (childrenNamed(node, CAC, "AddressLine").length > 1)
         fail(
           "UBL-SR-51",
@@ -254,6 +442,15 @@ export function documentRules(inv: InvoiceInput, root: XmlElement, ctx: RuleCont
         );
       if (local === "LegalMonetaryTotal" && !child(node,"PayableAmount"))
         fail("ATW-XSD-UBL-STRUCTURE", "BT-115", "LegalMonetaryTotal lacks the required PayableAmount.", "Add the outstanding balance including currencyID.");
+      if (node === buyerParty || local === "PayeeParty") {
+        const payee = local === "PayeeParty";
+        const duplicate = values(childrenNamed(node, CAC, "PartyIdentification"), "ID")
+          .filter(id => !payee || attr(id, "schemeID")?.toUpperCase() !== "SEPA")[1];
+        if (duplicate) report(payee ? "UBL-SR-20" : "UBL-SR-16", payee ? "BT-60" : "BT-46",
+          "More than one identifier makes it unclear which account to match.",
+          payee ? "Keep one payee identifier. A separate SEPA creditor identifier is allowed." :
+            "Keep only the identifier agreed with the buyer.", duplicate);
+      }
       if (local === "PayeeParty") {
         const names = values(childrenNamed(node,CAC,"PartyName"),"Name");
         if (names.length > 1 || !names.some(n => n.text !== inv.seller?.name))
@@ -278,17 +475,12 @@ export function documentRules(inv: InvoiceInput, root: XmlElement, ctx: RuleCont
             "The invoice contains a subordinate line outside the extension.",
             "Flatten the line hierarchy or use the XRechnung extension.",
           );
-        if (!sub || isXrExtension(inv, ctx)) {
+        if (!sub) lineCardinality(node);
+        else if (isXrExtension(inv, ctx)) {
           const item = firstChild(node, CAC, "Item");
           if (item && childrenNamed(item, CAC, "ClassifiedTaxCategory").length !== 1)
-            fail(
-              sub ? "BR-DEX-03" : "UBL-SR-48",
-              "BT-151",
-              sub
-                ? "An XRechnung sub-line must have exactly one VAT category."
-                : "A UBL invoice line must have exactly one VAT category.",
-              "Give each item exactly one ClassifiedTaxCategory.",
-            );
+            fail("BR-DEX-03", "BT-151", "An XRechnung sub-line must have exactly one VAT category.",
+              "Give each item exactly one ClassifiedTaxCategory.");
         }
         for (const ref of childrenNamed(node, CAC, "DocumentReference")) lineReference(ref);
         const qty = child(node, local === "CreditNoteLine" ? "CreditedQuantity" : "InvoicedQuantity");
@@ -327,7 +519,11 @@ export function documentRules(inv: InvoiceInput, root: XmlElement, ctx: RuleCont
         );
 
     }
-    if (network || (cii ? ns === ram || ns === rsm : ns === CAC)) for (const n of node.children) visit(n, node);
+    if (node.children.length && (network || (cii ? ns === ram || ns === rsm : ns === CAC))) {
+      ancestors.push(node);
+      for (const n of node.children) visit(n, node, exemptPrice);
+      ancestors.pop();
+    }
   }
   function attrIf(node: XmlElement | undefined, name: string) {
     return node && attr(node, name);
@@ -378,6 +574,14 @@ export function documentRules(inv: InvoiceInput, root: XmlElement, ctx: RuleCont
         );
     }
     const payments = childrenNamed(root, CAC, "PaymentMeans");
+    // UBL-SR-54/55 count the groups across the invoice. Splitting them
+    // between separate PaymentMeans elements does not make them unique.
+    if (payments.flatMap(p => childrenNamed(p, CAC, "CardAccount")).length > 1)
+      fail("UBL-SR-54", "BG-18", "The invoice lists more than one payment card account.",
+        "Confirm which card was used and keep only one CardAccount across all payment instructions.");
+    if (payments.flatMap(p => childrenNamed(p, CAC, "PaymentMandate")).length > 1)
+      fail("UBL-SR-55", "BG-19", "The invoice lists more than one debit mandate.",
+        "Check the signed mandate and keep only one PaymentMandate across all payment instructions.");
     const codes = values(payments, "PaymentMeansCode");
     if (new Set(codes.map((n) => n.text)).size > 1)
       fail(

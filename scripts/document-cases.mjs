@@ -19,7 +19,40 @@ const payment = extension.replace("<cac:TaxTotal>", prepaid + "<cac:TaxTotal>");
 
 const peppolDiscount = xmlFixture("ubl-discount").replace("urn:xeinkauf.de:kosit:xrechnung_3.0", "urn:fdc:peppol.eu:2017:poacc:billing:3.0");
 const domestic = ubl.replace("urn:xeinkauf.de:kosit:xrechnung_3.0", "urn:fdc:peppol.eu:2017:poacc:billing:3.0");
+const duplicateAttachment = '<cac:AdditionalDocumentReference><cbc:ID>sample</cbc:ID><cac:Attachment><cbc:EmbeddedDocumentBinaryObject filename="example.pdf" mimeCode="application/pdf">YQ==</cbc:EmbeddedDocumentBinaryObject></cac:Attachment></cac:AdditionalDocumentReference>';
+const ciiAdjustments = xmlFixture("cii-discount");
+const dutch = domestic.replace(">DE<", ">NL<");
+const twoIds = ["A","B"].map(id => `<cac:PartyIdentification><cbc:ID>${id}</cbc:ID></cac:PartyIdentification>`).join("");
 const documentCases = [
+  ubl.replace("</cac:AccountingCustomerParty>", `</cac:AccountingCustomerParty><cac:PayeeParty>${twoIds}</cac:PayeeParty>`),
+  ubl.replace(/(<cac:AccountingCustomerParty>[\s\S]*?<\/cbc:EndpointID>)/, "$1"+twoIds),
+  domestic.replace("<cbc:CompanyID>DE123456789<", "<cbc:CompanyID>IT12345678901<")
+    .replace("<cbc:StreetName>Hauptstraße 1</cbc:StreetName>", "")
+    .replace("<cbc:CityName>Berlin</cbc:CityName>", "")
+    .replace("<cbc:PostalZone>10115</cbc:PostalZone>", ""),
+  dutch.replace(/<cac:OrderReference>[\s\S]*?<\/cac:OrderReference>/, "")
+    .replace("<cac:Item>", "<cac:OrderLineReference><cbc:LineID>1</cbc:LineID></cac:OrderLineReference>$&"),
+  ubl.replace("<cbc:PayableAmount ", '<cbc:PrepaidAmount currencyID="EUR">0.000</cbc:PrepaidAmount>$&'),
+  cii.replace(/(<ram:CalculatedAmount>[^<]*<\/ram:CalculatedAmount>[\s\S]*?<ram:CategoryCode>[^<]*<\/ram:CategoryCode>)/g, '$1<ram:TaxPointDate><udt:DateString format="102">20260801</udt:DateString></ram:TaxPointDate>'),
+  cii.replace(/(<ram:ApplicableHeaderTradeSettlement>[\s\S]*?)(<ram:RateApplicablePercent>[\s\S]*?)(<ram:RateApplicablePercent>)/, "$1<ram:DueDateTypeCode>5</ram:DueDateTypeCode>$2<ram:DueDateTypeCode>29</ram:DueDateTypeCode>$3"),
+  ciiAdjustments.replace(/<ram:ChargeIndicator>[\s\S]*?<\/ram:ChargeIndicator>/, ""),
+  ciiAdjustments.replace(/<ram:CategoryTradeTax>[\s\S]*?<\/ram:CategoryTradeTax>/, "$&$&"),
+  ciiAdjustments.replace(/<ram:ActualAmount>[^<]*<\/ram:ActualAmount>/, "$&$&"),
+  cii.replace(/<ram:DefinedTradeContact>[\s\S]*?<\/ram:DefinedTradeContact>/, "$&$&"),
+  cii.replace(/(<ram:BuyerTradeParty>[\s\S]*?)<ram:PostalTradeAddress>/, '$1<ram:DefinedTradeContact><ram:PersonName>First</ram:PersonName></ram:DefinedTradeContact><ram:DefinedTradeContact><ram:PersonName>Second</ram:PersonName></ram:DefinedTradeContact><ram:PostalTradeAddress>'),
+  cii.replace(/<ram:URIUniversalCommunication>[\s\S]*?<\/ram:URIUniversalCommunication>/, "$&$&"),
+  cii.replace(/(<ram:BuyerTradeParty>[\s\S]*?)(<ram:URIUniversalCommunication>[\s\S]*?<\/ram:URIUniversalCommunication>)/, "$1$2$2"),
+  domestic.replace("<cbc:Percent>19.00</cbc:Percent>", ""),
+  domestic.replace(/<cbc:BuyerReference>[^<]*<\/cbc:BuyerReference>/, ""),
+  domestic.replace(/<cac:PartyTaxScheme>[\s\S]*?<\/cac:PartyTaxScheme>/g, ""),
+  domestic.replace(/<cac:PaymentTerms>[\s\S]*?<\/cac:PaymentTerms>/, "<cac:PaymentTerms><cbc:Note>#SKONTO#TAGE=7#PROZENT=2#</cbc:Note></cac:PaymentTerms>"),
+  domestic.replace("<cac:AccountingSupplierParty>", duplicateAttachment.repeat(2) + "$&"),
+  domestic.replace(/<cac:Contact>[\s\S]*?<\/cac:Contact>/, ""),
+  domestic.replace("<cbc:CityName>Berlin</cbc:CityName>", ""),
+  domestic.replace("<cbc:PostalZone>10115</cbc:PostalZone>", ""),
+  domestic.replace("<cbc:Name>Buchhaltung</cbc:Name>", ""),
+  domestic.replace(/<cbc:Telephone>[^<]*<\/cbc:Telephone>/, ""),
+  domestic.replace("<cbc:CityName>München</cbc:CityName>", ""),
   domestic.replace(/<cbc:ElectronicMail>[^<]*<\/cbc:ElectronicMail>/, ""),
   domestic.replace("<cbc:PostalZone>80331</cbc:PostalZone>", ""),
   domestic.replace("</cac:Delivery>", "<cac:DeliveryLocation><cac:Address><cbc:PostalZone>53111</cbc:PostalZone><cac:Country><cbc:IdentificationCode>DE</cbc:IdentificationCode></cac:Country></cac:Address></cac:DeliveryLocation>$&"),
@@ -113,6 +146,14 @@ const documentCases = [
     .replace("</cac:Delivery>", '<cac:DeliveryLocation><cbc:ID schemeID="9999">Y</cbc:ID></cac:DeliveryLocation></cac:Delivery>'),
   cvd.replace("</cac:Item>", vehicle.replace('listID="CVD"', 'listID="BAD"') + "</cac:Item>"),
   ubl.replace("<cbc:CompanyID>DE123456789</cbc:CompanyID>", ""),
+  domestic.replace(/<cac:PaymentMeans>[\s\S]*?<\/cac:PaymentMeans>/, ""),
+  domestic.replace(/<cac:PayeeFinancialAccount>[\s\S]*?<\/cac:PayeeFinancialAccount>/,
+    "<cac:PaymentMandate><cbc:ID>EXAMPLE</cbc:ID></cac:PaymentMandate>"),
+  domestic.replace(">58</cbc:PaymentMeansCode>", ">48</cbc:PaymentMeansCode>"),
+  domestic.replace(">58</cbc:PaymentMeansCode>", ">59</cbc:PaymentMeansCode>"),
+  cii.replace(/<ram:PayeePartyCreditorFinancialAccount>[\s\S]*?<\/ram:PayeePartyCreditorFinancialAccount>/, ""),
+  ubl.replace("</cac:PaymentMeans>", "$&" + "<cac:PaymentMeans><cbc:PaymentMeansCode>48</cbc:PaymentMeansCode><cac:CardAccount/></cac:PaymentMeans>".repeat(2)),
+  ubl.replace("</cac:PaymentMeans>", "$&" + "<cac:PaymentMeans><cbc:PaymentMeansCode>59</cbc:PaymentMeansCode><cac:PaymentMandate/></cac:PaymentMeans>".repeat(2)),
   ubl.replace(/<cbc:PaymentID>[^<]+<\/cbc:PaymentID>/, "$&$&"),
   ...["true", "false"].map(flag => ubl.replace("<cac:TaxTotal>",
     `<cac:AllowanceCharge><cbc:ChargeIndicator>${flag}</cbc:ChargeIndicator>` +
@@ -122,6 +163,10 @@ const documentCases = [
   ubl.replace("<cac:AccountingSupplierParty>",
     "<cac:AdditionalDocumentReference><cbc:ID>A</cbc:ID><cbc:DocumentDescription>One</cbc:DocumentDescription>" +
     '<cbc:DocumentDescription>Two</cbc:DocumentDescription><cac:Attachment><cbc:EmbeddedDocumentBinaryObject mimeCode="application/pdf">AQ==</cbc:EmbeddedDocumentBinaryObject></cac:Attachment></cac:AdditionalDocumentReference>$&'),
+  ubl.replace("<cac:Item>", "<cac:OrderLineReference><cbc:LineID>3</cbc:LineID></cac:OrderLineReference>".repeat(2) + "$&"),
+  ubl.replace("<cac:Item>", "<cac:InvoicePeriod><cbc:StartDate>2026-08-01</cbc:StartDate></cac:InvoicePeriod>".repeat(2) + "$&"),
+  ubl.replace("</cac:Price>", '<cac:AllowanceCharge><cbc:ChargeIndicator>false</cbc:ChargeIndicator><cbc:Amount currencyID="EUR">1.00</cbc:Amount></cac:AllowanceCharge>'.repeat(2) + "$&"),
+  ubl.replace("<cac:Item>", "<cac:DocumentReference><cbc:ID>A</cbc:ID><cbc:DocumentTypeCode>130</cbc:DocumentTypeCode></cac:DocumentReference>".repeat(2) + "$&"),
   ubl.replace("<cac:InvoiceLine>", "$&<cbc:Note>One</cbc:Note><cbc:Note>Two</cbc:Note>"),
   ubl.replace(/<cbc:Description>[^<]+<\/cbc:Description>/, "$&$&"),
   cii.replace("</ram:SpecifiedTradeProduct>", "<ram:ApplicableProductCharacteristic>" +

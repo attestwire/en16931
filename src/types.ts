@@ -21,7 +21,34 @@ export type RuleId = string;
  */
 export type Severity = "fatal" | "warning" | "information";
 
+/**
+ * Review a discrepancy in the invoice currency. Decimal strings preserve
+ * cents and, for unit prices, extra precision. Expected assumes the other
+ * figures are correct. This is never authority to change a price or payment.
+ */
+export interface AmountCorrection {
+  bt: `BT-${number}`;
+  actual: string;
+  expected: string;
+  /** Signed actual minus expected. */
+  difference: string;
+  currency: string;
+  reviewRequired: true;
+  /** Other flagged inputs can invalidate this comparison. Recheck them first. */
+  recheckAfter?: `BT-${number}`[];
+  /** Taxable group amount if the line inputs are verified. */
+  groupTaxableIfConfirmed?: string;
+  /** Group tax if the underlying amounts are verified. */
+  groupVatIfConfirmed?: string;
+  /** Absolute totals if all flagged VAT changes are verified, never additive. */
+  totalsIfConfirmed?: { excludingVat?: string; vat: string; includingVat: string; due: string };
+  /** Zero-based position in lines or declaredTotals.subtotals, if applicable. */
+  index?: number;
+}
+
 export interface TeachingError {
+  /** Present only when the rule has both a stated amount and a calculation. */
+  correction?: AmountCorrection;
   rule: RuleId;
   /** Business term(s) the rule constrains. */
   field: BusinessTerm | BusinessTerm[];
@@ -590,14 +617,9 @@ export interface DeclaredTotals {
 /**
  * Which single document total a {@link DeclaredTotalDefect} is about.
  *
- * Six of these name a field of {@link DeclaredTotals} directly. The seventh,
- * `"taxAmountInAccountingCurrency"`, names BT-111 — which the model carries on
- * `InvoiceInput.taxAmountInAccountingCurrency` rather than under
- * `declaredTotals`, because it is stated once and never recomputed. A defect
- * still has to be able to say "it was BT-111 that could not be read", so the
- * key is here even though there is no `declaredTotals` field behind it; see
- * `DeclaredTotalFieldKey` in `declared-totals.ts` for the narrower type the
- * writing path uses.
+ * BT-111, BT-113 and BT-114 live on InvoiceInput. An unreadable amount
+ * still needs a key so a reader can explain the defect. The narrower
+ * DeclaredTotalFieldKey describes fields written directly to DeclaredTotals.
  */
 export type DeclaredTotalKey =
   | "lineExtensionAmount"
@@ -607,7 +629,9 @@ export type DeclaredTotalKey =
   | "taxAmount"
   | "taxInclusiveAmount"
   | "payableAmount"
-  | "taxAmountInAccountingCurrency";
+  | "taxAmountInAccountingCurrency"
+  | "paidAmount"
+  | "roundingAmount";
 
 /**
  * Why a declared document total did not arrive as a number.
@@ -661,9 +685,8 @@ export interface PaymentCard {
   /**
    * BT-87 payment card primary account number.
    *
-   * BR-51 caps this at ten characters: the PCI Security Standards Council
-   * permits the first six and last four digits and nothing more. Never put a
-   * full PAN on an invoice.
+   * BR-51 caps this at ten characters. CII rejects longer values and UBL
+   * warns. Use only the last four digits. Never include a full card number.
    */
   primaryAccountNumber: string;
   /** BT-88 payment card holder name. */
