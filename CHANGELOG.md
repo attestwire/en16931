@@ -5,6 +5,10 @@ All notable changes to `@attestwire/en16931`.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.23.2] — 2026-12-19
+
+- **Check your first invoice before sending it.** The README and command help show how to check a file locally, read the result and decide what to fix. The validation rules are unchanged.
+
 ## [1.23.1] — 2026-12-19
 
 - **Check the buyer before you resend a UBL invoice.** Try the three examples in the README to spot a missing or incorrect address even if the format looks right. The command now explains how to handle a missing, mismatched or matching address. The validation rules are unchanged.

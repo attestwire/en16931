@@ -1,7 +1,7 @@
 {
   "name": "@attestwire/en16931",
-  "version": "1.23.1",
-  "description": "Validate EN 16931 e-invoices — XRechnung, ZUGFeRD, Factur-X, Peppol BIS 3.0 — and generate the UBL/CII XML. Actionable XML checks, zero dependencies, runs in the browser, no Java.",
+  "version": "1.23.2",
+  "description": "Catch EN 16931 invoice errors before sending. Check XRechnung, Peppol and the XML inside Factur-X or ZUGFeRD PDFs locally. Generate UBL and CII XML.",
   "type": "module",
   "license": "MIT",
   "author": "Attestwire",

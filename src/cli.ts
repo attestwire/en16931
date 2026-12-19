@@ -46,7 +46,16 @@ const PROFILES: readonly Profile[] = [
 /** Exit codes. 1 is "the invoices fail", 2 is "the command was used wrongly". */
 export const EXIT = { ok: 0, findings: 1, usage: 2 } as const;
 
-const HELP = `Validate EN 16931 e-invoices: XRechnung, Peppol BIS 3.0, Factur-X / ZUGFeRD.
+const HELP = `Check an electronic invoice for errors before you send it.
+See which rules failed, correct the source and check the new export.
+
+With Node.js 18 or later, replace invoice.xml with your file name.
+  npx @attestwire/en16931 invoice.xml
+
+The check is free and runs on your computer. npm may download the checker.
+A pass cannot confirm the buyer’s identity or guarantee acceptance.
+
+Supported formats include XRechnung, Peppol BIS 3.0 and Factur-X / ZUGFeRD.
 
 Usage:
   npx @attestwire/en16931 <file|directory>... [options]
@@ -54,7 +63,7 @@ Usage:
 Reads UBL 2.1 and UN/CEFACT CII XML, and the CII payload inside a Factur-X /
 ZUGFeRD PDF, whose attachment and XMP metadata it checks too (the AW-PDF-*
 findings; not a PDF/A verdict). A directory is searched recursively for .xml
-and .pdf files. Everything runs locally: no account, no key, no network call.
+and .pdf files. File checks need no account or API key.
 
 Options:
   --facts <file.json>  Compare one UTF-8 XML draft with verified facts in --review

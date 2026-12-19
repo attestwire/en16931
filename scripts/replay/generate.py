@@ -57,7 +57,7 @@ for syntax in ('UBL','CII'):
    fq(base,'TaxTotal/TaxAmount' if u else 'TaxTotalAmount').text=amount(vat)
    if prepaid:fq(hdr,'PayableAmount' if u else 'DuePayableAmount').addprevious(child(ns,'PrepaidAmount' if u else 'TotalPrepaidAmount',amount(prepaid),**({'currencyID':'EUR'} if u else {})))
    save(base,'control','renumber')
-   actions=['payment memo','charge per ten','escaped name','wrong quantity unit','phone omitted','contact name omitted','reference omitted','scheme omitted','malformed routing','repeat heading','wrong subtotal currency','VAT stale','payment stale','taxable stale','orphan line quantity','VAT group absent','arithmetic tolerance','two issues','reference whitespace','buyer address removed','buyer missing scheme','buyer address duplicated','buyer blank scheme']
+   actions=['payment memo','charge per ten','escaped name','wrong quantity unit','phone omitted','contact name omitted','reference omitted','scheme omitted','malformed routing','repeat heading','wrong subtotal currency','VAT stale','payment stale','taxable stale','orphan line quantity','VAT group absent','arithmetic tolerance','two issues','reference whitespace','buyer address removed','buyer missing scheme','buyer address duplicated','buyer blank scheme','leap day','impossible day','invoice date removed','foreign order reference']
    for action in actions:
     x=deepcopy(base)
     def f(a,b):return fq(x,a if u else b)
@@ -94,6 +94,11 @@ for syntax in ('UBL','CII'):
      if action=='buyer missing scheme':address.attrib.pop('schemeID',None)
      if action=='buyer address duplicated':group.addnext(deepcopy(group))
      if action=='buyer blank scheme':address.set('schemeID',' ')
+    if action in ('leap day','impossible day'):
+     date='2024-02-29' if action=='leap day' else '2026-02-29'
+     f('IssueDate','IssueDateTime/DateTimeString').text=date if u else date.replace('-','')
+    if action=='invoice date removed':drop(f('IssueDate','IssueDateTime'))
+    if action=='foreign order reference':f('BuyerReference','BuyerReference').text='D-'+token[::-1]+'B'
     save(x,'scenario-'+str(run),action)
 assert len({r['sha256'] for r in rows})==len(rows)
 (out/'manifest.json').write_text(json.dumps(rows,indent=1)+'\n')

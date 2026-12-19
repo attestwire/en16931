@@ -1,67 +1,31 @@
 # @attestwire/en16931
 
-**Check the buyer’s electronic address before you send a UBL invoice.** A format check can pass even when the address belongs to someone else. Compare the invoice with the buyer’s instructions for free on your computer. No account required.
+**Catch errors before you send an invoice.** Attestwire checks for missing details, incorrect totals and formatting errors. See which rule failed and what to fix in your billing software.
 
-[Open the guide](https://attestwire.com/guides/peppol-identifiers?via=npm#buyer-check) and download the ZIP with three fictional invoices and the buyer’s instructions. Unzip the files and open a terminal in that folder. You’ll need Node.js 18 or later. npm may download the package. The checker keeps the invoice and buyer details on your device.
+Check invoice XML in two common formats, UBL and CII. Supported invoice standards include XRechnung and Peppol BIS Billing. You can also check the XML inside a Factur-X or ZUGFeRD PDF. To create an invoice from your own data, [generate XML](#what-it-does).
 
-The example includes `facts.json` with the identifier type (scheme) and address the buyer confirmed.
+The open-source checker runs on your device for free. No account, API key or Java required.
 
-```json
-{"buyerEndpoint":{"schemeId":"0204","value":"04011000-1234512345-06"}}
-```
+## Check your first invoice
 
-```sh
-npx -y @attestwire/en16931@1.23.1 --review --facts facts.json wrong.xml
-```
-
-Expect **HOLD** and `buyerEndpoint mismatch`, even though the format passed. Exit code 1 is expected for both **HOLD** examples. Try the same command with `missing.xml` for **HOLD** and `buyerEndpoint missing`, then `corrected.xml` for **REVIEW** and `buyerEndpoint match`. A match confirms only that the details agree. It cannot confirm who controls the address, delivery or acceptance.
-
-For your own invoice, replace both sample values with details the buyer confirmed separately. Copying them from the invoice would hide a mistake. Replace `wrong.xml` with your file name. Use a neutral name because your terminal may keep the command in its history. On **HOLD**, stop and read the reason. For an address mismatch, confirm both details with the buyer, correct the record in your billing software and check the new export. Other errors can also stop the invoice. On **REVIEW**, check the order and payment details before sending.
-
-**Upgrading to 1.23?** Recheck a sample of your exports locally before switching production. Earlier versions could accept German Peppol invoices without the seller’s contact phone number. Stricter VAT and XML checks can also change results. Review any new failures before sending. [See the benchmark and its limits](https://attestwire.com/accuracy).
-
-**Checking a correction?** On a matched recheck, read `comparison.warnings` for resolved, remaining and new warnings. The main comparison lists blocking errors. A pass can still need review.
-
-**Why did KoSIT accept an unknown unit?** XRechnung 3.0.2 treats BR-CL-23 as a warning. Strict mode blocks an unknown unit so you can correct it before billing. For a closer comparison, use `validate(xml, { mode: "kosit" })` and correct the unit before sending. Neither mode confirms buyer acceptance.
-
-**Check a folder without writing a script.** Find issues before sending. This free local command scans XML and PDF files in the folder and its subfolders. npm may contact its registry to install the package. Both text and JSON can show file paths and amounts. Use neutral filenames and share results only with approved readers.
+With Node.js 18 or later, open a terminal in the folder with your invoice. Replace `invoice.xml` with your file name. npm may download the checker. Use a neutral name because your terminal and npm can log it.
 
 ```sh
-npx @attestwire/en16931 --review ./drafts
+npx @attestwire/en16931 invoice.xml
 ```
 
-HOLD means resolve the issue and recheck. REVIEW means confirm the order, buyer instructions and payments before sending. Add `--json` for an agent. A zero exit code means no blocking errors under the chosen policy. Read warnings and compare against the order, payment ledger and buyer instructions. Use `--fail-on warning` to stop on warnings too.
+**FAIL** means the file needs attention. If it could not open, check the file name and folder first. For an invoice error, read the suggested fix, correct the source in your billing software and check the new export.
 
-**Check a buyer’s instructions without writing code.** Save verified values for one draft in a local JSON file such as `records.json`. Use a single object with unique field names. For example, replace these sample values with the dates in the signed records.
+**PASS** means no blocking errors were found. Review warnings and notes. Confirm the order, payment details and recipient before sending. Your customer may have additional requirements.
 
-```json
-{"deliveryDate":"2026-04-07","dueDate":"2026-05-07"}
-```
+Prefer to skip the terminal? [Check an invoice free in your browser](https://attestwire.com/playground?utm_source=npm_readme&utm_campaign=npm_checker#own). Your file stays on your device.
 
-Run `npx @attestwire/en16931 --review --facts records.json draft.xml` on one UTF-8 XML file. Only the fields you supply are compared. If a supplied field is missing, ambiguous or different in the draft, the command returns 1. An unusable records file returns 2. Only include facts you can verify.
+## Choose your next step
 
-**Review a draft before sending.** A file can pass the format checks and still have the wrong quantity, tax or buyer reference. Run this local check with Node.js from the folder containing your XML file.
-
-```js
-import { readFile } from 'node:fs/promises'
-import { reviewDraft } from '@attestwire/en16931'
-const xml = await readFile('invoice.xml', 'utf8')
-const review = reviewDraft(xml)
-console.log(JSON.stringify(review, null, 2))
-```
-
-`hold` means stop and resolve the issue. `review` still needs a person to confirm the records. The result groups repeated VAT findings and includes warnings and advisories. If `truncated` is true, use `validate(xml)` locally for all findings. Pass `{ unresolved: true }` for known disputes. Use `{ includeAmounts: true }` only if the reader may see amounts. The full validation result contains invoice data.
-
-**Did the buyer reject a file that passed?** A valid reference can still belong to the wrong order. Check the export against the buyer’s verified instructions locally.
-
-```js
-import { compareSourceFacts } from '@attestwire/en16931'
-const comparison = compareSourceFacts(xml, { buyerReference: verifiedReference })
-console.log(comparison.checks.buyerReference)
-```
-
-To check these facts during draft review, use `reviewDraft(xml, { facts: { buyerReference: verifiedReference } })`. Supply XML text and verified facts only. Pass `buyerReference`, `orderReference`, `paymentReference` and `sellerTelephone` as strings. For a credit against one invoice, set `precedingInvoiceReference` to the original invoice number from your ledger. Use a string to keep any leading zeros. If the draft cites several invoices, review them separately. Use verified `deliveryDate` and `dueDate` values in YYYY-MM-DD format. For `buyerEndpoint`, supply an object with `schemeId` and `value`. For a second VAT currency, pass `accountingVat` with `currency` and `amount` as strings from the approved conversion voucher. A match covers only those fields. If `compareSourceFacts` returns `matches: false`, pause even when validation passes. Verify the discrepancy with the source owner and recheck the export. Confirm disputed amounts with the source records before sending. The result omits the values and cannot confirm acceptance.
-
+- [Install the library](#quickstart) to check invoices in your own application.
+- [Use managed validation](#keep-production-rules-up-to-date-with-managed-validation) to get rule updates without redeploying. This sends invoices to Attestwire.
+- [Compare two exports](#check-a-correction-and-find-recurring-errors) to see what changed.
+- [Check the buyer’s Peppol ID](#could-your-invoice-go-to-the-wrong-customer) if the format passed but you suspect the wrong recipient.
 
 [![CI](https://github.com/attestwire/en16931/actions/workflows/ci.yml/badge.svg)](https://github.com/attestwire/en16931/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/@attestwire/en16931.svg)](https://www.npmjs.com/package/@attestwire/en16931)
@@ -69,63 +33,13 @@ To check these facts during draft review, use `reviewDraft(xml, { facts: { buyer
 [![types: included](https://img.shields.io/badge/types-included-blue.svg)](https://www.npmjs.com/package/@attestwire/en16931)
 [![licence: MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE)
 
-**Find out why an invoice failed and what to fix.** Check XML locally with no key, or use managed validation to get rule updates without redeploying. [Try the free browser check](https://attestwire.com/playground?utm_source=npm_readme&utm_campaign=npm_checker#own) to keep your file on your device.
-
-**Check a correction in one command.** With Node.js 22, run `npx -y @attestwire/mcp@1.5.2 --check original.xml corrected.xml` in the folder with your exports. Read `nextAction` for the next fix. The install contacts npm. The checker keeps your files local. Use neutral filenames because shell history and npm logs can retain arguments. [Automate the next check](#check-each-export-automatically).
-
-**Working with an AI assistant?** Ask it to explain a rule for free, without sharing an invoice. [Connect Attestwire MCP](https://www.npmjs.com/package/@attestwire/mcp) and try “Explain BR-DE-15 and tell me what to ask the buyer for.” Already have an API key? [Check your setup and allowance](#check-your-setup-and-allowance) without using a document.
-
-**Missing a Shopify invoice or credit note?** [Try the free CSV preview](https://attestwire.com/recovery?via=npm) to find orders that need a closer look. Compare your Shopify orders with your invoice list for the same store, dates and currency. To check one invoice or test your export code, [run the local example](#check-shopify-orders-and-test-invoice-exports).
-
-**Check a Stripe invoice before export.** Find missing billing details and buyer references while you can still edit a draft. [Try a fictional invoice](https://attestwire.com/stripe-invoice?via=stripe_npm) or run this example with Node.js 22.15 or later. No key is needed.
-
-```sh
-npm install @attestwire/en16931
-node node_modules/@attestwire/en16931/examples/native/stripe/check.mjs
-```
-
-The example flags a missing buyer reference and invoice number. To read your latest ten invoices, set `STRIPE_RESTRICTED_KEY` in your server environment with invoice read permission only. Add `--stripe 10` to the second command. This contacts Stripe only. It cannot change invoices. The review checks selected fields. Validate your final XML separately.
-
-```js
-import { checkStripeReadiness } from '@attestwire/en16931/stripe-readiness'
-const { draft, issues } = checkStripeReadiness(invoice)
-```
-
-**Check a customer’s rejected XML.** [Shopware 6](https://attestwire.com/shopware-e-rechnung?via=shopware_npm) · [Shopify](https://attestwire.com/shopify-e-invoice?via=shopify_npm) · [WooCommerce](https://attestwire.com/woocommerce-e-invoice?via=woocommerce_npm) · [Embed checks in your software](https://attestwire.com/embedded-invoice-validation?via=embedded_npm)
-
-For hosted validation, set `integration` to `stripe`, `woocommerce`, `shopify`, `shopware` or `embedded` in the hosted options so usage reports can identify the source. Use `guidedSample: true` for tests. Normal usage limits apply.
-
-**Turn your existing invoices into validated e-invoices without rebuilding your invoicing system.** Check UBL or CII locally, generate XML, or keep your PDF layout and verify the finished file with Attestwire.
-
-**[Check an invoice in your browser](https://attestwire.com/playground?utm_source=npm_readme&utm_campaign=npm_checker#own)** · Free, no signup. Your file stays on your device.
-
-**Check VAT during a VIES outage** · [WooCommerce plugin](https://attestwire.com/woocommerce-vat?via=npm_readme) · [Recovery API](https://attestwire.com/vies-recovery?via=npm_readme) · [Try hosted XML validation without signing up](https://attestwire.com/try-validation?via=npm_readme)
-
-```js
-import { recoverVat } from '@attestwire/en16931/hosted'
-// Set ATTESTWIRE_API_KEY on your server. Persist this id before submitting.
-const id = crypto.randomUUID()
-const job = await recoverVat({ id, vat_number: 'BE0000000000' })
-// Schedule another call after job.retry_after seconds using recoverVat({id}).
-```
-
-Recovery sends the number to Attestwire and EU VIES. Encrypted jobs expire in 24 hours. Only the first retrieval of a valid or invalid result uses one monthly check. A pending or unavailable result gives no VAT verdict.
-
-**Checking a correction?** [Compare two exports for free](#check-a-correction-and-find-recurring-errors) to see which errors cleared and which still need attention. Both files stay on your device.
-
-**Did a buyer reject your invoice?** Read the first error’s `fix`, correct that field in your invoicing software and check the new export for free. If you’re still blocked, [see what a €99 human review covers](https://attestwire.com/fix). Pay once plus applicable tax. No renewal. Your buyer decides whether to accept the invoice.
-
-**After the buyer replies**, [tell us which change helped or failed](https://attestwire.com/invoice-feedback#npm). This optional step helps us improve the guidance. You choose a correction category and the buyer’s answer. Select **Share my answer** to send those choices and the source (npm). No invoice or key is included. Skip this and use the same free checks. Agents can display `invoiceHelp().feedback` from this package for a person to open. Never infer acceptance from a successful check.
-
-**Start with a working example** · [Stripe and pdf-lib](https://attestwire.com/start?via=npm_readme) · [n8n workflows](https://attestwire.com/n8n?via=npm_readme) · [473-case comparison](https://attestwire.com/validator-benchmark?via=npm_readme) · [Get a free API key](https://attestwire.com/pricing?via=npm_readme#keyform)
-
 ## Keep production rules up to date with managed validation
 
-Once you switch to managed validation, you can pick up rule corrections without releasing a new version of your app. Managed checks send the invoice to Attestwire. For invoices that must stay on your systems, use the local library and update it when the rules change. If a rule changes between releases, your next managed check uses the deployed ruleset. Keep local checks in your editor and CI, then compare one representative invoice before switching production.
+If you check invoices in production, Attestwire can apply rule corrections without a new release of your app. Managed checks send the invoice to Attestwire. Only use them with permission. You can keep checking locally for free and update the package yourself.
 
 **[Run your first managed check without writing code](https://attestwire.com/pricing?utm_source=npm_readme&utm_campaign=npm_direct#keyform)**. Create a key, let the free example run, then choose whether to send your own XML or hybrid PDF. For PDFs this checks the embedded XML.
 
-100 documents/month, no card.
+A free key includes 100 documents/month, no card.
 Through 28 February 2027, half of new free keys get 900 additional API validation calls per month in a pilot.
 **[Choose Solo](https://attestwire.com/pricing?utm_source=npm_readme&utm_campaign=managed_validation&plan=solo#upgrade)** · €9/month for 1,000 documents plus applicable tax. Renews monthly until you cancel.
 
@@ -188,6 +102,119 @@ Completed checks count even when invalid. [See XML, PDF and error handling](#swi
 
 **Need a finished invoice PDF?** [Try a free Factur-X preview](https://api.attestwire.com/docs?utm_source=npm_readme&utm_campaign=pdf_preview#facturx-pdf) or [keep your existing PDF design](https://api.attestwire.com/docs?utm_source=npm_readme&utm_campaign=hosted_proof#hosted-proof) with Attestwire. The core library runs offline. Hosted processing is optional.
 
+## Could your invoice go to the wrong customer?
+
+A UBL invoice can pass a format check even if it lists someone else’s Peppol ID. The ID identifies the intended recipient on the Peppol network. If your customer confirmed their ID, compare it with the one in your file before sending.
+
+[Open the guide](https://attestwire.com/guides/peppol-identifiers?via=npm#buyer-check) and download the ZIP with three fictional XRechnung invoices and a separate buyer record. Unzip the files and open a terminal in that folder. You’ll need Node.js 18 or later. npm may download the package. The checker keeps the invoice and buyer details on your device.
+
+The included file `facts.json` shows both parts of the sample ID. The scheme identifies the type of ID and the value is the address itself.
+
+```json
+{"buyerEndpoint":{"schemeId":"0204","value":"04011000-1234512345-06"}}
+```
+
+```sh
+npx -y @attestwire/en16931@1.23.2 --review --facts facts.json wrong.xml
+```
+
+Expect **HOLD** and `buyerEndpoint mismatch`, even though the format passed. Exit code 1 is expected for both **HOLD** examples. Try the same command with `missing.xml` for **HOLD** and `buyerEndpoint missing`, then `corrected.xml` for **REVIEW** and `buyerEndpoint match`. A match confirms only that the details agree. It cannot confirm who controls the address, delivery or acceptance.
+
+For your own invoice, replace both sample values with details the buyer confirmed separately. Copying them from the invoice would hide a mistake. Replace `wrong.xml` with your file name. Use a neutral name because your terminal may keep the command in its history. On **HOLD**, stop and read the reason. For an address mismatch, confirm both details with the buyer, correct the record in your billing software and check the new export. Other errors can also stop the invoice. On **REVIEW**, check the order and payment details before sending.
+
+## Review invoices on your computer
+
+**Check a folder without writing a script.** Find issues before sending. This free local command scans XML and PDF files in the folder and its subfolders. npm may contact its registry to install the package. Both text and JSON can show file paths and amounts. Use neutral filenames and share results only with approved readers.
+
+```sh
+npx @attestwire/en16931 --review ./drafts
+```
+
+HOLD means resolve the issue and recheck. REVIEW means confirm the order, buyer instructions and payments before sending. Add `--json` for an agent. A zero exit code means no blocking errors under the chosen policy. Read warnings and compare against the order, payment ledger and buyer instructions. Use `--fail-on warning` to stop on warnings too.
+
+**Check a buyer’s instructions without writing code.** Save verified values for one draft in a local JSON file such as `records.json`. Use a single object with unique field names. For example, replace these sample values with the dates in the signed records.
+
+```json
+{"deliveryDate":"2026-04-07","dueDate":"2026-05-07"}
+```
+
+Run `npx @attestwire/en16931 --review --facts records.json draft.xml` on one UTF-8 XML file. Only the fields you supply are compared. If a supplied field is missing, ambiguous or different in the draft, the command returns 1. An unusable records file returns 2. Only include facts you can verify.
+
+**Review a draft before sending.** A file can pass the format checks and still have the wrong quantity, tax or buyer reference. Run this local check with Node.js from the folder containing your XML file.
+
+```js
+import { readFile } from 'node:fs/promises'
+import { reviewDraft } from '@attestwire/en16931'
+const xml = await readFile('invoice.xml', 'utf8')
+const review = reviewDraft(xml)
+console.log(JSON.stringify(review, null, 2))
+```
+
+`hold` means stop and resolve the issue. `review` still needs a person to confirm the records. The result groups repeated VAT findings and includes warnings and advisories. If `truncated` is true, use `validate(xml)` locally for all findings. Pass `{ unresolved: true }` for known disputes. Use `{ includeAmounts: true }` only if the reader may see amounts. The full validation result contains invoice data.
+
+**Did the buyer reject a file that passed?** A valid reference can still belong to the wrong order. Check the export against the buyer’s verified instructions locally.
+
+```js
+import { compareSourceFacts } from '@attestwire/en16931'
+const comparison = compareSourceFacts(xml, { buyerReference: verifiedReference })
+console.log(comparison.checks.buyerReference)
+```
+
+To check these facts during draft review, use `reviewDraft(xml, { facts: { buyerReference: verifiedReference } })`. Supply XML text and verified facts only. Pass `buyerReference`, `orderReference`, `paymentReference` and `sellerTelephone` as strings. For a credit against one invoice, set `precedingInvoiceReference` to the original invoice number from your ledger. Use a string to keep any leading zeros. If the draft cites several invoices, review them separately. Use verified `deliveryDate` and `dueDate` values in YYYY-MM-DD format. For `buyerEndpoint`, supply an object with `schemeId` and `value`. For a second VAT currency, pass `accountingVat` with `currency` and `amount` as strings from the approved conversion voucher. A match covers only those fields. If `compareSourceFacts` returns `matches: false`, pause even when validation passes. Verify the discrepancy with the source owner and recheck the export. Confirm disputed amounts with the source records before sending. The result omits the values and cannot confirm acceptance.
+
+
+**Check a correction in one command.** With Node.js 22, run `npx -y @attestwire/mcp@1.5.3 --check original.xml corrected.xml` in the folder with your exports. Read `nextAction` for the next fix and `comparison.warnings` for resolved, remaining and new warnings. The install contacts npm. The checker keeps your files local. Use neutral filenames because shell history and npm logs can retain arguments. [Automate the next check](#check-each-export-automatically).
+
+**Working with an AI assistant?** Ask it to explain a rule for free, without sharing an invoice. [Connect Attestwire MCP](https://www.npmjs.com/package/@attestwire/mcp) and try “Explain BR-DE-15 and tell me what to ask the buyer for.” Already have an API key? [Check your setup and allowance](#check-your-setup-and-allowance) without using a document.
+
+## Check invoices from your store or billing system
+
+**Missing a Shopify invoice or credit note?** [Try the free CSV preview](https://attestwire.com/recovery?via=npm) to find orders that need a closer look. Compare your Shopify orders with your invoice list for the same store, dates and currency. To check one invoice or test your export code, [run the local example](#check-shopify-orders-and-test-invoice-exports).
+
+**Check a Stripe invoice before export.** Find missing billing details and buyer references while you can still edit a draft. [Try a fictional invoice](https://attestwire.com/stripe-invoice?via=stripe_npm) or run this example with Node.js 22.15 or later. No key is needed.
+
+```sh
+npm install @attestwire/en16931
+node node_modules/@attestwire/en16931/examples/native/stripe/check.mjs
+```
+
+The example flags a missing buyer reference and invoice number. To read your latest ten invoices, set `STRIPE_RESTRICTED_KEY` in your server environment with invoice read permission only. Add `--stripe 10` to the second command. This contacts Stripe only. It cannot change invoices. The review checks selected fields. Validate your final XML separately.
+
+```js
+import { checkStripeReadiness } from '@attestwire/en16931/stripe-readiness'
+const { draft, issues } = checkStripeReadiness(invoice)
+```
+
+**Check a customer’s rejected XML.** [Shopware 6](https://attestwire.com/shopware-e-rechnung?via=shopware_npm) · [Shopify](https://attestwire.com/shopify-e-invoice?via=shopify_npm) · [WooCommerce](https://attestwire.com/woocommerce-e-invoice?via=woocommerce_npm) · [Embed checks in your software](https://attestwire.com/embedded-invoice-validation?via=embedded_npm)
+
+For hosted validation, set `integration` to `stripe`, `woocommerce`, `shopify`, `shopware` or `embedded` in the hosted options so usage reports can identify the source. Use `guidedSample: true` for tests. Normal usage limits apply.
+
+**Check VAT during a VIES outage** · [WooCommerce plugin](https://attestwire.com/woocommerce-vat?via=npm_readme) · [Recovery API](https://attestwire.com/vies-recovery?via=npm_readme) · [Try hosted XML validation without signing up](https://attestwire.com/try-validation?via=npm_readme)
+
+```js
+import { recoverVat } from '@attestwire/en16931/hosted'
+// Set ATTESTWIRE_API_KEY on your server. Persist this id before submitting.
+const id = crypto.randomUUID()
+const job = await recoverVat({ id, vat_number: 'BE0000000000' })
+// Schedule another call after job.retry_after seconds using recoverVat({id}).
+```
+
+Recovery sends the number to Attestwire and EU VIES. Encrypted jobs expire in 24 hours. Only the first retrieval of a valid or invalid result uses one monthly check. A pending or unavailable result gives no VAT verdict.
+
+**Checking a correction?** [Compare two exports for free](#check-a-correction-and-find-recurring-errors) to see which errors cleared and which still need attention. Both files stay on your device.
+
+**Did a buyer reject your invoice?** Read the first error’s `fix`, correct that field in your invoicing software and check the new export for free. If you’re still blocked, [see what a €99 human review covers](https://attestwire.com/fix). Pay once plus applicable tax. No renewal. Your buyer decides whether to accept the invoice.
+
+**After the buyer replies**, [tell us which change helped or failed](https://attestwire.com/invoice-feedback#npm). This optional step helps us improve the guidance. You choose a correction category and the buyer’s answer. Select **Share my answer** to send those choices and the source (npm). No invoice or key is included. Skip this and use the same free checks. Agents can display `invoiceHelp().feedback` from this package for a person to open. Never infer acceptance from a successful check.
+
+**Start with a working example** · [Stripe and pdf-lib](https://attestwire.com/start?via=npm_readme) · [n8n workflows](https://attestwire.com/n8n?via=npm_readme) · [473-case comparison](https://attestwire.com/validator-benchmark?via=npm_readme) · [Get a free API key](https://attestwire.com/pricing?via=npm_readme#keyform)
+
+## Upgrading the checker
+
+**Moving from an earlier release to 1.23?** Recheck a sample of your exports locally before switching production. Earlier versions could accept German Peppol invoices without the seller’s contact phone number. Stricter VAT and XML checks can also change results. Review any new failures before sending. [See the benchmark and its limits](https://attestwire.com/accuracy).
+
+**Why did KoSIT accept an unknown unit?** XRechnung 3.0.2 treats BR-CL-23 as a warning. Strict mode blocks an unknown unit so you can correct it before billing. For a closer comparison, use `validate(xml, { mode: "kosit" })` and correct the unit before sending. Neither mode confirms buyer acceptance.
+
 ## Check a correction and find recurring errors
 
 Compare the original invoice with your new export before you send it again. The free local check shows which blocking rules cleared, stayed or appeared. Your buyer decides whether to accept the invoice.
@@ -220,7 +247,7 @@ The report counts each invoice once. `corrected` counts invoices with earlier bl
 
 ## Check each export automatically
 
-If a buyer returns an invoice, verify your edit before you resend it. Run `npm install @attestwire/en16931@1.23.1` and call the same session for each XML export in order.
+If a buyer returns an invoice, verify your edit before you resend it. Run `npm install @attestwire/en16931@1.23.2` and call the same session for each XML export in order.
 
 ```js
 import { readFileSync } from 'node:fs'
@@ -271,7 +298,7 @@ monitor.track(correctedXml)
 console.table(monitor.report().rules)
 ```
 
-The monitor keeps identifiers, party details, revision fingerprints and counts in memory for up to 250 invoices. Call `clear()` when you finish. Restarting loses the history. For a short-lived agent, compare both exports in one run or replay your own records. For MCP, use `npx -y @attestwire/mcp@1.5.2 --local` and check the server name is `attestwire-local`. Your model or client may still store or send inputs.
+The monitor keeps identifiers, party details, revision fingerprints and counts in memory for up to 250 invoices. Call `clear()` when you finish. Restarting loses the history. For a short-lived agent, compare both exports in one run or replay your own records. For MCP, use `npx -y @attestwire/mcp@1.5.3 --local` and check the server name is `attestwire-local`. Your model or client may still store or send inputs.
 
 **Did the buyer agree?** Follow the [event handler guide](https://github.com/attestwire/en16931/blob/main/adapters/OUTCOMES.md) for Peppol, Stripe, WooCommerce and Shopify. After your server authenticates a live event and matches the sender, account and exact revision, call `monitor.record(correctedXml, source, event, { verified: true, live: true, revisionMatched: true, expectedId })`. Include the topic where required. Use your own records for these checks. Skip uncertain matches. Only explicit Peppol acceptance or rejection counts toward buyer results for corrected invoices. Paid orders are a separate signal. Missing replies stay unknown. Repeated signals for the same provider ID can be suppressed across revisions.
 
@@ -590,25 +617,7 @@ document. Unavailable results cost nothing.
 
 ## The problem
 
-Between businesses in the EU, a PDF attached to an email is ceasing to count as
-an invoice. What replaces it is an *e-invoice*: a structured file, in XML, that
-the customer's accounting software reads without anyone typing it in.
-
-- **Germany:** every business has had to be able to receive e-invoices since
-  1 January 2025. Sending them becomes compulsory on 1 January 2027 for
-  businesses with a turnover above €800,000, and on 1 January 2028 for
-  everyone. Public-sector buyers have required them since 2020.
-- **France:** every business must be able to receive them since
-  1 September 2026. Large and mid-sized businesses must send them now, small
-  ones from 1 September 2027.
-- **Belgium:** compulsory between businesses since 1 January 2026, delivered
-  over the Peppol network.
-
-The formats differ by country, but all of them implement one European standard,
-EN 16931, and it comes with rules: which details an invoice must contain, which
-codes are allowed, how the totals must add up. Break one and the receiving
-system rejects the invoice. The official checkers are Java programs, and for a
-missing reference this is the entire message they give:
+Your customer’s accounting software may reject an electronic invoice if a required detail is missing or the totals disagree. The rejection message can be hard to act on. For example, a missing buyer reference in an XRechnung invoice may produce this message.
 
 ```text
 [BR-DE-15]-Das Element „Buyer reference“ (BT-10) muss übermittelt werden.
@@ -619,8 +628,7 @@ you do not have one.
 
 ## What it does
 
-**1. Find out why an invoice was rejected.** Run it on the file. Nothing to
-install, no account:
+**1. Find out why an invoice failed.** Check the export on your computer. The command below uses Node.js and may download the package from npm.
 
 ```console
 $ npx @attestwire/en16931 invoice-0142.xml
