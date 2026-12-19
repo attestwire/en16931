@@ -1,4 +1,4 @@
-import {sourceRules} from "./source-rules.js";
+import {currencyCodeRule, sourceRules} from "./source-rules.js";
 import { sequenceError } from "./cii-order.js";
 import {
   CREDIT_NOTE_TYPE_CODES_CL_SET,
@@ -91,15 +91,17 @@ export function documentRules(inv: InvoiceInput, root: XmlElement, ctx: RuleCont
   // Retain only coordinates, never the tree. Source rules run synchronously
   // before descent, so each repeated group has its own position.
   let current = root;
-  const source = network ? sourceRules(inv, root, xr, (rule, field, message, fix, element?: XmlElement) => {
+  const report: Parameters<typeof sourceRules>[3] = (rule, field, message, fix, element) => {
     const finding = fail(rule, field, message, fix);
     const { line, column, path } = element ?? current;
     const exact = !!element || rule === "PEPPOL-EN16931-R040" || rule === "PEPPOL-EN16931-R008";
     finding.location = { line, column, path, exact };
-  }) : null;
+  };
+  const source = network ? sourceRules(inv, root, xr, report) : null;
   function visit(node: XmlElement, parent: XmlElement) {
     const { namespace: ns, local, text } = node;
     current = node;
+    currencyCodeRule(node, cii, report);
     source?.(node,parent);
     if (network && ((!cii && ns === CBC && local === "BaseQuantity") ||
         (cii && ns === ram && local === "BasisQuantity" && parent.local === "NetPriceProductTradePrice")) &&

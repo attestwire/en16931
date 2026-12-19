@@ -12,10 +12,10 @@ REVISION = '44c3905c69ca236aa3b94c04be1b7e9bd066ba03'
 ROOT = f'xrechnung-testsuite-{REVISION}/src/test/business-cases/standard'
 PANEL = Path('blind')
 TEMPLATES = [
-    ('XRechnung', 'UBL', ['01.02', '01.03', '01.05', '01.09', '01.12']),
-    ('XRechnung', 'CII', ['01.04', '01.06', '01.07', '01.08', '01.11']),
-    ('UBL', 'UBL', ['01.10', '01.14', '01.18', '01.19', '03.03']),
-    ('CII', 'CII', ['01.13', '01.17', '01.20', '01.21', '03.06']),
+    ('XRechnung', 'UBL', ['01.04', '01.11', '02.01', '02.03', '03.05']),
+    ('XRechnung', 'CII', ['01.01', '01.09', '01.18', '02.02', '03.04']),
+    ('UBL', 'UBL', ['01.06', '01.08', '01.15', '02.05', '03.02']),
+    ('CII', 'CII', ['01.03', '01.12', '01.14', '02.04', '03.01']),
 ]
 
 
@@ -33,19 +33,19 @@ def adapt_peppol(base, ubl):
     for note in base.findall('{*}Note' if ubl else '{*}ExchangedDocument/{*}IncludedNote'):
         note.getparent().remove(note)
     for j, ep in enumerate(base.findall('.//{*}EndpointID' if ubl else './/{*}URIUniversalCommunication/{*}URIID')):
-        digits = '7061738210' + str(j).zfill(2)
+        digits = '7048197235' + str(j).zfill(2)
         ep.text = digits + str((-sum(int(c) * (3 if i % 2 else 1) for i, c in enumerate(digits))) % 10)
         ep.set('schemeID', '0088')
 
 
 def generate(group, syntax, name, source, rows, seen):
-    rng = random.Random('bench-21f-55:' + name)
+    rng = random.Random('blind22:dcdc26:' + name)
     ubl = syntax == 'UBL'
     root = E.fromstring(source)
     if group != 'XRechnung':
         adapt_peppol(root, ubl)
     invoice = root.find('{*}ID' if ubl else '{*}ExchangedDocument/{*}ID')
-    invoice.text = 'Q21-' + sha((group + name).encode())[:12].upper()
+    invoice.text = 'AI22-' + sha((group + name).encode())[:12].upper()
 
     def save(family, action, doc):
         blob = E.tostring(doc, encoding='UTF-8', xml_declaration=True)
@@ -96,43 +96,63 @@ def generate(group, syntax, name, source, rows, seen):
 
     qty = named('InvoicedQuantity', 'CreditedQuantity', 'BilledQuantity')
     line = inside('InvoiceLine', 'CreditNoteLine', 'IncludedSupplyChainTradeLineItem')
-    postcode = lambda n: named('PostcodeCode', 'PostalZone')(n) and inside('DeliveryLocation', 'ShipToTradeParty')(n)
-    rate = named('Percent', 'RateApplicablePercent')
-    address = named('CountryID', 'IdentificationCode')
-    save('control', 'renumber', root)
-    edit('control', 'foreign punctuation', lambda n: local(n) == 'Name' and local(n.getparent()) in ('Item', 'SpecifiedTradeProduct'), set_text('Crème · קפה · кофе (試料)'))
-    edit('control', 'arbitrary Latin line ID', lambda n: local(n) == 'LineID' or (local(n) == 'ID' and local(n.getparent()) == 'InvoiceLine'), set_text('L-88-V2'))
-    edit('control', 'alternate order number', named('BuyerReference'), set_text('04011000-1234512345-06'))
-    edit('control', 'leading decimal zeros', price, lambda n: setattr(n,'text','00'+n.text))
-    edit('control', 'quantity with trailing zeros', qty, lambda n: setattr(n,'text',n.text+('' if '.' in n.text else '.')+'000'))
-    edit('transfer', 'remove leaf', leaf, remove)
-    edit('transfer', 'duplicate leaf', leaf, lambda n: n.addnext(copy.deepcopy(n)))
-    edit('transfer', 'blank leaf', leaf, set_text('  '))
-    edit('transfer', 'drop attribute', lambda n: leaf(n) and n.attrib, lambda n: n.attrib.pop(rng.choice(list(n.attrib))))
-    edit('transfer', 'amount drift', amount, offset('2.61'))
-    edit('transfer', 'unknown unit', qty, lambda n: n.set('unitCode','FICTIVE'))
-    edit('transfer', 'wrong currency attribute', lambda n: amount(n) and 'currencyID' in n.attrib, lambda n:n.set('currencyID','AUD'))
-    edit('transfer', 'incorrect tax scheme in line', lambda n: scheme(n) and line(n), set_text('TAX'))
-    edit('transfer', 'incorrect tax scheme in totals', lambda n: scheme(n) and not line(n), set_text('GST'))
-    edit('transfer', 'delivery postcode removed', postcode, remove)
-    edit('transfer', 'price drift', price, offset('0.58'))
-    edit('novel', 'tax scheme casing', scheme, set_text('vAt'))
-    edit('novel', 'tax scheme suffix', scheme, set_text('VAT-U'))
-    edit('novel', 'delivery postcode blank', postcode, set_text(' \t '))
-    edit('novel', 'delivery city removed', lambda n:local(n)=='CityName' and inside('DeliveryLocation','ShipToTradeParty')(n), remove)
-    edit('novel', 'unlisted postal country', address, set_text('PQ'))
-    edit('novel', 'country lowercase', address, lambda n:setattr(n,'text',n.text.lower()))
-    edit('novel', 'VAT rate below zero', rate, set_text('-2.75'))
-    edit('novel', 'missing item name', lambda n: local(n)=='Name' and local(n.getparent()) in ('Item','SpecifiedTradeProduct'), remove)
-    edit('novel', 'payment code outside list', lambda n:local(n)=='PaymentMeansCode' or (local(n)=='TypeCode' and local(n.getparent())=='SpecifiedTradeSettlementPaymentMeans'), set_text('87777'))
-    edit('novel', 'payment reference repeated', named('PaymentID','PaymentReference'), lambda n:n.addnext(copy.deepcopy(n)))
-    edit('novel', 'currency lowercase attribute', lambda n:amount(n) and 'currencyID' in n.attrib, lambda n:n.set('currencyID',n.get('currencyID').lower()))
-    edit('novel', 'negative unit price', price, set_text('-12.60'))
-    edit('novel', 'minute rounding difference', named('PayableAmount','DuePayableAmount'), offset('0.01'))
-    edit('novel', 'remove contact email', lambda n:local(n)=='ElectronicMail' or (local(n)=='URIID' and local(n.getparent())=='EmailURIUniversalCommunication'), remove)
-    edit('novel', 'remove entire line', named('InvoiceLine','IncludedSupplyChainTradeLineItem'), remove)
-    edit('novel', 'signed quantity', qty, lambda n:setattr(n,'text','+'+n.text))
-    edit('novel', 'displaced unit attribute', qty, lambda n:n.set('unitID',n.attrib.pop('unitCode')))
+
+    seller = inside('AccountingSupplierParty','SellerTradeParty')
+    buyer = inside('AccountingCustomerParty','BuyerTradeParty')
+    delivery = inside('DeliveryLocation','ShipToTradeParty')
+    email = lambda n: local(n)=='ElectronicMail' or (local(n)=='URIID' and local(n.getparent())=='EmailURIUniversalCommunication')
+    postcode = named('PostalZone','PostcodeCode')
+    party_address = named('PostalAddress','PostalTradeAddress')
+    item = lambda n: local(n)=='Name' and local(n.getparent()) in ('Item','SpecifiedTradeProduct')
+    endpoint = lambda n: local(n)=='EndpointID' or (local(n)=='URIID' and local(n.getparent())=='URIUniversalCommunication')
+    kind = lambda n: local(n)=='InvoiceTypeCode' or (local(n)=='TypeCode' and local(n.getparent())=='ExchangedDocument')
+    payment_ref = named('PaymentID','PaymentReference')
+    def duplicate(n):
+        n.addnext(copy.deepcopy(n))
+    def second_ref(n):
+        other = copy.deepcopy(n)
+        other.text = 'AR2026-12-B'
+        n.addnext(other)
+
+    save('control','renumber',root)
+    edit('control','entity escapes in description',item,set_text('Table > 450 mm & < 850 mm, édition 4'))
+    edit('control','buyer reference punctuation',named('BuyerReference'),set_text('AP / 0043.92+9'))
+    edit('control','two more fractional price places',price,lambda n:setattr(n,'text',n.text+('' if '.' in n.text else '.')+'00'))
+    edit('control','leading quantity zero',qty,lambda n:setattr(n,'text',str(Decimal(n.text)).replace('-','-0') if n.text.startswith('-') else '0'+n.text))
+    edit('control','payment reference with spaces',payment_ref,set_text('POOL B 773 045'))
+    edit('control','email address plus alias',email,set_text('orders+accounts@example.org'))
+    edit('control','unicode location',named('CityName'),set_text('Lübeck Süd'))
+    edit('transfer','drop data element',leaf,remove)
+    edit('transfer','duplicate data element',leaf,duplicate)
+    edit('transfer','missing attribute',lambda n:leaf(n) and n.attrib,lambda n:n.attrib.pop(rng.choice(list(n.attrib))))
+    edit('transfer','line amount changed',lambda n:line(n) and amount(n),offset('1.17'))
+    edit('transfer','seller email missing',lambda n:seller(n) and email(n),remove)
+    edit('transfer','buyer postcode missing',lambda n:buyer(n) and postcode(n),remove)
+    edit('transfer','delivery city missing',lambda n:delivery(n) and local(n)=='CityName',remove)
+    edit('transfer','another payment reference',payment_ref,second_ref)
+    edit('transfer','line amount mixed currency case',lambda n:line(n) and amount(n) and 'currencyID' in n.attrib,lambda n:n.set('currencyID',n.get('currencyID').title()))
+    edit('transfer','quantity unknown unit',qty,lambda n:n.set('unitCode','QQQ0'))
+    edit('transfer','self billed invoice code',kind,set_text('389'))
+    edit('transfer','non VAT scheme',scheme,set_text('IVA'))
+    edit('transfer','omit invoice line',named('InvoiceLine','IncludedSupplyChainTradeLineItem'),remove)
+    edit('novel','progress invoice type',kind,set_text('326'))
+    edit('novel','fractional cent due',named('PayableAmount','DuePayableAmount'),offset('0.004'))
+    edit('novel','negative quantity',qty,set_text('-0.25'))
+    edit('novel','missing seller address block',lambda n:seller(n) and party_address(n),remove)
+    edit('novel','buyer email missing',lambda n:buyer(n) and email(n),remove)
+    edit('novel','seller telephone absent',lambda n:seller(n) and local(n) in ('Telephone','TelephoneUniversalCommunication'),remove)
+    edit('novel','delivery street absent',lambda n:delivery(n) and local(n) in ('StreetName','LineOne'),remove)
+    edit('novel','buyer city absent',lambda n:buyer(n) and local(n)=='CityName',remove)
+    edit('novel','missing seller contact block',lambda n:seller(n) and local(n) in ('Contact','DefinedTradeContact'),remove)
+    edit('novel','different currency on tax total',lambda n:local(n)=='TaxTotalAmount' or (local(n)=='TaxAmount' and local(n.getparent())=='TaxTotal'),lambda n:n.set('currencyID','CHF'))
+    edit('novel','unknown electronic address scheme',endpoint,lambda n:n.set('schemeID','NON-EAS'))
+    edit('novel','non numeric GLN',endpoint,lambda n:(n.set('schemeID','0088'),set_text('AT12345678901')(n)))
+    edit('novel','missing endpoint scheme',endpoint,lambda n:n.attrib.pop('schemeID',None))
+    edit('novel','payment account removed',named('PayeeFinancialAccount','PayeePartyCreditorFinancialAccount'),remove)
+    edit('novel','missing VAT breakdown',lambda n:not line(n) and local(n) in ('TaxSubtotal','ApplicableTradeTax'),remove)
+    edit('novel','unknown line VAT code',lambda n:line(n) and (local(n)=='CategoryCode' or (local(n)=='ID' and local(n.getparent())=='ClassifiedTaxCategory')),set_text('QQ'))
+    edit('novel','gross amount reduced',named('TaxInclusiveAmount','GrandTotalAmount'),offset('-0.80'))
+    edit('novel','tax exclusive total duplicated',named('TaxExclusiveAmount','TaxBasisTotalAmount'),duplicate)
 
 
 def main():

@@ -89,7 +89,8 @@ export const codelistRules: RuleFn[] = [
   // BR-CL-04: Invoice currency code MUST be coded using ISO code list 4217
   // alpha-3.  BR-CL-03: the same list, applied to the @currencyID attribute
   // that every monetary amount in the document carries.
-  (inv) => {
+  (inv, ctx) => {
+    if (ctx?.document) return null; // Check actual codes on the source elements.
     if (blank(inv.currency)) return null; // BR-05 reports absence
     const code = normalise(inv.currency);
     if (CURRENCY_CODES_SET.has(code)) return null;
@@ -112,8 +113,8 @@ export const codelistRules: RuleFn[] = [
         rule: "BR-CL-03",
         field: "BT-5",
         severity: "fatal",
-        message: `Every monetary amount in the document carries a currencyID attribute, and it must be an ISO 4217 alphabetic code. This library writes the invoice currency code (BT-5) into all of them, so "${code}" fails BR-CL-03 on each amount element — the line net amounts, the VAT breakdown amounts and all five document totals — as well as failing BR-CL-04 on the currency code itself.`,
-        fix: "Fix the currency code once, at the document level. There is no per-amount currency in this model, and EN 16931 does not permit mixing currencies inside one invoice: the only second currency it recognises is the VAT accounting currency (BT-6), which reports the VAT total again in the currency your tax authority requires and changes no other amount on the document. Set vatAccountingCurrency together with taxAmountInAccountingCurrency (BT-111) if you need it — BR-53 requires both or neither.",
+        message: `The currency code "${code}" on the amounts is invalid. A buyer needs the three-letter ISO 4217 code to read each amount correctly.`,
+        fix: "Check the invoice currency (BT-5) and use its uppercase code, such as EUR for euros. If you import XML, check currencyID on the amounts too. A VAT total in the accounting currency (BT-6) can have a different code.",
         example: `"currency": "EUR"`,
         xpath: "/ubl:Invoice/cac:LegalMonetaryTotal/cbc:PayableAmount/@currencyID",
         docsUrl: `${DOCS}/BR-CL-03`,

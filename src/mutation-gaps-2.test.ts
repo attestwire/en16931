@@ -190,10 +190,11 @@ describe("the readers", () => {
     expect(found).toContain("BR-11");
   });
 
-  it("counts a VAT total whose currencyID is the invoice currency in lower case", () => {
+  it("counts only VAT totals matching the declared currency case for BR-CO-15", () => {
     const u = ubl.replace(/(<cac:TaxTotal>\s*<cbc:TaxAmount currencyID=")EUR"/, '$1eur"');
     expect(u).not.toBe(ubl);
-    expect(parseUbl(u).invoice.declaredTotals?.taxTotalsInInvoiceCurrency).toBe(1);
+    expect(parseUbl(ubl).invoice.declaredTotals?.taxTotalsInInvoiceCurrency).toBe(1);
+    expect(parseUbl(u).invoice.declaredTotals?.taxTotalsInInvoiceCurrency).toBe(0);
   });
 });
 

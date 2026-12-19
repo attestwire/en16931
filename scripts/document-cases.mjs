@@ -18,8 +18,12 @@ const prepaid =
 const payment = extension.replace("<cac:TaxTotal>", prepaid + "<cac:TaxTotal>");
 
 const peppolDiscount = xmlFixture("ubl-discount").replace("urn:xeinkauf.de:kosit:xrechnung_3.0", "urn:fdc:peppol.eu:2017:poacc:billing:3.0");
+const domestic = ubl.replace("urn:xeinkauf.de:kosit:xrechnung_3.0", "urn:fdc:peppol.eu:2017:poacc:billing:3.0");
 const documentCases = [
-  ubl.replace("urn:xeinkauf.de:kosit:xrechnung_3.0", "urn:fdc:peppol.eu:2017:poacc:billing:3.0")
+  domestic.replace(/<cbc:ElectronicMail>[^<]*<\/cbc:ElectronicMail>/, ""),
+  domestic.replace("<cbc:PostalZone>80331</cbc:PostalZone>", ""),
+  domestic.replace("</cac:Delivery>", "<cac:DeliveryLocation><cac:Address><cbc:PostalZone>53111</cbc:PostalZone><cac:Country><cbc:IdentificationCode>DE</cbc:IdentificationCode></cac:Country></cac:Address></cac:DeliveryLocation>$&"),
+  domestic
     .replace("</cac:Delivery>", "<cac:DeliveryLocation><cac:Address><cbc:CityName>Bonn</cbc:CityName><cac:Country><cbc:IdentificationCode>DE</cbc:IdentificationCode></cac:Country></cac:Address></cac:DeliveryLocation>$&"),
   peppolDiscount.replace('<cbc:PriceAmount currencyID="EUR">', '<cbc:PriceAmount currencyID="USD">'),
   peppolDiscount.replace(/<cac:TaxTotal>[\s\S]*?<\/cac:TaxTotal>/, "$&$&"),

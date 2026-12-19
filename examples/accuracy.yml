@@ -19,7 +19,7 @@ jobs:
           node-version: 22
       - run: npm ci --ignore-scripts
       - name: Install the reviewed checker outside the project
-        run: npm install --prefix "$RUNNER_TEMP/check" --ignore-scripts --no-audit --no-fund @attestwire/en16931@1.21.0
+        run: npm install --prefix "$RUNNER_TEMP/check" --ignore-scripts --no-audit --no-fund @attestwire/en16931@1.22.0
       - name: Check advisories for the version in use
         run: |
           installed=$(node -p "require('@attestwire/en16931/package.json').version")

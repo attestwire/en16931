@@ -6,7 +6,7 @@ These are controlled changes to public invoices. They test how closely each libr
 
 ## Selection
 
-We pinned 20 KoSIT XRechnung test suite XML files at revision 44c3905c69ca236aa3b94c04be1b7e9bd066ba03. Five files support each of the four profile and syntax combinations. For the Peppol variants we changed the customization identifier, removed invoice notes and set synthetic 0088 endpoint IDs with check digits. Each baseline received a new invoice number and had to pass the reference. Each additional case makes one intervention. Source templates may have appeared in earlier tests. No input digest matched any of the 4,393 previous XML inputs. The input and reference label hashes were recorded before testing the candidate.
+We pinned 20 KoSIT XRechnung test suite XML files at revision 44c3905c69ca236aa3b94c04be1b7e9bd066ba03. Five files support each of the four profile and syntax combinations. For the Peppol variants we changed the customization identifier, removed invoice notes and set synthetic 0088 endpoint IDs with check digits. Each baseline received a new invoice number and had to pass the reference. Each additional case makes one intervention. Source templates may have appeared in earlier tests. No input digest matched any of the 5,015 previous XML inputs. The input and reference label hashes were recorded before testing the candidate.
 
 The panel includes controls, changes from previous test families and new variations. A control is an intended valid variation. Its classification follows the reference result, even if the reference rejects it. The generator applies an edit only when the chosen file contains a matching field. Cases identical after editing are counted once. Related cases are not statistically independent.
 
@@ -18,7 +18,7 @@ For Peppol, we check the UBL 2.1 or CII D16B schema from that bundle and apply t
 
 ## Competitors
 
-The same XML inputs go to both modes of @attestwire/en16931 1.20.0, both modes of the frozen release candidate, and four libraries. We used @sweberdev/summand 2.0.1 defaults, @fin.cx/einvoice 11.3.2 BUSINESS with EN16931_BUSINESS_RULES and CODE_LIST_VALIDATION, @kontor-mcp/core 1.0.4 error findings excluding its plausibility layer, and @conformo/validate 0.2.3 defaults in separate UBL and CII runs. Use the combined conformo-both score for comparisons. The software differs in scope. Some libraries do not claim Peppol coverage.
+The same XML inputs go to both modes of @attestwire/en16931 1.21.0, both modes of the frozen release candidate, and four libraries. We used @sweberdev/summand 2.0.1 defaults, @fin.cx/einvoice 11.3.2 BUSINESS with EN16931_BUSINESS_RULES and CODE_LIST_VALIDATION, @kontor-mcp/core 1.0.4 error findings excluding its plausibility layer, and @conformo/validate 0.2.3 defaults in separate UBL and CII runs. Use the combined conformo-both score for comparisons. The software differs in scope. Some libraries do not claim Peppol coverage.
 
 ## Scoring
 

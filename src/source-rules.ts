@@ -4,7 +4,7 @@
  * Inspect each element in its own context. In particular, a valid first
  * payment, invoice line or allowance cannot vouch for later siblings.
  */
-import { ALLOWANCE_REASON_CODES_SET, CHARGE_REASON_CODES_SET } from "./codelists/index.js";
+import { ALLOWANCE_REASON_CODES_SET, CHARGE_REASON_CODES_SET, CURRENCY_CODES_SET } from "./codelists/index.js";
 import { CII_NAMESPACES } from "./generate-cii.js";
 import { attr, childrenNamed, firstChild, type XmlElement as Node } from "./xml-parse.js";
 import type { BusinessTerm, InvoiceInput } from "./types.js";
@@ -96,6 +96,23 @@ const invoiceAmounts = new Set([
   "PrepaidAmount", "PayableRoundingAmount", "PayableAmount",
 ]);
 
+// BR-CL-03/04 are core rules. Apply them even outside the network profiles.
+// UBL permits an accounting-currency TaxAmount. Only membership matters here.
+// CII applies BR-CL-03 to TaxTotalAmount when currencyID is present.
+export function currencyCodeRule(node: Node, cii: boolean, fail: Fail) {
+  if (node.namespace !== (cii ? ram : CBC)) return;
+  const header = node.local === (cii ? "InvoiceCurrencyCode" : "DocumentCurrencyCode");
+  if (!header && (cii ? node.local !== "TaxTotalAmount" :
+      node.local !== "TaxAmount" && !invoiceAmounts.has(node.local))) return;
+  const code = header ? node.text : attr(node, "currencyID");
+  if (cii && code === undefined) return;
+  // XPath normalize-space only recognises XML whitespace.
+  if (code && /^[ \t\r\n]*[A-Z]{3}[ \t\r\n]*$/.test(code) && CURRENCY_CODES_SET.has(code.trim())) return;
+  fail(header ? "BR-CL-04" : "BR-CL-03", "BT-5",
+    `The buyer cannot identify the currency on XML line ${node.line}. ${header ? node.local : "currencyID"} needs a listed ISO 4217 code.`,
+    "Check the currency of the amount. Use its three-letter code in upper case, such as EUR for euros.", node);
+}
+
 function taxCurrencies(root: Node, cii: boolean, xr: boolean, fail: Fail) {
   const tx = one(root, rsm, "SupplyChainTradeTransaction");
   const settlement = cii ? one(tx, ram, "ApplicableHeaderTradeSettlement") : root;
@@ -158,18 +175,40 @@ function reasonCodes(node: Node, cii: boolean, fail: Fail) {
   }
 }
 
-// OpenPeppol BIS 3.0.21 DE-R-011 is UBL-only. The German flags use
+// OpenPeppol BIS 3.0.21 domestic rules apply to UBL only. The German flags use
 // postal countries, even if VAT registration or delivery countries differ.
-function deliveryPostcodes(root: Node, fail: Fail) {
-  function country(role: string) {
-    const party = one(one(root, CAC, role), CAC, "Party");
+function domesticFields(root: Node, fail: Fail) {
+  const seller = one(one(root, CAC, "AccountingSupplierParty"), CAC, "Party");
+  const buyer = one(one(root, CAC, "AccountingCustomerParty"), CAC, "Party");
+  function country(party: Node | undefined) {
     const address = one(party, CAC, "PostalAddress");
     return value(one(address, CAC, "Country"), CBC, "IdentificationCode")?.toUpperCase();
   }
-  if (country("AccountingSupplierParty") !== "DE" || country("AccountingCustomerParty") !== "DE") return;
+  if (!seller || !buyer || country(seller) !== "DE" || country(buyer) !== "DE") return;
+  // Each test is scoped to the supplied group. A buyer contact or endpoint
+  // cannot stand in for the email on the seller's contact record.
+  for (const contact of childrenNamed(seller, CAC, "Contact")) {
+    if (!value(contact, CBC, "ElectronicMail"))
+      fail("DE-R-007", "BT-43",
+        "The seller contact needs an email address because both parties have German postal addresses.",
+        "Add the seller’s contact email to Contact/ElectronicMail in the seller record and export again.",
+        one(contact, CBC, "ElectronicMail") ?? contact);
+  }
+  for (const address of childrenNamed(buyer, CAC, "PostalAddress")) {
+    if (!value(address, CBC, "PostalZone"))
+      fail("DE-R-009", "BT-53",
+        "The buyer’s postcode is required because both parties have German postal addresses.",
+        "Add the buyer’s postcode to PostalAddress/PostalZone in the customer record and export again.",
+        one(address, CBC, "PostalZone") ?? address);
+  }
   for (const delivery of childrenNamed(root, CAC, "Delivery")) {
     for (const location of childrenNamed(delivery, CAC, "DeliveryLocation")) {
       for (const address of childrenNamed(location, CAC, "Address")) {
+        if (!value(address, CBC, "CityName"))
+          fail("DE-R-010", "BT-77",
+            "The delivery address needs a city because the seller and buyer both have German addresses.",
+            "Add the delivery city to CityName in DeliveryLocation/Address and export again.",
+            one(address, CBC, "CityName") ?? address);
         if (childrenNamed(address, CBC, "PostalZone").some(postcode => postcode.text.trim())) continue;
         fail("DE-R-011", "BT-78",
           "The delivery address needs a postcode because the seller and buyer both have German addresses.",
@@ -211,7 +250,7 @@ export function sourceRules(inv: InvoiceInput, root: Node, xr: boolean, fail: Fa
   const cii = root.namespace === rsm;
   const huf = inv.currency === "HUF";
   taxCurrencies(root, cii, xr, fail);
-  if (!cii && !xr) deliveryPostcodes(root, fail);
+  if (!cii && !xr) domesticFields(root, fail);
   const currency = value(root, CBC, "DocumentCurrencyCode");
   if (xr && !cii) totals(root, false, fail);
   let means: string | undefined, info: string | undefined;
@@ -289,6 +328,14 @@ export function sourceRules(inv: InvoiceInput, root: Node, xr: boolean, fail: Fa
       if (cii ? ns === ram && local === "SpecifiedTradeAllowanceCharge" : ns === CAC && local === "AllowanceCharge")
         reasonCodes(node, cii, fail);
     }
+    // CEN UBL-SR-26 applies to each payment group across both profiles.
+    if (!cii && ns === CAC && local === "PaymentMeans") {
+      const second = childrenNamed(node, CBC, "PaymentID")[1];
+      if (second)
+        fail("UBL-SR-26", "BT-83",
+          "This payment instruction lists more than one reference. The buyer needs a single reference to match the payment.",
+          "Check the payment instructions and keep at most one PaymentID in each PaymentMeans group. Export again.", second);
+    }
     // The Peppol input rules already evaluate the mapped adjustments.
     if (!xr) return;
     const singleton = (name:string, rule:string, term:BusinessTerm, required=false) => {
@@ -311,7 +358,6 @@ export function sourceRules(inv: InvoiceInput, root: Node, xr: boolean, fail: Fa
           if (parent.local === "TaxSubtotal") singleton("TaxExemptionReason","UBL-SR-32","BT-120");
           break;
         case "PaymentMeans":
-          singleton("PaymentID","UBL-SR-26","BT-83");
           if (isTransfer(value(node,CBC,"PaymentMeansCode")) && !value(one(node,CAC,"PayeeFinancialAccount"),CBC,"ID"))
             fail("BR-61","BT-84",`The credit transfer on XML line ${node.line} has no payee account number.`,
               "Enter the payee account ID for this transfer.");

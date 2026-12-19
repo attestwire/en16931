@@ -123,6 +123,7 @@ const VAT_RELEVANT = [
   "BR-DE-4",
   "BR-DE-8",
   "BR-DE-9",
+  "DE-R-009",
   // § 22c UStG: a fiscal representative's name, address and number.
   "BR-18",
   "BR-19",
@@ -272,6 +273,7 @@ const FORMAL = [
   "BR-DE-5",
   "BR-DE-6",
   "BR-DE-7",
+  "DE-R-007",
   "BR-DE-27",
   "BR-DE-28",
   // Electronic addresses, routing and party identifiers, and their schemes.
@@ -424,6 +426,7 @@ const FORMAL = [
   // The delivery address, notes, references, attachments.
   "BR-57",
   "BR-DE-10",
+  "DE-R-010",
   "BR-DE-11",
   "DE-R-011",
   "BR-CL-26",

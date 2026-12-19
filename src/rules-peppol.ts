@@ -1327,18 +1327,35 @@ export const peppolRules: RuleFn[] = [
   // `documentKindOf` is the same function `generate.ts` uses to pick the root
   // element, so the rule and the emitted XML cannot disagree about which of the
   // two type-code elements the code is going to land in.
-  (inv) => {
+  (inv, ctx) => {
     if (!isPeppol(inv)) return null;
-    if (documentKindOf(inv.invoiceTypeCode) !== "invoice") return null;
     const code = (inv.invoiceTypeCode ?? DEFAULT_TYPE_CODE).trim();
+    // CII has a single type element. BIS 3.0.21 uses the union of both lists.
+    // The published XSLT selects ram:ExchangedDocument instead of rsm, so
+    // an accepted reference file is not evidence that the code is permitted.
+    if (ctx?.document?.root.local === "CrossIndustryInvoice") {
+      if (blank(code) || PROFILE_01_INVOICE_TYPE_CODES.has(code) || PROFILE_01_CREDIT_NOTE_TYPE_CODES.has(code)) return null;
+      return err({
+        rule: "PEPPOL-EN16931-P0100",
+        field: "BT-3",
+        severity: "fatal",
+        message: `The Peppol billing process does not list CII type code "${code}". The 3.0.21 reference validator can skip this check because it looks for ExchangedDocument in a different XML namespace.`,
+        fix: code === "389" ? "389 means self-billing. Confirm the self-billing process with your trading partner before sending. Keep the document type if the buyer issued the invoice."
+          : "Confirm the billing process and the type of document with your trading partner. Use 380 for an ordinary invoice or 381 for an ordinary credit note.",
+        example: '"invoiceTypeCode": "380"',
+        xpath: "/rsm:CrossIndustryInvoice/rsm:ExchangedDocument/ram:TypeCode",
+        docsUrl: page("PEPPOL-EN16931-P0100"),
+      });
+    }
+    if (documentKindOf(inv.invoiceTypeCode) !== "invoice") return null;
     if (blank(code)) return null; // BR-CL-01 / BR-CO-26 report the empty value
     if (PROFILE_01_INVOICE_TYPE_CODES.has(code)) return null;
     return err({
       rule: "PEPPOL-EN16931-P0100",
       field: "BT-3",
       severity: "fatal",
-      message: `The invoice type code (BT-3) is "${code}", which billing process 01 does not admit. Peppol's rules are scoped by business process — the ProfileID this library emits is urn:fdc:peppol.eu:2017:poacc:billing:01:1.0, "billing", and each process declares which UNTDID 1001 codes make sense inside it. The permitted set here is 71, 80, 82, 84, 102, 218, 219, 326, 331, 380, 382, 383, 384, 386, 388, 393, 395, 553, 575, 623, 780, 817, 870, 875, 876 and 877. Note that this is a *different* narrowing from BR-CL-01, which admits a wider list, and from XRechnung's BR-DE-17, which admits a narrower one — three lists, three ids, and passing one says nothing about the others. ${PROFILE_NOTE}`,
-      fix: 'Use "380" for a commercial invoice, "384" for a corrected invoice, "386" for a prepayment invoice, "875"/"876"/"877" for the construction-industry partial invoices. A credit note is a separate document in UBL and is governed by PEPPOL-EN16931-P0101, not this rule.',
+      message: `Peppol billing process 01 does not allow invoice type "${code}" (BT-3). A code can pass BR-CL-01 and still fail this check. ${PROFILE_NOTE}`,
+      fix: 'Check who issued the invoice and why. Use 380 for a commercial invoice, 384 for a correction or 386 for a prepayment. For self-billing (389), confirm the process with your trading partner before changing the type. The CII reference checker can skip this check. For a UBL credit note, see PEPPOL-EN16931-P0101.',
       example: `"invoiceTypeCode": "380"`,
       xpath: "/ubl:Invoice/cbc:InvoiceTypeCode",
       docsUrl: page("PEPPOL-EN16931-P0100"),
@@ -1346,8 +1363,8 @@ export const peppolRules: RuleFn[] = [
   },
 
   // --- PEPPOL-EN16931-P0101: the same question, asked of a credit note ---
-  (inv) => {
-    if (!isPeppol(inv)) return null;
+  (inv, ctx) => {
+    if (!isPeppol(inv) || ctx?.document?.root.local === "CrossIndustryInvoice") return null;
     if (documentKindOf(inv.invoiceTypeCode) !== "credit-note") return null;
     const code = (inv.invoiceTypeCode ?? DEFAULT_TYPE_CODE).trim();
     if (blank(code)) return null; // BR-CL-01 / BR-CO-26 report the empty value

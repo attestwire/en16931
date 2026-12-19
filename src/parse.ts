@@ -965,13 +965,15 @@ export function parseUblTree(root: XmlElement): ParsedInvoice {
   const exemptionReasonCodes: Partial<Record<VatCategory, string>> = {};
   const taxCurrencyCode = invoice.vatAccountingCurrency;
   let taxTotalIndex = 0;
-  const invoiceCurrency = invoice.currency?.trim().toUpperCase();
+  // BR-CO-15 compares the original strings. Normalising either side here
+  // would let an amount in "eur" stand in for a declared "EUR" total.
+  const invoiceCurrency = r.cbc(root, "DocumentCurrencyCode");
   let inInvoiceCurrency = 0;
   for (const taxTotal of r.cacAll(root, "TaxTotal")) {
     const amountEl = r.cbcEl(taxTotal, "TaxAmount");
     const subtotals = r.cacAll(taxTotal, "TaxSubtotal");
     const currencyId = amountEl ? attr(amountEl, "currencyID") : undefined;
-    if (invoiceCurrency && currencyId?.trim().toUpperCase() === invoiceCurrency) inInvoiceCurrency += 1;
+    if (invoiceCurrency && currencyId === invoiceCurrency) inInvoiceCurrency += 1;
     const isFirstTaxTotal = taxTotalIndex === 0;
     taxTotalIndex += 1;
 

@@ -5,6 +5,10 @@ All notable changes to `@attestwire/en16931`.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.22.0] — 2026-12-18
+
+- Recheck your XML before sending. A missing contact email (DE-R-007), buyer postcode (DE-R-009) or delivery city (DE-R-010) can block a German Peppol invoice. We also check for repeated payment references (UBL-SR-26) and lowercase currency codes on amounts (BR-CL-03). [Compare results and rerun the benchmark](https://attestwire.com/accuracy).
+
 ## [1.21.0] — 2026-12-18
 
 - Recheck recent Peppol XML before sending. Earlier versions could miss an incorrect VAT scheme or a missing delivery postcode on a UBL invoice between German businesses. Check the tax in the source invoice before changing its code. [Compare results and rerun the benchmark](https://attestwire.com/accuracy).

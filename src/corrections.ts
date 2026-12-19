@@ -119,6 +119,10 @@ function prevention(rule: string) {
     case "BR-DE-19": return "Confirm the IBAN against the seller’s verified payment instructions before exporting again.";
     case "ATW-XSD-CII-SEQUENCE":
     case "ATW-XSD-UBL-STRUCTURE": return "Check the XML line in the finding. Verify the element’s parent, position and required attributes in your export template.";
+    case "UBL-SR-26": return "Check the payment instructions and keep at most one PaymentID per PaymentMeans group.";
+    case "DE-R-007": return "Include the seller’s contact email in Contact/ElectronicMail when the buyer and seller both have German postal addresses.";
+    case "DE-R-009": return "Include the buyer’s postcode in PostalAddress/PostalZone when the buyer and seller both have German postal addresses.";
+    case "DE-R-010": return "Include the delivery city in CityName when the buyer and seller both have German postal addresses.";
     case "DE-R-011": return "Include the delivery postcode in PostalZone when the buyer and seller both have German postal addresses.";
     case "PEPPOL-EN16931-R008": return "For an empty CII delivery group, check the ram prefix. For other fields, supply the value or omit the element if optional.";
     case "PEPPOL-EN16931-R130": return "Confirm the price and billed quantity use the same unit on this line.";
