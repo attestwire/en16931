@@ -1,3 +1,4 @@
+import {sourceRules} from "./source-rules.js";
 import { sequenceError } from "./cii-order.js";
 import {
   CREDIT_NOTE_TYPE_CODES_CL_SET,
@@ -30,7 +31,7 @@ export function thirdPartyPayments(inv: InvoiceInput, ctx?: RuleContext): number
 
 export function documentRules(inv: InvoiceInput, root: XmlElement, ctx: RuleContext): TeachingError[] {
   const errors: TeachingError[] = [];
-  function fail(rule: string, field: BusinessTerm, message: string, fix: string) {
+  function fail(rule: string, field: TeachingError["field"], message: string, fix: string) {
     errors.push({ rule, field, severity: "fatal", message, fix, docsUrl: `https://attestwire.com/rules/${rule}` });
   }
   const cii = root.namespace === rsm;
@@ -85,10 +86,10 @@ export function documentRules(inv: InvoiceInput, root: XmlElement, ctx: RuleCont
         "Use type 130 for a line object. Move supporting documents to the header.",
       );
   };
+  const source = network ? sourceRules(inv, root, xr, fail) : null;
   function visit(node: XmlElement, parent: XmlElement) {
     const { namespace: ns, local, text } = node;
-    if (network && cii && ns === ram && local === "ID" && parent.local === "BusinessProcessSpecifiedDocumentContextParameter" && !text.trim())
-      fail("PEPPOL-EN16931-R008", "BT-23", "The business process identifier is empty.", "Supply the process identifier.");
+    source?.(node,parent);
     if (network && ((!cii && ns === CBC && local === "BaseQuantity") ||
         (cii && ns === ram && local === "BasisQuantity" && parent.local === "NetPriceProductTradePrice")) &&
         text.trim() && Number(text) <= 0 && !isPeppol(inv))
@@ -210,17 +211,6 @@ export function documentRules(inv: InvoiceInput, root: XmlElement, ctx: RuleCont
       fail("CII-DT-097", "BT-2", "A CII format 102 date has the wrong shape.", "Use YYYYMMDD without hyphens.");
     if (!cii && ns === CAC) {
       if (
-        network &&
-        local === "PrepaidPayment" &&
-        node.children.some((n) => n.namespace === CBC && !n.text.trim())
-      )
-        fail(
-          "PEPPOL-EN16931-R008",
-          "BT-115",
-          "A payment contains an empty field.",
-          "Fill out the field or omit it if optional.",
-        );
-      if (
         local === "PartyIdentification" &&
         attrIf(child(node, "ID"), "schemeID") === "SEPA" &&
         parent.local === "Party" &&
@@ -312,15 +302,9 @@ export function documentRules(inv: InvoiceInput, root: XmlElement, ctx: RuleCont
           "A binary attachment has no media type.",
           "Supply mimeCode on EmbeddedDocumentBinaryObject.",
         );
-      if (network && local === "SalesOrderID" && !text.trim())
-        fail(
-          "PEPPOL-EN16931-R008",
-          "BT-14",
-          "The sales order identifier is empty.",
-          "Remove the empty SalesOrderID or supply the order number.",
-        );
+
     }
-    if (cii ? ns === ram || ns === rsm : ns === CAC) for (const n of node.children) visit(n, node);
+    if (network || (cii ? ns === ram || ns === rsm : ns === CAC)) for (const n of node.children) visit(n, node);
   }
   function attrIf(node: XmlElement | undefined, name: string) {
     return node && attr(node, name);

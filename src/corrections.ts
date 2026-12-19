@@ -117,6 +117,14 @@ function prevention(rule: string) {
     case "BR-DE-11": return "Check that the delivery address includes a city and postal code.";
     case "BR-DE-15": return "Ask the buyer for their reference and require it before exporting an XRechnung invoice.";
     case "BR-DE-19": return "Confirm the IBAN against the seller’s verified payment instructions before exporting again.";
+    case "ATW-XSD-CII-SEQUENCE":
+    case "ATW-XSD-UBL-STRUCTURE": return "Check the XML line in the finding. Verify the element’s parent, position and required attributes in your export template.";
+    case "PEPPOL-EN16931-R008": return "Supply the missing value. If the field is optional, you can omit the empty element.";
+    case "PEPPOL-EN16931-R040": return "Multiply the base amount by the percentage and divide by 100. Compare the result with the discount or charge.";
+    case "PEPPOL-EN16931-R041": return "Include the base amount used to calculate the discount or charge.";
+    case "PEPPOL-EN16931-R042": return "Include the percentage used to calculate the discount or charge.";
+    case "UBL-SR-53": return "Complete the tax registration in the seller’s details before exporting.";
+    case "CII-SR-453": return "Combine the payment terms into one description.";
     case "PEPPOL-EN16931-R120": return "Check each line’s quantity, net price and price base quantity. Deduct line discounts and add line charges.";
     case "PEPPOL-EN16931-R001":
     case "PEPPOL-EN16931-R007": return "Confirm the billing process with your buyer and save it in the Peppol export settings.";

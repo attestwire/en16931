@@ -5,6 +5,10 @@ All notable changes to `@attestwire/en16931`.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.19.0] — 2026-12-18
+
+- Recheck XRechnung 3.0 and Peppol BIS Billing 3 UBL files before resending. Earlier versions could miss duplicated or empty fields, missing attributes and inconsistent charges. An invoice that used to pass may now fail. Check a sample of your exports before upgrading production. For a reference verdict, use KoSIT.
+
 ## [1.18.0] — 2026-12-18
 
 - Check an XML export and see which errors return on the next attempt. Use createValidationSession() locally. Existing validate() calls stay unchanged.

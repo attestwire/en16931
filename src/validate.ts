@@ -32,10 +32,12 @@ import {
   type FacturXExtraction,
   type PdfLimits,
 } from "./facturx-pdf.js";
+import { CUSTOMIZATION_IDS } from "./generate.js";
 import { CII_NAMESPACES } from "./generate-cii.js";
 import { locateFinding } from "./locate.js";
 import { parseCiiTree } from "./parse-cii.js";
 import { parseUblTree, type ParsedInvoice, type UnmappedElement } from "./parse.js";
+import { schemaError } from "./schema.js";
 import { runDocumentRules } from "./rules.js";
 import type { BusinessTerm, InvoiceInput, Profile, TeachingError } from "./types.js";
 import { decodeXml, type UndecodableXml } from "./xml-decode.js";
@@ -238,6 +240,20 @@ export function validate(
     else out.xpath = xpath;
     return out;
   });
+
+  // Check the source before flattening repeated XML fields loses information.
+  // Use BT-24, not the caller override or inferred profile. Other Peppol
+  // documents and CII release families can use different schemas.
+  const xr = CUSTOMIZATION_IDS["xrechnung-ubl"];
+  const declared = parsed.customizationId?.trim();
+  const peppol = syntax === "ubl" && declared === CUSTOMIZATION_IDS["peppol-bis-3"];
+  if (peppol || declared === xr || declared?.startsWith(xr + "#")) {
+    const issue = schemaError(root, container);
+    // Keep the more specific calendar diagnosis for the same element.
+    if (issue && !findings.some(f => f.rule === issue.rule ||
+        (f.rule === "ATW-DATE-NOT-A-CALENDAR-DATE" && f.location?.path === issue.location?.path)))
+      findings.push(issue);
+  }
 
   // The container's findings, about the PDF around the XML: after the engine's
   // findings about the profile and before the rules, as findings about the

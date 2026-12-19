@@ -101,6 +101,32 @@ const documentCases = [
     .replace("</cac:Item>", '<cac:StandardItemIdentification><cbc:ID schemeID="BAD">X</cbc:ID></cac:StandardItemIdentification></cac:Item>')
     .replace("</cac:Delivery>", '<cac:DeliveryLocation><cbc:ID schemeID="9999">Y</cbc:ID></cac:DeliveryLocation></cac:Delivery>'),
   cvd.replace("</cac:Item>", vehicle.replace('listID="CVD"', 'listID="BAD"') + "</cac:Item>"),
+  ubl.replace("<cbc:CompanyID>DE123456789</cbc:CompanyID>", ""),
+  ubl.replace(/<cbc:PaymentID>[^<]+<\/cbc:PaymentID>/, "$&$&"),
+  ...["true", "false"].map(flag => ubl.replace("<cac:TaxTotal>",
+    `<cac:AllowanceCharge><cbc:ChargeIndicator>${flag}</cbc:ChargeIndicator>` +
+    "<cbc:AllowanceChargeReason>First</cbc:AllowanceChargeReason><cbc:AllowanceChargeReason>Second</cbc:AllowanceChargeReason>" +
+    '<cbc:Amount currencyID="EUR">1</cbc:Amount></cac:AllowanceCharge>$&')),
+  ubl.replace("<cac:TaxCategory>", "$&<cbc:TaxExemptionReason>First</cbc:TaxExemptionReason><cbc:TaxExemptionReason>Second</cbc:TaxExemptionReason>"),
+  ubl.replace("<cac:AccountingSupplierParty>",
+    "<cac:AdditionalDocumentReference><cbc:ID>A</cbc:ID><cbc:DocumentDescription>One</cbc:DocumentDescription>" +
+    '<cbc:DocumentDescription>Two</cbc:DocumentDescription><cac:Attachment><cbc:EmbeddedDocumentBinaryObject mimeCode="application/pdf">AQ==</cbc:EmbeddedDocumentBinaryObject></cac:Attachment></cac:AdditionalDocumentReference>$&'),
+  ubl.replace("<cac:InvoiceLine>", "$&<cbc:Note>One</cbc:Note><cbc:Note>Two</cbc:Note>"),
+  ubl.replace(/<cbc:Description>[^<]+<\/cbc:Description>/, "$&$&"),
+  cii.replace("</ram:SpecifiedTradeProduct>", "<ram:ApplicableProductCharacteristic>" +
+    "<ram:Description>Size</ram:Description><ram:Description>Width</ram:Description>" +
+    "<ram:Value>10</ram:Value><ram:Value>20</ram:Value></ram:ApplicableProductCharacteristic><ram:OriginTradeCountry/>$&"),
+  cii.replace("<ram:NetPriceProductTradePrice>", "<ram:GrossPriceProductTradePrice><ram:AppliedTradeAllowanceCharge>" +
+    "<ram:ActualAmount>1</ram:ActualAmount><ram:ActualAmount>2</ram:ActualAmount></ram:AppliedTradeAllowanceCharge></ram:GrossPriceProductTradePrice>$&"),
+  cii.replace("<ram:SpecifiedTradePaymentTerms>", "<ram:SpecifiedTradePaymentTerms><ram:Description>Due today</ram:Description></ram:SpecifiedTradePaymentTerms>$&"),
+  cii.replace("<ram:SpecifiedTradeSettlementPaymentMeans>",
+    "<ram:SpecifiedTradeSettlementPaymentMeans><ram:TypeCode>30</ram:TypeCode><ram:Information>Transfer</ram:Information></ram:SpecifiedTradeSettlementPaymentMeans>$&")
+    .replace("<ram:TypeCode>58</ram:TypeCode>", "$&<ram:Information>SEPA</ram:Information>"),
+  cii.replace(/<ram:PaymentReference>[^<]+<\/ram:PaymentReference>/, "$&$&"),
+  cii.replace("</ram:ApplicableHeaderTradeAgreement>",
+    "<ram:AdditionalReferencedDocument><ram:IssuerAssignedID>1</ram:IssuerAssignedID><ram:URIID>https://example.org</ram:URIID>" +
+    "<ram:TypeCode>999</ram:TypeCode></ram:AdditionalReferencedDocument>$&"),
+  cii.replace("<ram:TypeCode>VAT</ram:TypeCode>", "<ram:TypeCode>TAX</ram:TypeCode>"),
 ];
 
 export { documentCases, extension, ubl, cii, payment };

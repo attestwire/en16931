@@ -2051,7 +2051,7 @@ function evaluate(input: InvoiceInput | InvoiceFacts, document?: RuleContext["do
   // still raises it, at the point in the run where it always did.
   const context = { ...makeRuleContext(inv), document };
   run(inputRules, inv, context);
-  if (document) out.push(...documentRules(inv, document.root, context));
+  if (document) for (const finding of documentRules(inv, document.root, context)) out.push(finding);
   if (document && (isXrExtension(inv, context) || isXrCvd(inv, context))) {
     const overrides = new Map(isXrExtension(inv, context) ? [
       ["BR-CL-10","BR-DEX-04"], ["BR-CL-11","BR-DEX-05"], ["BR-CL-21","BR-DEX-06"],
