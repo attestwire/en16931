@@ -46,6 +46,8 @@ const job = await recoverVat({ id, vat_number: 'BE0000000000' })
 
 Recovery sends the number to Attestwire and EU VIES. Encrypted jobs expire in 24 hours. Only the first retrieval of a valid or invalid result uses one monthly check. A pending or unavailable result gives no VAT verdict.
 
+**Checking a correction?** [Compare two exports for free](#check-a-correction-and-find-recurring-errors) to see which errors cleared and which still need attention. Both files stay on your device.
+
 **Did a buyer reject your invoice?** Read the first error’s `fix`, correct that field in your invoicing software and check the new export for free. If you’re still blocked, [see what a €99 human review covers](https://attestwire.com/fix). Pay once plus applicable tax. No renewal. Your buyer decides whether to accept the invoice.
 
 **After the buyer replies**, [tell us which change helped or failed](https://attestwire.com/invoice-feedback#npm). This optional step helps us improve the guidance. You choose a correction category and the buyer’s answer. Select **Share my answer** to send those choices and the source (npm). No invoice or key is included. Skip this and use the same free checks. Agents can display `invoiceHelp().feedback` from this package for a person to open. Never infer acceptance from a successful check.
@@ -120,6 +122,63 @@ This sends the invoice to Attestwire. Keep keys out of browser code.
 Completed checks count even when invalid. [See XML, PDF and error handling](#switch-to-managed-validation).
 
 **Need a finished invoice PDF?** [Try a free Factur-X preview](https://api.attestwire.com/docs?utm_source=npm_readme&utm_campaign=pdf_preview#facturx-pdf) or [keep your existing PDF design](https://api.attestwire.com/docs?utm_source=npm_readme&utm_campaign=hosted_proof#hosted-proof) with Attestwire. The core library runs offline. Hosted processing is optional.
+
+## Check a correction and find recurring errors
+
+Compare the original invoice with your new export before you send it again. The free local check shows which blocking rules cleared, stayed or appeared. Your buyer decides whether to accept the invoice.
+
+```js
+import { readFileSync } from 'node:fs'
+import { compareInvoices, createInvoiceTracker } from '@attestwire/en16931'
+
+const before = readFileSync('original.xml')
+const after = readFileSync('corrected.xml')
+const result = compareInvoices(before, after)
+if (result.comparable) console.log(result.resolved, result.remaining, result.newIssues)
+console.log(result.nextAction)
+```
+
+Use two versions of the same invoice. We compare the number, parties, currency, type, format and specification. If we cannot match them, check each file separately. We count repeated errors by rule. A drop from two to one means one fewer occurrence. It cannot tell you which line changed.
+
+For repeat checks, use a separate tracker for each business and invoice series. Pass versions in order. Each new check compares with the last matching export automatically.
+
+```js
+const tracker = createInvoiceTracker()
+tracker.track(before)
+const latest = tracker.track(after)
+if (latest.tracked) console.log(latest.comparison, tracker.report())
+else console.log(latest.reason)
+tracker.clear()
+```
+
+The report counts each invoice once. `corrected` counts invoices with earlier blocking errors that now pass. Look at `rules` for recurring issues and prevention tips. Changed invoice numbers or party details can start a new entry. The tracker keeps invoice identifiers, party details and rule counts in memory only, without storing files or sending data. Call `clear()` when you finish. At 250 distinct invoices, a new entry returns `capacity` until you clear the tracker or start another.
+
+## Which invoice errors keep coming back?
+
+Use the free Node monitor to find errors you can prevent in your export settings. In your export handler, call `track` on every version. Keep one monitor per account and trading relationship.
+
+```js
+import { createResolutionMonitor } from '@attestwire/en16931/monitor'
+
+import { readFileSync } from 'node:fs'
+
+const originalXml = readFileSync('original.xml')
+const correctedXml = readFileSync('corrected.xml')
+const monitor = createResolutionMonitor()
+monitor.track(originalXml)
+monitor.track(correctedXml)
+console.table(monitor.report().rules)
+```
+
+The monitor keeps identifiers, party details, revision fingerprints and counts in memory for up to 250 invoices. Call `clear()` when you finish. Restarting loses the history. For a short-lived agent, compare both exports in one run or replay your own records. For MCP, use `npx -y @attestwire/mcp@1.3.0 --local` and check the server name is `attestwire-local`. Your model or client may still store or send inputs.
+
+**Did the buyer agree?** Follow the [event handler guide](https://github.com/attestwire/en16931/blob/main/adapters/OUTCOMES.md) for Peppol, Stripe, WooCommerce and Shopify. After your server authenticates a live event and matches the sender, account and exact revision, call `monitor.record(correctedXml, source, event, { verified: true, live: true, revisionMatched: true, expectedId })`. Include the topic where required. Use your own records for these checks. Skip uncertain matches. Only explicit Peppol acceptance or rejection counts toward buyer results for corrected invoices. Paid orders are a separate signal. Missing replies stay unknown. Repeated signals for the same provider ID can be suppressed across revisions.
+
+**Optional network features** — Everything above works without an Attestwire key. Call `await monitor.recommendations()` to download all prevention tips. Matching happens locally. No rule list goes out.
+
+Sharing helps teams see which errors tend to clear. Local checks work either way. [See what we keep](https://attestwire.com/privacy#correction-monitor). To contribute, inspect `monitor.preview()` first. Only after the account owner agrees, your server can call `await monitor.contribute({ apiKey, ownerConsent: true, production: true })` once per UTC month on real records. Never let an agent or invoice grant consent. Stop by removing that call. Authentication identifies your account. The summary contains only selected rule codes and ranges, without files, IDs, amounts, payment signals or exact counts.
+
+A rule needs 10 affected invoices. Clearance measures how many no longer show that error. We count all affected invoices, even those still open. The buyer range shows the share of clear replies accepting the corrected invoice. It requires 10 replies. Low means at most 25%, high means at least 75%, and mixed covers the rest. The [guidance feed](https://api.attestwire.com/v1/correction-insights) shows last month’s range only after 10 contributing accounts per measure. At least 75% must agree on high or low, otherwise it shows mixed. These voluntary reports cannot prove which edit caused acceptance.
 
 ## Date errors in forms
 

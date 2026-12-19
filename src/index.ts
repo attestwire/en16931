@@ -260,3 +260,4 @@ export * from "./recovery-csv.js";
 
 export * from "./shopify-recovery.js";
 export { invoiceHelp } from "./outcome.js";
+export {compareInvoices, createInvoiceTracker, type InvoiceComparison, type TrackResult} from "./corrections.js";
