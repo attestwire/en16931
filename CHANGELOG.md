@@ -5,6 +5,11 @@ All notable changes to `@attestwire/en16931`.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.18.0] — 2026-12-18
+
+- Check an XML export and see which errors return on the next attempt. Use createValidationSession() locally. Existing validate() calls stay unchanged.
+- Compare managed checks in a hosted session. Sharing grouped results is a separate owner choice.
+
 ## [1.17.0] — 2026-12-18
 
 - Compare two exports with `compareInvoices()`. Use `createInvoiceTracker()` for a local report on recurring errors.

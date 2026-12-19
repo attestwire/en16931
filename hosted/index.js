@@ -1,3 +1,4 @@
+import {approved} from '../adapters/preferences.js';
 import { mappedSource } from '../adapters/accounting.js';
 // Server-side only. Never retry a metered POST automatically.
 export class AttestwireError extends Error {
@@ -91,7 +92,7 @@ export async function generatePdf(invoice, options) {
 
 // Only this explicit hosted import transmits invoice data. A lost response
 // might already have been billed, so there is no retry or automatic fallback.
-async function check(body, contentType, options = {}) {
+async function check(body, contentType, options = {}, link) {
   const { apiKey = globalThis.process?.env?.ATTESTWIRE_API_KEY, signal = AbortSignal.timeout(30000) } = options;
   if (!apiKey?.trim()) throw new Error('Set ATTESTWIRE_API_KEY on your server.');
   const mode = options.mode;
@@ -99,7 +100,7 @@ async function check(body, contentType, options = {}) {
     throw new TypeError('Choose strict or kosit for XML documents only.');
   const response = await fetch('https://api.attestwire.com/v1/validate' + (mode ? '?mode=' + mode : ''), {
     method: 'POST', redirect: 'error', credentials: 'omit', signal, body,
-    headers: { ...operationHeaders(options, 'node-validate'), authorization: 'Bearer ' + apiKey.trim(), 'content-type': contentType, 'x-attestwire-client': options.guidedSample === true ? 'guided-sample' : 'node-sdk' },
+    headers: { ...link?.headers, ...operationHeaders(options, 'node-validate'), authorization: 'Bearer ' + apiKey.trim(), 'content-type': contentType, 'x-attestwire-client': options.guidedSample === true ? 'guided-sample' : 'node-sdk' },
   });
   const result = await response.json().catch(() => null);
   if (!response.ok) throw new AttestwireError(response.status, result, response.headers.get('retry-after'));
@@ -107,6 +108,7 @@ async function check(body, contentType, options = {}) {
   if (typeof result?.valid !== 'boolean' || !result.provenance?.ruleset ||
       !['errors', 'warnings', 'information'].every(k => Array.isArray(result[k])))
     throw new Error('Malformed Attestwire validation response.');
+  if(link)link.receive(response.headers);
   return Object.assign(result, notice(response));
 }
 
@@ -257,4 +259,53 @@ export async function recoverVat(job,options={}) {
   const body=JSON.stringify({id:job.id,vat_number:job.vat_number});
   const res=await operation('vat/recovery',body,'application/json',options,'vies');
   return res.json();
+}
+
+// The session matches exports locally. No identifiers are added to the
+// request. Tokens stay inside this closure and expire at the server.
+export function createManagedSession(options={}){
+  const settings={...options,apiKey:options.apiKey??globalThis.process?.env?.ATTESTWIRE_API_KEY};
+  let history,busy=false;
+  const links=new Map();
+  function clear(){
+    if(busy)throw Error('Wait for the current check to finish before clearing this session.');
+    history?.clear();
+    links.clear();
+  }
+  async function validateExport(xml){
+    if(busy)throw Error('Wait for the current check before sending the next export. No request was sent.');
+    if(typeof xml!=='string' && !(xml instanceof Uint8Array))throw TypeError('Use XML text or XML bytes.');
+    busy=true;
+    try{
+      const body=typeof xml==='string'?xml:new Uint8Array(xml);
+      const enabled=approved('ATTESTWIRE_RECHECK_LINKS') && !settings.guidedSample && settings.apiKey?.trim()!=='demo';
+      if(!enabled){
+        links.clear();
+        history?.clear();
+        return {...await check(body,'application/xml',settings),recheck:null};
+      }
+      if(!history)history=(await import('../dist/index.js')).createInvoiceTracker();
+      const tracked=history.track(body);
+      const state=tracked.tracked?history.status(body):null;
+
+      const slot=state?.slot;
+      const previous=links.get(slot);
+      links.delete(slot);
+      let outcome=null;
+      const link=state?{
+        headers:{'attestwire-session':'owner-approved-v1','attestwire-recheck':previous??'start',
+          ...(settings.automation===true?{'attestwire-automation':'yes'}:{})},
+        receive(headers){
+          const token=headers.get('attestwire-recheck');
+          if(token && /^[a-f0-9-]{36}$/.test(token)){
+            links.set(slot,token);
+            outcome=headers.get('attestwire-recheck-status');
+          }
+        }
+      }:null;
+      const result=await check(body,'application/xml',settings,link);
+      return {...result,recheck:outcome};
+    }finally{busy=false;}
+  }
+  return {check:validateExport,clear};
 }

@@ -1,6 +1,7 @@
 import {createHash} from 'node:crypto';
 const revision=xml=>createHash('sha256').update(xml instanceof ArrayBuffer?new Uint8Array(xml):xml).digest('hex');
-import {createInvoiceTracker,validate} from '../dist/index.js';
+import {approved} from './preferences.js';
+import {createValidationSession,createInvoiceTracker,validate} from '../dist/index.js';
 import {createOutcomeTracker} from './outcomes.js';
 
 // A short, versioned list rather than a pass-through for arbitrary rule strings.
@@ -52,44 +53,82 @@ export function createResolutionMonitor(){
     });
     return {...data,rules:rows,signals:events.stats()};
   }
-  function preview(){
-    const rows=[];
-    for(const {rule,affected,cleared,accepted,rejected} of report().rules){
-      if(!rules.includes(rule)||affected<10)continue;
-      rows.push({rule,clearance:band(cleared,affected),
-        ...(accepted+rejected>=10?{buyer:band(accepted,accepted+rejected)}:{})});
-    }
-    return {schema:1,rows:rows.sort((a,b)=>rules.indexOf(a.rule)-rules.indexOf(b.rule))};
-  }
-  async function contribute(options){
-    if(options?.ownerConsent!==true || options.production!==true ||
-      typeof options.apiKey!=='string' || !options.apiKey.trim() || options.apiKey.trim()==='demo' ||
-      globalThis.navigator?.globalPrivacyControl || ['1','yes'].includes(globalThis.navigator?.doNotTrack))
-      return {status:'disabled'};
-    const body=preview();
-    if(!body.rows.length)return {status:'insufficient'};
-    const response=await fetch(url,{method:'POST',body:JSON.stringify(body),credentials:'omit',
-      redirect:'error',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(15000),
-      headers:{'content-type':'application/json','attestwire-contribution':'owner-approved-v1',
-        authorization:'Bearer '+options.apiKey.trim()}});
-    if(response.status===409)return {status:'monthly_limit'};
-    if(response.status!==202) throw Error('Contribution was not confirmed. Your local report is still available.');
-    return {status:'submitted'};
-  }
-  // Download all guidance. No key, local findings or report data in the request.
-  async function recommendations(){
-    const res=await fetch(url,{credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(15000)});
-    if(!res.ok)throw Error('Managed guidance is unavailable. Use the local report.');
-    const feed=await res.json();
-    if(feed?.schema!==1 || !Array.isArray(feed.rules))throw Error('Unexpected guidance format.');
-    return report().rules.map(row=>{
-      const advice=feed.rules.find(x=>x.rule===row.rule);
-      return {rule:row.rule,open:row.open,
-        prevention:typeof advice?.prevention==='string'?advice.prevention:row.recommendation,
-        evidence:advice?.evidence??null};
-    });
-  }
-  return {track,record,report,preview,contribute,recommendations,clear(){
+  const preview=()=>summary(report);
+  const contribute=options=>submit(report,options);
+  const recommendations=()=>guidance(report);
+  const finish=()=>finishProject(report);
+  return {track,record,report,preview,finish,contribute,recommendations,clear(){
     invoices.clear();events.clear();replies.clear();revisions.clear();
   }};
+}
+
+function summary(report){
+  const rows=[];
+  for(const {rule,affected,cleared,accepted,rejected} of report().rules){
+    if(!rules.includes(rule)||affected<10)continue;
+    rows.push({rule,clearance:band(cleared,affected),
+      ...(accepted+rejected>=10?{buyer:band(accepted,accepted+rejected)}:{})});
+  }
+  return {schema:1,rows:rows.sort((a,b)=>rules.indexOf(a.rule)-rules.indexOf(b.rule))};
+}
+async function submit(report,options){
+  if(options?.ownerConsent!==true || options.production!==true ||
+    typeof options.apiKey!=='string' || !options.apiKey.trim() || options.apiKey.trim()==='demo' ||
+    globalThis.navigator?.globalPrivacyControl || ['1','yes'].includes(globalThis.navigator?.doNotTrack))
+    return {status:'disabled'};
+  const body=summary(report);
+  if(!body.rows.length)return {status:'insufficient'};
+  const response=await fetch(url,{method:'POST',body:JSON.stringify(body),credentials:'omit',
+    redirect:'error',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(15000),
+    headers:{'content-type':'application/json','attestwire-contribution':'owner-approved-v1',
+      authorization:'Bearer '+options.apiKey.trim()}});
+  if(response.status===409)return {status:'monthly_limit'};
+  if(response.status!==202) throw Error('Contribution was not confirmed. Your local report is still available.');
+  return {status:'submitted'};
+}
+// Download all guidance. No key, local findings or report data in the request.
+async function guidance(report){
+  const res=await fetch(url,{credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(15000)});
+  if(!res.ok)throw Error('Managed guidance is unavailable. Use the local report.');
+  const feed=await res.json();
+  if(feed?.schema!==1 || !Array.isArray(feed.rules))throw Error('Unexpected guidance format.');
+  return report().rules.map(row=>{
+    const advice=feed.rules.find(x=>x.rule===row.rule);
+    return {rule:row.rule,open:row.open,
+      prevention:typeof advice?.prevention==='string'?advice.prevention:row.recommendation,
+      evidence:advice?.evidence??null};
+  });
+}
+
+// Compare only coarse ranges. A missing cohort is never a zero score.
+export function createProjectSession(){
+  const session=createValidationSession();
+  return {...session,preview:()=>summary(session.report),finish:()=>finishProject(session.report)};
+}
+async function finishProject(report){
+  const snapshot=report();
+  const read=()=>snapshot;
+  const local={report:snapshot,status:'disabled',benchmarks:[]};
+  const enabled=()=>approved('ATTESTWIRE_SHARE_CORRECTIONS');
+  if(!enabled())return local;
+  const apiKey=globalThis.process.env.ATTESTWIRE_API_KEY;
+  const preview=summary(read);
+  try{
+    local.status=(await submit(read,{apiKey,ownerConsent:true,production:true})).status;
+  }catch{return {...local,status:'unconfirmed'};}
+  if(!enabled() || !['submitted','monthly_limit'].includes(local.status))return local;
+  try{
+    const tips=await guidance(read);
+    const benchmarks=preview.rows.map(row=>{
+      const tip=tips.find(t=>t.rule===row.rule);
+      const group=tip?.evidence;
+      const rank=['low','mixed','high'];
+      const comparable=group && rank.includes(group.clearance) && group.clearance!=='mixed';
+      return {rule:row.rule,local:row.clearance,month:group?.month??null,group:group?.clearance??null,
+        comparison:!comparable?'unavailable':row.clearance===group.clearance?'same_range':
+          rank.indexOf(row.clearance)<rank.indexOf(group.clearance)?'lower_range':'higher_range',
+        prevention:tip?.prevention??''};
+    });
+    return {...local,benchmarks};
+  }catch{return local;}
 }

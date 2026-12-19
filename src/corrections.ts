@@ -1,4 +1,4 @@
-import {validate} from "./validate.js";
+import {validate, type DocumentValidation, type DocumentFinding} from "./validate.js";
 import type {Party} from "./types.js";
 
 type Input = string | Uint8Array | ArrayBuffer;
@@ -12,8 +12,7 @@ function party(p: Party) {
 }
 
 // Never retain the parsed invoice, extracted text, snippets, paths or messages.
-function snapshot(input: Input): Read {
-  const result = validate(input);
+function snapshot(result: DocumentValidation): Read {
   const i = result.invoice;
   if (!i) return {reason:"unreadable",valid:false};
   if (!i.invoiceNumber?.trim() || !i.invoiceTypeCode?.trim() || !i.currency?.trim() ||
@@ -74,12 +73,51 @@ function compare(previous: Read, current: Read): InvoiceComparison {
 
 /** Compare strict blocking rule counts. An occurrence dropping out does not prove a specific line was fixed. */
 export function compareInvoices(previous: Input,current: Input): InvoiceComparison {
-  return compare(snapshot(previous),snapshot(current));
+  return compare(snapshot(validate(previous)),snapshot(validate(current)));
 }
 
 function prevention(rule: string) {
   switch (rule) {
+    case "AW-PARSE": return "Export the original invoice as UBL or CII XML and check that the file opens.";
+    case "AW-PDF": return "Ask for the invoice XML or a Factur-X PDF that includes it.";
+    case "AW-SIZE": return "Remove unnecessary attachments in the source software and export the invoice again.";
+    case "AW-PROFILE-SUBSET": return "Export a complete EN 16931 or EXTENDED invoice so all required fields can be checked.";
+    case "BR-01": return "Confirm the specification your buyer requires and include its identifier in the export settings.";
+    case "BR-02": return "Use the invoice number assigned in your accounting software.";
+    case "BR-03": return "Check the issue date against the original invoice and save it before export.";
+    case "BR-05": return "Set the invoice currency to the three-letter code for the agreed currency.";
+    case "BR-06": return "Save the seller’s registered name in your business settings.";
+    case "BR-07": return "Confirm the buyer’s registered name and save it in the customer record.";
+    case "BR-08": return "Save the seller’s postal address in your business settings.";
+    case "BR-10": return "Confirm the buyer’s postal address and save it in the customer record.";
+    case "BR-09":
+    case "BR-11": return "Check that the postal address has a two-letter country code.";
+    case "BR-12": return "Include the sum of the net line amounts in the invoice totals.";
+    case "BR-13": return "Include the invoice total before VAT in the export.";
+    case "BR-14": return "Include the invoice total with VAT in the export.";
+    case "BR-15": return "Include the amount due after prepayments and rounding in the export.";
+    case "BR-16": return "Include at least one line for the goods or services invoiced.";
+    case "BR-CO-10": return "Check that the sum of the line totals equals the net line total on the invoice.";
+    case "BR-CO-13": return "Check that the total before VAT includes all invoice charges and deducts all invoice allowances.";
+    case "BR-CO-14": return "Add the VAT amounts for each category and compare the sum with the invoice VAT total.";
+    case "BR-CO-15": return "Check that the export states VAT once in the invoice currency and adds it to the total before VAT.";
+    case "BR-CO-16": return "Check the amount due against the total including VAT, less prepayments, plus any rounding adjustment.";
+    case "BR-S-09":
+    case "BR-CO-17": return "Check the VAT calculation and rounding for each taxable subtotal.";
+    case "BR-DE-1": return "Include the agreed payment instructions in the invoice.";
+    case "BR-DE-2":
+    case "BR-DE-5":
+    case "BR-DE-6":
+    case "BR-DE-7": return "Include the seller’s contact name, phone number and email address so the buyer can ask about the invoice.";
+    case "BR-DE-3":
+    case "BR-DE-4": return "Save the seller’s city and postal code in the business address.";
+    case "BR-DE-8":
+    case "BR-DE-9": return "Save the buyer’s city and postal code in the customer record.";
+    case "BR-DE-10":
+    case "BR-DE-11": return "Check that the delivery address includes a city and postal code.";
     case "BR-DE-15": return "Ask the buyer for their reference and require it before exporting an XRechnung invoice.";
+    case "BR-DE-19": return "Confirm the IBAN against the seller’s verified payment instructions before exporting again.";
+    case "PEPPOL-EN16931-R120": return "Check each line’s quantity, net price and price base quantity. Deduct line discounts and add line charges.";
     case "PEPPOL-EN16931-R001":
     case "PEPPOL-EN16931-R007": return "Confirm the billing process with your buyer and save it in the Peppol export settings.";
     case "PEPPOL-EN16931-R010": return "Confirm the buyer’s electronic address and scheme before exporting.";
@@ -87,34 +125,40 @@ function prevention(rule: string) {
     case "ATW-DATE-NOT-A-CALENDAR-DATE":
     case "PEPPOL-EN16931-F001": return "Check dates against the calendar before saving the invoice.";
     case "BR-CL-23": return "Check the unit code in each product record before exporting.";
-    default: return "Run validate before sending. Use the matching rule’s fix to check the source field.";
+    case "BR-CL-14": return "Choose the two-letter country code for the address.";
+    default:
+      if (/^BR-DEC-\d+/.test(rule)) return "Check the number of decimal places in the indicated amount and the rounding settings in your export.";
+      if (/^BR-CL-\d+/.test(rule)) return "Confirm the code for this field against the list allowed by the invoice specification.";
+      return "Check the indicated field against the original record. Correct it in your invoicing software, export again and recheck.";
   }
 }
 
-type RecordState = {slot:number; last:Snapshot; seen:Set<string>};
+type RecordState = {slot:number; last:Snapshot; seen:Set<string>; checks:number};
 export type TrackResult = {tracked:true; reason:"tracked"; comparison:InvoiceComparison|null}
   | {tracked:false; reason:Failure|"capacity"|"profile_changed"; comparison:null};
 
-/** One tracker per business and invoice series. No global state, storage or automatic network access. */
-export function createInvoiceTracker() {
+// The legacy tracker and the session share the same matching logic. Keep raw
+// validation results outside the map, and never reparse a file just to track it.
+function createHistory() {
   const records = new Map<string,RecordState>();
   let nextSlot=0;
   return {
-    track(document: Input): TrackResult {
-      const item=snapshot(document);
-      if ("reason" in item) return {tracked:false,reason:item.reason,comparison:null};
+    track(result: DocumentValidation): TrackResult & {checks:number|null} {
+      const item=snapshot(result);
+      if ("reason" in item) return {tracked:false,checks:null,reason:item.reason,comparison:null};
       const existing=records.get(item.key);
-      if (!existing && records.size>=250) return {tracked:false,reason:"capacity",comparison:null};
-      if (existing && existing.last.scope!==item.scope) return {tracked:false,reason:"profile_changed",comparison:null};
+      if (!existing && records.size>=250) return {tracked:false,checks:null,reason:"capacity",comparison:null};
+      if (existing && existing.last.scope!==item.scope) return {tracked:false,checks:null,reason:"profile_changed",comparison:null};
       const comparison=existing ? compare(existing.last,item) : null;
       const seen=existing?.seen ?? new Set<string>();
       for (const id of item.errors.keys()) seen.add(id);
-      records.set(item.key,{slot:existing?.slot ?? ++nextSlot,last:item,seen});
-      return {tracked:true,reason:"tracked",comparison};
+      const checks=(existing?.checks ?? 0)+1;
+      records.set(item.key,{slot:existing?.slot ?? ++nextSlot,last:item,seen,checks});
+      return {tracked:true,reason:"tracked",comparison,checks};
     },
     /** Check the local grouping and current counts. This does not authenticate a file. */
     status(document: Input) {
-      const item=snapshot(document);
+      const item=snapshot(validate(document));
       if ("reason" in item) return null;
       const record=records.get(item.key);
       if (!record || record.last.scope!==item.scope || record.last.errors.size!==item.errors.size) return null;
@@ -141,4 +185,116 @@ export function createInvoiceTracker() {
     },
     clear() { records.clear(); },
   };
+}
+
+/** One tracker per business and invoice series. No global state, storage or automatic network access. */
+export function createInvoiceTracker() {
+  const history=createHistory();
+  return {
+    track(document: Input): TrackResult {
+      const {checks,...result}=history.track(validate(document));
+      return result;
+    },
+    status:history.status, report:history.report, clear:history.clear,
+  };
+}
+
+/** Only engine-defined fields and static guidance. Raw messages, document
+ * values, file names and element paths can contain untrusted invoice text. */
+function issue(finding: DocumentFinding) {
+  const {rule,field,severity,location}=finding;
+  return {
+    rule, field:Array.isArray(field) ? field.join(", ") : field, severity,
+    fix:prevention(rule),
+    ...(location?.exact ? {line:location.line} : {}),
+  };
+}
+
+const maxIssues=50;
+
+function describe(result: DocumentValidation, tracked: TrackResult & {checks:number|null}) {
+  const issues=result.errors.slice(0,maxIssues).map(issue);
+  for (const warning of result.warnings) {
+    if (issues.length===maxIssues) break;
+    issues.push(issue(warning));
+  }
+  let truncated=result.errors.length+result.warnings.length>maxIssues;
+  const comparison=tracked.comparison;
+  if (comparison) {
+    for (const key of ["resolved","remaining","newIssues"] as const) {
+      if (comparison[key].length>maxIssues) {
+        truncated=true;
+        comparison[key].length=maxIssues;
+      }
+    }
+  }
+  const nextAction = !result.valid
+    ? issues[0]?.fix ?? "Review the blocking errors before sending."
+    : result.warnings.length
+      ? "No blocking errors remain. Review the warnings before sending."
+      : "No blocking errors remain. Check the buyer’s reply for acceptance.";
+  if (comparison) comparison.nextAction=nextAction;
+  const trackingNote = {
+    tracked:null,
+    capacity:"This session already holds 250 invoices. Start a new session to track another invoice.",
+    identity_missing:"We couldn’t match this invoice. Check the invoice number, parties, currency, type and specification.",
+    unreadable:"We couldn’t read this file. Your session history is unchanged.",
+    profile_changed:"The format or rules changed. Use the same export settings to compare both versions.",
+  }[tracked.reason];
+  return {
+    ...tracked, trackingNote, valid:result.valid, issues,
+    errorCount:result.errors.length, warningCount:result.warnings.length, truncated,
+    nextAction, recipientAcceptance:"unknown" as const,
+  };
+}
+
+function sessionState() {
+  const history=createHistory();
+  let checks=0, untracked=0, rechecks=0;
+  function assess(document: Input) {
+    const result=validate(document);
+    const tracked=history.track(result);
+    checks++;
+    if (!tracked.tracked) untracked++;
+    if (tracked.comparison) rechecks++;
+    return {result,insights:describe(result,tracked)};
+  }
+  function report() {
+    const summary=history.report();
+    // Count invoice identities rather than repeated calls or repeated lines.
+    const recurring=summary.rules.find(row=>row.affected>=2);
+    const priority=recurring && {
+      rule:recurring.rule, affected:recurring.affected, open:recurring.open,
+      recommendation:recurring.recommendation,
+    };
+    return {...summary,checks,untracked,rechecks,priority:priority ?? null};
+  }
+  function clear() {
+    checks=untracked=rechecks=0;
+    history.clear();
+  }
+  return {assess,report,clear};
+}
+
+/** Free, local, strict checks. Use one session per business and invoice series.
+ * Check each export in chronological order. A recheck counts even if the
+ * file was unchanged. All state is in memory until clear() or process exit. */
+export function createValidationSession() {
+  const {assess,report,clear}=sessionState();
+  return {check:(document:Input)=>assess(document).insights,report,clear};
+}
+
+export type SessionCheck = ReturnType<ReturnType<typeof createValidationSession>["check"]>;
+export type SessionReport = ReturnType<ReturnType<typeof createValidationSession>["report"]>;
+
+/** A callable strict validator that retains local correction history. The
+ * normal result includes invoice data. Use only .insights for an agent. */
+export function createValidator(options: {insights:true}) {
+  if (options?.insights!==true) throw new TypeError("Use createValidator({ insights: true }) for local history or validate() for a single check.");
+  const {assess,report,clear}=sessionState();
+  function check(document: Input) {
+    const {result,insights}=assess(document);
+    return {...result,insights};
+  }
+  return Object.assign(check,{report,clear});
 }

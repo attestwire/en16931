@@ -31,6 +31,7 @@ export declare function getUsage(options?: Pick<Options, 'apiKey' | 'signal'>): 
   past_due: boolean;
   billing_warning?: string;
   tier_expires?: string;
+  benchmark?: {message:string;guide:string};
   gift_credits?: number;
   validation?: { bonus_remaining: number; bonus_end: string; validation_remaining: number };
   portal_endpoint?: string;
@@ -113,3 +114,10 @@ export declare function productionOptions(options?: Pick<Options,'apiKey'|'signa
 export declare function recoverVat(job:{id:string;vat_number?:string},options?:{apiKey?:string;signal?:AbortSignal;integration?:'vies'|'woocommerce'|'shopify'|'n8n'}):Promise<
  {id:string;status:'queued';retry_after:number;charged:false} |
  {id:string;status:'valid'|'invalid'|'unavailable';vat_number:string;checked_at:string;charged:boolean;evidence:Record<string,unknown>}>;
+/** Sends XML to managed validation. Each complete check uses one document. */
+export declare function createManagedSession(options?:XmlValidationOptions & {automation?:boolean}):{
+  check(xml:string|Uint8Array):Promise<Awaited<ReturnType<typeof validate>> & {
+    recheck:'first_valid'|'first_open'|'unlinked'|'still_valid'|'cleared'|'regressed'|'still_open'|null
+  }>;
+  clear():void;
+};

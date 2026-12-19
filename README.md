@@ -8,6 +8,8 @@
 
 **Find out why an invoice failed and what to fix.** Check XML locally with no key, or use managed validation to get rule updates without redeploying. [Try the free browser check](https://attestwire.com/playground?utm_source=npm_readme&utm_campaign=npm_checker#own) to keep your file on your device.
 
+**Check a correction in one command.** With Node.js 22, run `npx -y @attestwire/mcp@1.4.0 --check original.xml corrected.xml` in the folder with your exports. Read `nextAction` for the next fix. The install contacts npm. The checker keeps your files local. Use neutral filenames because shell history and npm logs can retain arguments. [Automate the next check](#check-each-export-automatically).
+
 **Working with an AI assistant?** Ask it to explain a rule for free, without sharing an invoice. [Connect Attestwire MCP](https://www.npmjs.com/package/@attestwire/mcp) and try “Explain BR-DE-15 and tell me what to ask the buyer for.” Already have an API key? [Check your setup and allowance](#check-your-setup-and-allowance) without using a document.
 
 **Missing a Shopify invoice or credit note?** [Try the free CSV preview](https://attestwire.com/recovery?via=npm) to find orders that need a closer look. Compare your Shopify orders with your invoice list for the same store, dates and currency. To check one invoice or test your export code, [run the local example](#check-shopify-orders-and-test-invoice-exports).
@@ -153,6 +155,42 @@ tracker.clear()
 
 The report counts each invoice once. `corrected` counts invoices with earlier blocking errors that now pass. Look at `rules` for recurring issues and prevention tips. Changed invoice numbers or party details can start a new entry. The tracker keeps invoice identifiers, party details and rule counts in memory only, without storing files or sending data. Call `clear()` when you finish. At 250 distinct invoices, a new entry returns `capacity` until you clear the tracker or start another.
 
+## Check each export automatically
+
+If a buyer returns an invoice, verify your edit before you resend it. Install `npm install @attestwire/en16931@1.18.0` and call the same session for each XML export in order.
+
+```js
+import { readFileSync } from 'node:fs'
+import { createValidationSession } from '@attestwire/en16931'
+
+const session = createValidationSession()
+for (const path of ['original.xml', 'corrected.xml']) {
+  const check = session.check(readFileSync(path))
+  console.log(check.nextAction, check.comparison?.resolved)
+}
+console.log(session.report().priority)
+```
+
+The first check explains what to fix. The next matches the invoice and profile locally. A recurring error on two or more invoices can become your priority. A repeat check can include an unchanged file. Keep one session per business and invoice series. Clear it with `session.clear()` or close the process. The limit is 250 invoices in memory.
+
+Already using `validate(xml)`? Import `createValidator` and set `const validate = createValidator({ insights: true })` once. Existing calls keep the usual result. Only give an agent the `insights` field. The full result includes invoice data. To keep raw XML out of the model, have a trusted local runner execute the CLI and return only its JSON. The checker cannot approve, send or edit your invoice.
+
+## Compare with other teams
+
+See which errors you clear less often than other teams. We compare the share cleared with last month’s group range. This cannot tell you how long a fix took or what caused it. This is optional and free. If there are too few results, you still get your own report.
+
+On a Node server, replace `createValidationSession` in the example with `createProjectSession` from `@attestwire/en16931/monitor`. Run `session.preview()` to inspect the exact proposed body. This session shares only clearance ranges. Use the separate monitor below for verified buyer replies. At month end, call `const { report, benchmarks, status } = await session.finish()` once after checking your batch. Short-lived jobs can replay exports in order. No background task runs.
+
+By default `finish()` returns a local report. To share real production counts, the owner can set `ATTESTWIRE_SHARE_CORRECTIONS=owner-approved-v1` in a protected deployment with `NODE_ENV=production` and an `ATTESTWIRE_API_KEY` server secret. Remove the setting to stop. Never put keys in source, prompts or invoice data. Keep deployment settings outside the agent’s control. CI jobs and `DO_NOT_TRACK=1` disable this project option. If delivery is unconfirmed, keep your report and check again next month.
+
+Your key identifies the account. The summary contains selected rule codes and broad ranges only. Each range requires at least 10 invoices or replies. The comparison uses a previous closed month with at least 10 contributing accounts. A mixed group has no reliable ranking. The group may differ from your business. [Review the details](https://attestwire.com/privacy#correction-monitor).
+
+## Keep managed checks up to date
+
+For the latest hosted rules, import `createManagedSession` from `@attestwire/en16931/hosted`. Set your API key on the server, call `const managed = createManagedSession()`, then `await managed.check(xml)` once per export. Each completed check sends XML to Attestwire and uses one document, including rechecks. Get permission before sending. Use `createManagedSession({ automation: true })` for an automated integration. Await each check before starting the next. Call `managed.clear()` to release local identifiers and tokens.
+
+Only if the owner also enables `ATTESTWIRE_RECHECK_LINKS=owner-approved-v1` with `NODE_ENV=production` and `ATTESTWIRE_API_KEY` can the SDK link successive exports. This separate setting lets us measure how often failed checks later pass. A random, single-use link expires after 15 minutes. Read `recheck` for the transition. A missing or expired link gives no evidence of a correction. The server relies on the client’s match. Neither a pass nor a payment proves acceptance.
+
 ## Which invoice errors keep coming back?
 
 Use the free Node monitor to find errors you can prevent in your export settings. In your export handler, call `track` on every version. Keep one monitor per account and trading relationship.
@@ -170,7 +208,7 @@ monitor.track(correctedXml)
 console.table(monitor.report().rules)
 ```
 
-The monitor keeps identifiers, party details, revision fingerprints and counts in memory for up to 250 invoices. Call `clear()` when you finish. Restarting loses the history. For a short-lived agent, compare both exports in one run or replay your own records. For MCP, use `npx -y @attestwire/mcp@1.3.0 --local` and check the server name is `attestwire-local`. Your model or client may still store or send inputs.
+The monitor keeps identifiers, party details, revision fingerprints and counts in memory for up to 250 invoices. Call `clear()` when you finish. Restarting loses the history. For a short-lived agent, compare both exports in one run or replay your own records. For MCP, use `npx -y @attestwire/mcp@1.4.0 --local` and check the server name is `attestwire-local`. Your model or client may still store or send inputs.
 
 **Did the buyer agree?** Follow the [event handler guide](https://github.com/attestwire/en16931/blob/main/adapters/OUTCOMES.md) for Peppol, Stripe, WooCommerce and Shopify. After your server authenticates a live event and matches the sender, account and exact revision, call `monitor.record(correctedXml, source, event, { verified: true, live: true, revisionMatched: true, expectedId })`. Include the topic where required. Use your own records for these checks. Skip uncertain matches. Only explicit Peppol acceptance or rejection counts toward buyer results for corrected invoices. Paid orders are a separate signal. Missing replies stay unknown. Repeated signals for the same provider ID can be suppressed across revisions.
 
