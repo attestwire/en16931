@@ -1,1 +1,1 @@
-{"name":"attestwire-starter","version":"1.0.0","private":true,"type":"module","scripts":{"test":"node examples/check.mjs && node examples/stripe.mjs && node examples/pdf.mjs"},"dependencies":{"@attestwire/en16931":"1.5.0","@attestwire/stripe-einvoice":"0.1.0","pdf-lib":"1.17.1"}}
+{"name":"attestwire-starter","version":"1.0.0","private":true,"type":"module","scripts":{"test":"node examples/check.mjs && node examples/stripe.mjs && node examples/pdf.mjs"},"dependencies":{"@attestwire/en16931":"1.23.3","@attestwire/stripe-einvoice":"0.2.1","pdf-lib":"1.17.1"}}
