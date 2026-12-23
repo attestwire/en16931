@@ -5,6 +5,10 @@ All notable changes to `@attestwire/en16931`.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.23.3] — 2026-12-23
+
+- **Security update for file imports.** A specially crafted XML file can stall invoice checks in versions 0.10.0 through 1.23.2. Upgrade to 1.23.3, rebuild and restart any service that checks files or byte arrays. The file reader now scans leading XML comments in linear time. Invoice rules are unchanged. Thanks to F1Security Team HLML (@HLMLSAMDO) for reporting this privately.
+
 ## [1.23.2] — 2026-12-19
 
 - **Check your first invoice before sending it.** The README and command help show how to check a file locally, read the result and decide what to fix. The validation rules are unchanged.

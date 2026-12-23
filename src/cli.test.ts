@@ -231,6 +231,8 @@ describe("main", () => {
       ["bundle.zip", Buffer.from([0x50, 0x4b, 0x03, 0x04, 0, 0, 0, 0]), /is a ZIP archive/],
       ["invoice.json", '{"invoiceNumber": "1"}', /is JSON, not XML/],
       ["page.xml", "<!DOCTYPE html><html><body>Login</body></html>", /is an HTML page/],
+      ["portal.pdf", "<!-- portal --> <html>Login</html>", /invoice XML or Factur-X PDF/],
+      ["portal.xml", "<!-- portal --> <html>Login</html>", /invoice XML or Factur-X PDF/],
       ["empty.xml", "", /is an empty file/],
       ["fake.pdf", "not a pdf at all", /named \.pdf but is not a PDF/],
     ];

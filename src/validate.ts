@@ -513,9 +513,9 @@ export const SIZE_CODES: ReadonlySet<string> = new Set([
  */
 export function notXml(bytes: Uint8Array): { what: string; fix: string } | null {
   const head = new TextDecoder("latin1").decode(bytes.subarray(0, 512));
-  if (bytes.length === 0) return { what: "an empty file", fix: "Check the export wrote the invoice." };
+  if (bytes.length === 0) return { what: "an empty file", fix: "Export the invoice again. Check that the new file is larger than 0 bytes before retrying." };
   if (head.startsWith("PK\x03\x04")) {
-    return { what: "a ZIP archive", fix: "Unpack it and pass the XML or PDF files inside (or the folder)." };
+    return { what: "a ZIP archive", fix: "Extract the archive. Check each invoice XML or Factur-X PDF separately." };
   }
   const text = head.replace(/^﻿|^\xEF\xBB\xBF/, "").trimStart();
   if (text.startsWith("{") || text.startsWith("[")) {
@@ -524,8 +524,16 @@ export function notXml(bytes: Uint8Array): { what: string; fix: string } | null 
       fix: "This reads UBL or CII XML. If the JSON is an invoice object for this library, call validateInput() on it from code.",
     };
   }
-  if (/^(<!--[\s\S]*?-->\s*)*<(!doctype\s+html|html[\s>])/i.test(text)) {
-    return { what: "an HTML page", fix: "It may be a download or login page saved in place of the invoice. Download the XML again." };
+  // Advance only past complete leading comments. Never reconsider a delimiter.
+  let offset = 0;
+  while (text.startsWith("<!--", offset)) {
+    const end = text.indexOf("-->", offset + 4);
+    if (end === -1) break;
+    offset = end + 3;
+    while (offset < text.length && /\s/.test(text.charAt(offset))) offset++;
+  }
+  if (/^<(!doctype\s+html|html[\s>])/i.test(text.slice(offset))) {
+    return { what: "an HTML page", fix: "You may have saved a login page. Download the invoice XML or Factur-X PDF from the original source and check the new file." };
   }
   if (head.includes("\0") && !(bytes[0] === 0xff && bytes[1] === 0xfe) && !(bytes[0] === 0xfe && bytes[1] === 0xff)) {
     return { what: "a binary file, not XML", fix: "Pass the invoice's .xml file, or a Factur-X / ZUGFeRD .pdf." };

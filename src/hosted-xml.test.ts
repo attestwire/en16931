@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import { getUsage, generateXmlWithDetails, generatePdfWithDetails, AttestwireError } from '../hosted/index.js';
+import { getUsage, processBatch, generateXmlWithDetails, generatePdfWithDetails, AttestwireError } from '../hosted/index.js';
 import { clean } from './testkit.js';
 
 const envelope = {
@@ -112,4 +112,41 @@ test('a suggested checkout stays advisory, even on error', async () => {
   expect(request).toHaveBeenCalledTimes(1);
   request.mockResolvedValueOnce(Response.json({}));
   await expect(getUsage({ apiKey })).rejects.toThrow('Could not confirm');
+});
+
+test('401 guidance survives without replay and a corrected key can be checked before resubmitting', async () => {
+  const details = { error: 'invalid_api_key', message: 'Check ATTESTWIRE_API_KEY.',
+    next_step: { method: 'GET', path: '/v1/usage', auth: 'bearer' } };
+  const usage = { tier: 'free', limit: 100, remaining: 100, used: 0,
+    resets_at: '2027-01-01T00:00:00Z', past_due: false };
+  const request = vi.fn().mockResolvedValueOnce(Response.json(details, { status: 401 }))
+    .mockResolvedValueOnce(Response.json(usage)).mockResolvedValueOnce(Response.json(envelope));
+  vi.stubGlobal('fetch', request);
+  vi.stubEnv('ATTESTWIRE_API_KEY', 'old-fixture-key');
+  const error = await generateXmlWithDetails(clean).catch(e => e);
+  expect(error).toBeInstanceOf(AttestwireError);
+  expect(error).toMatchObject({ status: 401, message: details.message, nextStep: details.next_step });
+  expect(JSON.stringify(error)).not.toContain('old-fixture-key');
+  expect(request).toHaveBeenCalledTimes(1);
+  vi.stubEnv('ATTESTWIRE_API_KEY', ' new-fixture-key ');
+  expect(await getUsage()).toEqual(usage);
+  expect(request).toHaveBeenCalledTimes(2);
+  expect(request.mock.calls[1]![1].body).toBeUndefined();
+  expect(await generateXmlWithDetails(clean)).toEqual(envelope);
+  expect(request.mock.calls.map(([url, init]) => [url, init.method, init.headers.authorization,
+    init.headers['x-attestwire-client']])).toEqual([
+    ['https://api.attestwire.com/v1/generate', 'POST', 'Bearer old-fixture-key', 'node-sdk'],
+    ['https://api.attestwire.com/v1/usage', 'GET', 'Bearer new-fixture-key', 'node-sdk'],
+    ['https://api.attestwire.com/v1/generate', 'POST', 'Bearer new-fixture-key', 'node-sdk'],
+  ]);
+});
+
+test('an invalid key stops a batch before the next invoice is sent', async () => {
+  const request = vi.fn(async () => Response.json({ error: 'invalid_api_key' }, { status: 401 }));
+  vi.stubGlobal('fetch', request);
+  const job = { operation: 'generate' as const, invoice: { ...clean, profile: 'facturx-en16931' } };
+  const batch = processBatch([job, job], { apiKey });
+  await expect(batch.next()).rejects.toMatchObject({ status: 401 });
+  expect((await batch.next()).done).toBe(true);
+  expect(request).toHaveBeenCalledTimes(1);
 });

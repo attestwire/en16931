@@ -14,7 +14,7 @@ def amount(x):return str(D(x).quantize(D('0.01'),rounding=ROUND_HALF_UP))
 def child(ns,tag,text,**attrs):
  e=E.Element('{'+ns+'}'+tag,**attrs);e.text=text;return e
 def save(root,family,action):
- b=E.tostring(root,encoding='UTF-8',pretty_print=True,xml_declaration=True)
+ b=E.tostring(root.getroottree(),encoding='UTF-8',pretty_print=True,xml_declaration=True)
  name=profile+'/'+str(len(rows)).zfill(4)+'.xml'
  (out/name).parent.mkdir(exist_ok=True)
  (out/name).write_bytes(b)
@@ -57,7 +57,7 @@ for syntax in ('UBL','CII'):
    fq(base,'TaxTotal/TaxAmount' if u else 'TaxTotalAmount').text=amount(vat)
    if prepaid:fq(hdr,'PayableAmount' if u else 'DuePayableAmount').addprevious(child(ns,'PrepaidAmount' if u else 'TotalPrepaidAmount',amount(prepaid),**({'currencyID':'EUR'} if u else {})))
    save(base,'control','renumber')
-   actions=['payment memo','charge per ten','escaped name','wrong quantity unit','phone omitted','contact name omitted','reference omitted','scheme omitted','malformed routing','repeat heading','wrong subtotal currency','VAT stale','payment stale','taxable stale','orphan line quantity','VAT group absent','arithmetic tolerance','two issues','reference whitespace','buyer address removed','buyer missing scheme','buyer address duplicated','buyer blank scheme','leap day','impossible day','invoice date removed','foreign order reference']
+   actions=['payment memo','charge per ten','escaped name','wrong quantity unit','phone omitted','contact name omitted','reference omitted','scheme omitted','malformed routing','repeat heading','wrong subtotal currency','VAT stale','payment stale','taxable stale','orphan line quantity','VAT group absent','arithmetic tolerance','two issues','reference whitespace','buyer address removed','buyer missing scheme','buyer address duplicated','buyer blank scheme','leap day','impossible day','invoice date removed','foreign order reference','document comments','numeric extension','second line unit absent','mixed VAT group payment mismatch','invoice note','currency omitted']
    for action in actions:
     x=deepcopy(base)
     def f(a,b):return fq(x,a if u else b)
@@ -99,6 +99,20 @@ for syntax in ('UBL','CII'):
      f('IssueDate','IssueDateTime/DateTimeString').text=date if u else date.replace('-','')
     if action=='invoice date removed':drop(f('IssueDate','IssueDateTime'))
     if action=='foreign order reference':f('BuyerReference','BuyerReference').text='D-'+token[::-1]+'B'
+    if action=='document comments':
+     x.addprevious(E.Comment(' Synthetic order '+token+' '))
+     x.addprevious(E.Comment(' Exported from accounting '))
+    if action=='numeric extension':
+     p=f('PriceAmount','ChargeAmount');p.text=p.text+'00'
+    if action=='second line unit absent':
+     x.findall('.//{*}'+('InvoicedQuantity' if u else 'BilledQuantity'))[1].attrib.pop('unitCode')
+    if action=='mixed VAT group payment mismatch':f('PayableAmount','DuePayableAmount').text=amount(gross-prepaid-sets[1][1])
+    if action=='invoice note':
+     if u:f('InvoiceTypeCode','').addnext(child(ns,'Note','Check PO '+token))
+     else:
+      note=E.SubElement(f('','ExchangedDocument'),'{'+ns+'}IncludedNote')
+      note.append(child(ns,'Content','Check PO '+token))
+    if action=='currency omitted':drop(f('DocumentCurrencyCode','InvoiceCurrencyCode'))
     save(x,'scenario-'+str(run),action)
 assert len({r['sha256'] for r in rows})==len(rows)
 (out/'manifest.json').write_text(json.dumps(rows,indent=1)+'\n')
