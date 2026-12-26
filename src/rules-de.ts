@@ -201,7 +201,7 @@ export const germanRules: RuleFn[] = [
         shapeOk
           ? "fails the ISO 7064 MOD-97-10 check digits. The two digits in positions 3 and 4 are a checksum over the rest of the number, so a single mistyped character makes them disagree: this is almost always a transcription error rather than a wrong account."
           : "does not even have the shape of one. An IBAN is two letters for the country, two check digits, then up to thirty alphanumeric characters — no punctuation, and the country prefix is not optional."
-      } KoSIT raises this as a warning rather than an error, so the invoice will be accepted; the payment, however, will not go anywhere.`,
+      } KoSIT treats this as a warning. The transfer may fail. Confirm the IBAN with the bank before sending the invoice.`,
       fix: "Set payment.iban to the receiving account's IBAN. Spaces are tolerated and stripped, but nothing else is — take the value from your bank's own record rather than from a formatted statement.",
       example: `"payment": { "meansCode": "58", "iban": "DE02120300000000202051" }`,
       xpath: "/ubl:Invoice/cac:PaymentMeans/cac:PayeeFinancialAccount/cbc:ID",

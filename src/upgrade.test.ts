@@ -42,3 +42,24 @@ test('managed validation returns invalid verdicts and posts each input once', as
   await expect(validate('x', options)).rejects.toThrow(/Malformed/);
   expect(request).toHaveBeenCalledTimes(5);
 });
+test('owner-approved version headers are independent, never sent from CI or with an override',async()=>{
+  const request=vi.fn(async (..._args:unknown[])=>Response.json({ ...feed, valid:true,errors:[],warnings:[],information:[],provenance:{ruleset:'test'}}));
+  vi.stubGlobal('fetch',request);
+  vi.spyOn(console,'log').mockImplementation(()=>{});
+  try {
+    vi.stubEnv('NODE_ENV','production');vi.stubEnv('CI','');vi.stubEnv('DO_NOT_TRACK','');
+    vi.stubEnv('ATTESTWIRE_SHARE_ACCURACY_VERSION','owner-approved-v1');
+    vi.stubEnv('ATTESTWIRE_SHARE_MANAGED_VERSION','');
+    await upgrade(['--check-updates'],'1.1.0');
+    await upgrade(['--check-updates','0.14.1'],'1.1.0');
+    await validate('xml',{apiKey:'fake'});
+    vi.stubEnv('ATTESTWIRE_SHARE_MANAGED_VERSION','owner-approved-v1');
+    await validate('xml',{apiKey:'fake'});
+    vi.stubEnv('CI','true');
+    await validate('xml',{apiKey:'fake'});
+    vi.stubEnv('CI','');vi.stubEnv('DO_NOT_TRACK','1');
+    await upgrade(['--check-updates'],'1.1.0');
+    const labels=request.mock.calls.map(([,init])=>new Headers((init as RequestInit).headers).get('x-attestwire-share-package'));
+    expect(labels).toEqual(['@attestwire/en16931@1.1.0',null,null,expect.stringMatching(/^@attestwire\/en16931@\d+\.\d+\.\d+$/),null,null]);
+  } finally {vi.unstubAllEnvs();}
+});

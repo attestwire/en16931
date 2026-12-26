@@ -270,3 +270,4 @@ export { invoiceHelp, deliveryReadiness } from "./outcome.js";
 export {compareInvoices, createInvoiceTracker, type InvoiceComparison, type TrackResult} from "./corrections.js";
 export {reviewDraft, createValidator, createValidationSession, type SessionCheck, type SessionReport} from "./corrections.js";
 export {compareSourceFacts, type SourceFacts, type SourceComparison} from "./source-facts.js";
+export { localizeFinding, FINDING_LANGUAGES, type FindingLanguage } from "./localize.js";

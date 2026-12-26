@@ -115,6 +115,7 @@ jobs:
       - name: Publish
         run: npm publish
         env:
+          ATTESTWIRE_LANGUAGE_RELEASE: ${{ github.ref == 'refs/tags/v1.24.0' && '@attestwire/en16931@1.24.0' || '' }}
           ATTESTWIRE_SECURITY_FIX: ${{ vars.ATTESTWIRE_SECURITY_FIX }}
 
   # The tag alone leaves this repository's Releases page on whatever release

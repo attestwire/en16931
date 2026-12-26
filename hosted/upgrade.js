@@ -1,4 +1,5 @@
 // Loaded only by explicit CLI commands. The feed is data, never executable code.
+import { approved } from '../adapters/preferences.js';
 import { readFileSync } from 'node:fs';
 import { resolve, extname } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -41,7 +42,10 @@ export async function upgrade(args, version) {
     if (command === '--check-updates' && !files.length) {
       const installed = input ?? version;
       parts(installed);
-      const response = await fetch(feedUrl, { redirect: 'error', credentials: 'omit', signal: AbortSignal.timeout(10000) });
+      const response = await fetch(feedUrl, {
+        ...(input===undefined && approved('ATTESTWIRE_SHARE_ACCURACY_VERSION') ?
+          {headers:{'x-attestwire-share-package':'@attestwire/en16931@'+version}} : {}),
+        redirect: 'error', credentials: 'omit', signal: AbortSignal.timeout(10000) });
       if (!response.ok) throw Error('Feed unavailable.');
       const report = assess(await response.json(), installed);
       console.log(JSON.stringify(report));

@@ -98,9 +98,17 @@ async function check(body, contentType, options = {}, link) {
   const mode = options.mode;
   if (mode !== undefined && (!['strict','kosit'].includes(mode) || contentType !== 'application/xml'))
     throw new TypeError('Choose strict or kosit for XML documents only.');
+  const shared = {};
+  if (!options.guidedSample && approved('ATTESTWIRE_SHARE_MANAGED_VERSION')) {
+    try {
+      const {readFileSync}=await import('node:fs');
+      const {version}=JSON.parse(readFileSync(new URL('../package.json',import.meta.url),'utf8'));
+      if (/^\d+\.\d+\.\d+$/.test(version)) shared['x-attestwire-share-package']='@attestwire/en16931@'+version;
+    } catch { /* Bundled clients may not include package metadata. */ }
+  }
   const response = await fetch('https://api.attestwire.com/v1/validate' + (mode ? '?mode=' + mode : ''), {
     method: 'POST', redirect: 'error', credentials: 'omit', signal, body,
-    headers: { ...link?.headers, ...operationHeaders(options, 'node-validate'), authorization: 'Bearer ' + apiKey.trim(), 'content-type': contentType, 'x-attestwire-client': options.guidedSample === true ? 'guided-sample' : 'node-sdk' },
+    headers: { ...shared, ...link?.headers, ...operationHeaders(options, 'node-validate'), authorization: 'Bearer ' + apiKey.trim(), 'content-type': contentType, 'x-attestwire-client': options.guidedSample === true ? 'guided-sample' : 'node-sdk' },
   });
   const result = await response.json().catch(() => null);
   if (!response.ok) throw new AttestwireError(response.status, result, response.headers.get('retry-after'));

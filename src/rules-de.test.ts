@@ -176,6 +176,8 @@ describe("BR-DE-19 IBAN on a SEPA credit transfer", () => {
     expect(warningIds(inv)).toContain("BR-DE-19");
     expect(errorIds(inv)).not.toContain("BR-DE-19");
     expect(findingFor(inv, "BR-DE-19")!.message).toContain("MOD-97-10");
+    expect(findingFor(inv, "BR-DE-19")!.message).toContain("The transfer may fail.");
+    expect(findingFor(inv, "BR-DE-19")!.message).not.toContain("will be accepted");
   });
 
   it("explains the shape when the value is not IBAN-shaped at all", () => {

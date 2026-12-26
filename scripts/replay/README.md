@@ -1,9 +1,9 @@
-# Reproduce the Attestwire 1.23.3 comparison
+# Reproduce the Attestwire 1.24.0 comparison
 
 Before choosing a validator, check which invoice errors it missed and which examples it stopped even though the reference checks passed. You can reproduce the [comparison](https://attestwire.com/accuracy) for free with fictional invoices. Use Git, Node.js 22 and npm from a terminal. No account, API key or customer invoice is needed.
 
 ```sh
-git clone --depth 1 --branch v1.23.3 https://github.com/attestwire/en16931.git
+git clone --depth 1 --branch v1.24.0 https://github.com/attestwire/en16931.git
 cd en16931
 npm ci
 npm run build
@@ -14,7 +14,7 @@ The replay uses the [fictional Dolibarr example](../../examples/native/dolibarr/
 
 ## Why the results can differ
 
-All 544 decisions in each mode matched Attestwire 1.23.2. Strict mode stopped eight invoices with an unrecognised quantity unit that the XRechnung reference accepted. Check the unit against the order before correcting it.
+All 544 decisions in each mode matched Attestwire 1.23.3. Strict mode stopped eight invoices with an unrecognised quantity unit that the XRechnung reference accepted. Check the unit against the order before correcting it.
 
 The reference checks accepted eight CII files dated 29 February 2026. That day does not exist. Strict mode stopped those invoices. If you see this problem, check the original date, fix it in your billing software and export again.
 
@@ -29,7 +29,7 @@ npm ci --prefix scripts/replay --ignore-scripts
 node scripts/replay/run.mjs --all
 ```
 
-This adds Attestwire 1.23.2 and four other libraries. Use the earlier release only for these fictional examples. Keep your production validator on the patched release. The output shows matching decisions, missed rejections, additional rejections, exceptions and excluded cases. An exception is a failed call and earns no agreement. An excluded case has no usable reference verdict. If a result differs, the command exits with an error and identifies the file and method. Method numbers start at zero in [the evidence file](../blind/1.23.3.json). See [scoring and settings](PROTOCOL.md).
+This adds Attestwire 1.23.3 and four other libraries. Use the earlier release only for these fictional examples. Keep your production validator on the patched release. The output shows matching decisions, missed rejections, additional rejections, exceptions and excluded cases. An exception is a failed call and earns no agreement. An excluded case has no usable reference verdict. If a result differs, the command exits with an error and identifies the file and method. Method numbers start at zero in [the evidence file](../blind/1.24.0.json). See [scoring and settings](PROTOCOL.md).
 
 ## Verify the reference decisions independently
 
@@ -43,15 +43,15 @@ This downloads the pinned validators and rules, writes synthetic inputs and repo
 
 ## Inspect a disagreement
 
-Run `node scripts/replay/run.mjs --export examples-123` to write the XML into a new directory. Search [labels.json](labels.json) for the file name to see the source, edit, reference stage and codes. The same row number in the evidence file contains each library’s outcome. [The key](../reference-check.md) explains the letters.
+Run `node scripts/replay/run.mjs --export examples-124` to write the XML into a new directory. Search [labels.json](labels.json) for the file name to see the source, edit, reference stage and codes. The same row number in the evidence file contains each library’s outcome. [The key](../reference-check.md) explains the letters.
 
 ## Rebuild the changes from source
 
 The Node replay applies byte edits from changes.json so that XML formatting stays consistent. To check how those edits were made, use Python 3 with lxml and the [generator](generate.py). After the export above, run these commands from the checkout.
 
 ```sh
-cd examples-123
-python3 ../scripts/replay/generate.py 12374675390071826482 rebuilt
+cd examples-124
+python3 ../scripts/replay/generate.py 15545363787500692846 rebuilt
 cmp manifest.json rebuilt/manifest.json
 ```
 

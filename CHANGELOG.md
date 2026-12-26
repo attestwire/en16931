@@ -5,6 +5,11 @@ All notable changes to `@attestwire/en16931`.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.24.0] — 2026-12-26
+
+- **Explain common invoice errors in six more languages.** Pass a finding and a language code to `localizeFinding` to show the issue and the next step. Rule IDs and verdicts stay the same. Original English details remain available.
+- Deployment owners can opt in separately to sharing package versions on advisory requests and managed checks. Both options are off by default.
+
 ## [1.23.3] — 2026-12-23
 
 - **Security update for file imports.** A specially crafted XML file can stall invoice checks in versions 0.10.0 through 1.23.2. Upgrade to 1.23.3, rebuild and restart any service that checks files or byte arrays. The file reader now scans leading XML comments in linear time. Invoice rules are unchanged. Thanks to F1Security Team HLML (@HLMLSAMDO) for reporting this privately.
