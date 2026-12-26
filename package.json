@@ -130,7 +130,7 @@
     "kosit": "./scripts/kosit-check.sh",
     "peppol": "./scripts/peppol-check.sh",
     "dgfip": "./scripts/dgfip-check.sh",
-    "prepublishOnly": "npm run build && npm test && node scripts/blind-gate.mjs",
+    "prepublishOnly": "node -e \"if(Date.now()<Date.parse('2027-01-03T00:00:00Z') && process.env.ATTESTWIRE_SECURITY_FIX!==process.env.npm_package_name+'@'+process.env.npm_package_version){console.error('Routine npm releases paused through January 2 UTC. Security fixes require an exact package and version.');process.exit(1)}\" && npm run build && npm test && node scripts/blind-gate.mjs",
     "speed": "node scripts/speed-budget.mjs"
   },
   "devDependencies": {
