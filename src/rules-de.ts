@@ -305,7 +305,7 @@ export const germanRules: RuleFn[] = [
         "BR-DE-24-b",
         "a card payment (codes 48, 54 and 55)",
         [
-          { present: hasTransfer, term: "BG-17", group: "CREDIT TRANSFER (BG-17)", setter: "payment.iban", element: "cac:PayeeFinancialAccount" },
+          { present: hasTransfer, term: "BG-17", group: "CREDIT TRANSFER (BG-17)", setter: "payment.iban, payment.accountName and payment.bic", element: "cac:PayeeFinancialAccount" },
           { present: hasDebit, term: "BG-19", group: "DIRECT DEBIT (BG-19)", setter: "payment.directDebit", element: "cac:PaymentMandate" },
         ],
         "payment.card (BG-18)",
@@ -330,7 +330,7 @@ export const germanRules: RuleFn[] = [
         "BR-DE-25-b",
         "a direct debit (code 59)",
         [
-          { present: hasTransfer, term: "BG-17", group: "CREDIT TRANSFER (BG-17)", setter: "payment.iban", element: "cac:PayeeFinancialAccount" },
+          { present: hasTransfer, term: "BG-17", group: "CREDIT TRANSFER (BG-17)", setter: "payment.iban, payment.accountName and payment.bic", element: "cac:PayeeFinancialAccount" },
           { present: hasCard, term: "BG-18", group: "PAYMENT CARD INFORMATION (BG-18)", setter: "payment.card", element: "cac:CardAccount" },
         ],
         "payment.directDebit (BG-19)",
@@ -508,7 +508,7 @@ export const germanRules: RuleFn[] = [
       field: ["BG-3", "BT-25"],
       severity: "warning",
       message:
-        'The invoice type code (BT-3) is "384" (corrected invoice), so the PRECEDING INVOICE REFERENCE group (BG-3) should be present at least once, carrying the number of the invoice being corrected (BT-25). A correction that does not say what it corrects leaves the buyer holding two documents for one supply with no way to net them — and leaves your own VAT return unable to show which period the adjustment belongs to. KoSIT flags this `warning` rather than `fatal`, so the document is accepted; the reconciliation problem it creates is not.',
+        'The invoice type code (BT-3) is "384" (corrected invoice), so the PRECEDING INVOICE REFERENCE group (BG-3) should be present at least once, carrying the number of the invoice being corrected (BT-25). A correction that does not say what it corrects leaves the buyer holding two documents for one supply with no way to net them — and leaves your own VAT return unable to show which period the adjustment belongs to. KoSIT flags this as a warning. The buyer still needs the reference to match the correction.',
       fix: 'Set precedingInvoices to the invoice you are correcting — [{ "invoiceNumber": "2026-000141", "issueDate": "2026-07-31" }]. The issue date (BT-26) is optional and worth supplying: it is what lets the buyer find the original when your numbering has been reset. If no correction is intended, use "380" (commercial invoice) instead.',
       example: `"invoiceTypeCode": "384", "precedingInvoices": [{ "invoiceNumber": "2026-000141", "issueDate": "2026-07-31" }]`,
       xpath: "/ubl:Invoice/cac:BillingReference/cac:InvoiceDocumentReference/cbc:ID",

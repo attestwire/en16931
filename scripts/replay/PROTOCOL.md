@@ -18,7 +18,7 @@ For Peppol, we check the UBL 2.1 or CII D16B schema from that bundle and apply t
 
 ## Competitors
 
-The same XML inputs go to both modes of @attestwire/en16931 1.24.0, both modes of 1.25.0, and four libraries. We used @sweberdev/summand 2.0.1 defaults, @fin.cx/einvoice 11.3.2 BUSINESS with EN16931_BUSINESS_RULES and CODE_LIST_VALIDATION, @kontor-mcp/core 1.0.4 error findings excluding its plausibility layer, and @conformo/validate 0.2.3 defaults for both UBL and CII. The software differs in scope. Some libraries do not claim Peppol coverage.
+The same XML inputs go to both modes of @attestwire/en16931 1.25.0, both modes of 1.26.0, and four libraries. We used @sweberdev/summand 2.0.1 defaults, @fin.cx/einvoice 11.3.2 BUSINESS with EN16931_BUSINESS_RULES and CODE_LIST_VALIDATION, @kontor-mcp/core 1.0.4 error findings excluding its plausibility layer, and @conformo/validate 0.2.3 defaults for both UBL and CII. The software differs in scope. Some libraries do not claim Peppol coverage.
 
 ## Scoring
 

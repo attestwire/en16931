@@ -571,8 +571,8 @@ function formatText(
       }
       lines.push(`  ${mark[f.severity as keyof typeof mark] ?? f.severity} ${c.bold(f.rule)}${fields ? " " + c.dim(`(${fields})`) : ""}`);
       lines.push(`    ${f.message}`);
-      if (f.original?.message) lines.push("    EN: " + f.original.message + " " + f.original.fix);
       if (f.fix) lines.push(`    ${c.dim("fix:")} ${f.fix}`);
+      if (f.original?.message) lines.push("    EN: " + f.original.message + " " + f.original.fix);
       const where = locationText(f);
       if (where) lines.push(`    ${c.dim("at:")}  ${where}`);
       if (f.docsUrl) lines.push(`    ${c.dim(f.docsUrl)}`);

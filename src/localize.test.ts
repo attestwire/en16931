@@ -76,3 +76,31 @@ it("keeps English evidence when switching languages repeatedly",()=>{
  expect(localizeFinding(german,'en')).toEqual({...initial,translated:false,language:'en'});
  expect(localizeFinding(german,'zz')).toEqual(localizeFinding(initial,'en'));
 });
+
+import {TRANSLATED_RULES} from './translations.js';
+it('covers all catalog rules with two display strings, keeping rich English data on a repeated switch',()=>{
+ expect(TRANSLATED_RULES.filter(rule=>!rule.startsWith('AW-'))).toHaveLength(454);
+ expect(TRANSLATED_RULES).toHaveLength(466);
+ for (const rule of TRANSLATED_RULES) {
+   const original={rule, message:"Original message", fix:"Original step"};
+   for(const lang of FINDING_LANGUAGES.slice(1)) {
+     const f=localizeFinding(original,lang);
+     expect(f.language).toEqual(lang);
+     expect(f.message.trim().length).toBeGreaterThan(3);
+     expect(f.fix.trim().length).toBeGreaterThan(5);
+     expect(localizeFinding(f,'en').message).toBe(original.message);
+   }
+ }
+});
+
+it("preserves the exact reason why a file did not open",()=>{
+ for (const source of ['%PDF-1.7', '<html></html>', '']) {
+   const baseline = validate(source).errors[0]!;
+   for (const locale of FINDING_LANGUAGES.slice(1)) {
+     const issue = validate(source,{locale}).errors[0]!;
+     expect(issue.language).toBe(locale);
+     expect(issue.original?.fix).toBe(baseline.fix);
+     expect(issue.original?.message).toBe(baseline.message);
+   }
+ }
+});

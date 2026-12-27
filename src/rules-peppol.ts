@@ -127,7 +127,7 @@ const page = (rule: string): string => `${DOCS}/${rule}`;
  * the reason it appeared travel together.
  */
 const PROFILE_NOTE =
-  'This is a Peppol BIS Billing 3.0 profile rule: it applies because profile is "peppol-bis-3". It does not apply to the en16931, xrechnung-ubl or xrechnung-cii profiles, whose validators will accept the same document.';
+  'This is a Peppol BIS Billing 3.0 profile rule: it applies because profile is "peppol-bis-3". It does not apply to the en16931, xrechnung-ubl or xrechnung-cii profiles.';
 
 /** The tolerance Peppol's `u:slack` applies to its two arithmetic rules. */
 const SLACK = 0.02;
@@ -877,7 +877,7 @@ export const peppolRules: RuleFn[] = [
       field: ["BT-10", "BT-13"],
       severity: "fatal",
       message: `A buyer reference (BT-10) or a purchase order reference (BT-13) must be provided, and this invoice carries neither. Core EN 16931 leaves both optional; Peppol makes the pair conditionally mandatory because the network delivers straight into the buyer's accounts payable system, and that system needs one handle to match the invoice against — a cost centre, a requisition, a purchase order. Without one, an invoice that arrives in seconds waits weeks for a human to work out who ordered it. ${PROFILE_NOTE}`,
-      fix: "Set buyerReference to whatever reference your customer gave you when they ordered (in Germany this is the Leitweg-ID; elsewhere it is often a cost centre or contact code), or set orderReference to their purchase order number. Either satisfies the rule; supply both if you have both.",
+      fix: "Set buyerReference to the routing reference the buyer gave you, such as a cost centre or a Leitweg-ID. Or put their purchase order number in orderReference. Peppol needs at least one. Ask the buyer if you have neither.",
       example: `"buyerReference": "04011000-1234512345-06"`,
       xpath: "/ubl:Invoice/cbc:BuyerReference",
       docsUrl: page("PEPPOL-EN16931-R003"),
@@ -1038,7 +1038,7 @@ export const peppolRules: RuleFn[] = [
               : ""
           } ${check.why} ${
             check.severity === "warning"
-              ? "Peppol flags this one as a warning rather than a rejection, so the document will be delivered — but a wrong identifier is delivered to the wrong place, or to nowhere."
+              ? "Peppol flags this as a warning. A wrong identifier can prevent delivery or send the invoice to the wrong recipient."
               : "Peppol flags this fatal: the identifier is what an access point resolves to find your counterparty, so a value in the wrong form is undeliverable."
           }${check.transition ? ` ${check.transition}` : ""} ${PROFILE_NOTE}`,
           fix: padded
@@ -1072,7 +1072,7 @@ export const peppolRules: RuleFn[] = [
         rule: "PEPPOL-COMMON-R056-2",
         field: vat.field,
         severity: "warning",
-        message: `The ${vat.who} VAT identifier (${vat.field}) is "${value}". It starts with "NL", so Peppol reads it as a Dutch VAT number, and a Dutch VAT number has exactly one written form: "NL", nine digits, the letter "B" and two digits, as in NL123456789B01. This one does not match it. PEPPOL-COMMON-R056-1 asks the same of an electronic address under scheme 9944; this rule asks it of every VAT identifier, whatever scheme the party is addressed under. Peppol flags this one as a warning rather than a rejection, so the document will be delivered, but a VAT number in any other form fails a VIES lookup and the buyer's own checks against it. ${DUTCH_TRANSITION} ${PROFILE_NOTE}`,
+        message: `The ${vat.who} VAT identifier (${vat.field}) is "${value}". It starts with "NL", so Peppol reads it as a Dutch VAT number, and a Dutch VAT number has exactly one written form: "NL", nine digits, the letter "B" and two digits, as in NL123456789B01. This one does not match it. PEPPOL-COMMON-R056-1 asks the same of an electronic address under scheme 9944; this rule asks it of every VAT identifier, whatever scheme the party is addressed under. Peppol flags this as a warning. An incorrect number can prevent the buyer from verifying it in VIES. ${DUTCH_TRANSITION} ${PROFILE_NOTE}`,
         fix: `Write ${vat.path} in the form the Dutch tax administration issued it: "NL", the nine digits, "B" and the two-digit suffix, with no spaces, dots or hyphens. If the party is not Dutch, the value should not start with "NL": use the prefix of the country that issued the number.`,
         example: `"vatId": "NL123456789B01"`,
         xpath: vat.xpath,

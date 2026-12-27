@@ -5,6 +5,11 @@ All notable changes to `@attestwire/en16931`.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.26.0] — 2026-12-27
+
+- Get a message and a next step for all 454 catalog rules in all 24 official EU languages. Use the English details to check exact values. Also read guidance for 12 file and profile issues.
+- Clarify payment and buyer references. A warning cannot tell you whether a buyer will accept the invoice.
+
 ## [1.25.0] — 2026-12-27
 
 - Read explanations and next steps for 54 rules in all 24 official EU languages. Pass `locale` to `validate` for files or `validateInput` for invoice data. Untranslated findings stay in English.
