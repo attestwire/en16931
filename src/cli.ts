@@ -17,6 +17,7 @@
  * exit code, so the test drives it without spawning a process.
  */
 
+import { FINDING_LANGUAGES, localizeFinding } from "./localize.js";
 import { readdir, readFile, realpath, stat } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -75,6 +76,8 @@ Options:
   --fail-on <level>    error (default), or warning to fail on warnings too
   --profile <name>     Judge every document against this profile instead of
                        the one it declares: ${PROFILES.join(", ")}
+  --lang CODE          Read common fixes in your language, e.g. --lang fr. Other issues stay in English.
+                       Text follows your system language. JSON stays in English unless you set --lang.
   --mode strict|kosit  Show both XRechnung estimates. The selected mode sets the exit status.
   --large              Accept documents past the default size limits
                        (about 3,000 invoice lines or 8 MB of XML)
@@ -95,6 +98,7 @@ Exit status: 0 when every document passes, 1 when any fails, 2 on a usage error.
 Rule reference: https://attestwire.com/rules/`;
 
 export interface CliOptions {
+  lang?: string;
   mode?: "strict" | "kosit";
   paths: string[];
   profile: Profile | null;
@@ -138,7 +142,7 @@ const BOOLEAN_FLAGS: Record<string, keyof CliOptions> = {
   "--short": "short",
   "--large": "large",
 };
-const VALUE_FLAGS = ["--facts", "--profile", "--fail-on", "--mode"];
+const VALUE_FLAGS = ["--lang", "--facts", "--profile", "--fail-on", "--mode"];
 const ALL_FLAGS = [...Object.keys(BOOLEAN_FLAGS), ...VALUE_FLAGS];
 
 /** Levenshtein distance, for "did you mean". Inputs here are a few characters. */
@@ -240,6 +244,15 @@ export function parseArgs(argv: readonly string[]): CliOptions {
         const [path, j] = valueOf(i, flag, inline);
         if (!path || opts.facts) throw new UsageError("Supply one JSON file with --facts.");
         opts.facts = path;
+        i = j;
+        break;
+      }
+      case "--lang": {
+        const [value, j] = valueOf(i, flag, inline);
+        const code = value.toLowerCase();
+        if (opts.lang || !FINDING_LANGUAGES.some(lang => lang === code))
+          throw new UsageError("Use --lang once with one of " + FINDING_LANGUAGES.join(", ") + ".");
+        opts.lang = code;
         i = j;
         break;
       }
@@ -558,6 +571,7 @@ function formatText(
       }
       lines.push(`  ${mark[f.severity as keyof typeof mark] ?? f.severity} ${c.bold(f.rule)}${fields ? " " + c.dim(`(${fields})`) : ""}`);
       lines.push(`    ${f.message}`);
+      if (f.original?.message) lines.push("    EN: " + f.original.message + " " + f.original.fix);
       if (f.fix) lines.push(`    ${c.dim("fix:")} ${f.fix}`);
       const where = locationText(f);
       if (where) lines.push(`    ${c.dim("at:")}  ${where}`);
@@ -707,6 +721,18 @@ export async function main(argv: readonly string[], io: CliIo): Promise<number> 
     }
   } else {
     for (const file of files) results.push(await validateFile(file, opts.profile, opts.large, opts.mode, opts.review));
+  }
+  const system = process.env.LC_ALL || process.env.LC_MESSAGES || process.env.LANG || Intl.DateTimeFormat().resolvedOptions().locale;
+  const language = opts.lang ?? (opts.json ? "en" : system.split(/[_.@-]/)[0]?.toLowerCase());
+  if (language && language !== "en" && FINDING_LANGUAGES.some(code => code === language)) {
+    for (const result of results) {
+      result.findings = result.findings.map(f => localizeFinding(f, language));
+      for (const item of result.review?.items ?? []) {
+        if (item.rules.length !== 1 || item.correction?.recheckAfter?.length) continue;
+        const detail = result.findings.find(f => f.rule === item.rules[0]);
+        if (detail?.translated) item.fix = detail.message + " " + detail.fix;
+      }
+    }
   }
   results.sort((x, y) => (x.file < y.file ? -1 : x.file > y.file ? 1 : 0));
 

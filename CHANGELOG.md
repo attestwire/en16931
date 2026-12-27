@@ -5,6 +5,11 @@ All notable changes to `@attestwire/en16931`.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.25.0] — 2026-12-27
+
+- Read explanations and next steps for 54 rules in all 24 official EU languages. Pass `locale` to `validate` for files or `validateInput` for invoice data. Untranslated findings stay in English.
+- The CLI uses your system language for text. Use `--lang en` to override it. JSON keeps English by default so automated checks keep working.
+
 ## [1.24.0] — 2026-12-26
 
 - **Explain common invoice errors in six more languages.** Pass a finding and a language code to `localizeFinding` to show the issue and the next step. Rule IDs and verdicts stay the same. Original English details remain available.

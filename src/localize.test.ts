@@ -47,9 +47,32 @@ it.each(FINDING_LANGUAGES.slice(1))("distinguishes the specification from the pr
 
 it.each(FINDING_LANGUAGES.slice(1))("keeps payment, code list and date conventions specific in %s",lang=>{
   const display=(rule:string,fix="Check.")=>localizeFinding({rule,fix},lang).fix;
-  expect(display("BR-DE-19")).toMatch(/IBAN.*SEPA/);
+  expect(display("BR-DE-19")).toContain("IBAN");
+  expect(display("BR-DE-19")).toContain("SEPA");
   expect(display("BR-CL-04")).toContain("ISO 4217");
   expect(display("BR-CL-14")).toContain("ISO 3166-1 alpha-2");
   expect(display("BR-03","Use YYYYMMDD.")).not.toContain("YYYY-MM-DD");
   expect(display("BR-03","Use YYYY-MM-DD.")).toContain("YYYY-MM-DD");
+});
+
+import {validate} from './index.js';
+import {readFileSync} from 'node:fs';
+it.each(FINDING_LANGUAGES)('validates files and invoice data with a single locale option in %s',lang=>{
+ const xml=readFileSync(new URL('../fixtures/xrechnung-ubl-minimal.xml',import.meta.url),'utf8').replace(/<cbc:BuyerReference>.*?<\/cbc:BuyerReference>/,'');
+ const input={...clean,issueDate:'2026-02-29'};
+ for(const [english,requested] of [[validate(xml),validate(xml,{locale:lang})],[validateInput(input),validateInput(input,{locale:lang})]] as const){
+   expect(requested.valid).toBe(english.valid);
+   expect(requested.errors.map(f=>f.rule)).toEqual(english.errors.map(f=>f.rule));
+   if(lang==='en') expect(requested).toEqual(english);
+   else expect(requested.errors.some(f=>f.language===lang && f.original?.message)).toBe(true);
+ }
+});
+
+it("keeps English evidence when switching languages repeatedly",()=>{
+ const initial=validateInput({...clean,issueDate:'2026-02-29'}).errors.find(f=>f.rule==='ATW-DATE-NOT-A-CALENDAR-DATE')!;
+ const french=localizeFinding(initial,'fr');
+ const german=localizeFinding(french,'de');
+ expect(german).toEqual(localizeFinding(initial,'de'));
+ expect(localizeFinding(german,'en')).toEqual({...initial,translated:false,language:'en'});
+ expect(localizeFinding(german,'zz')).toEqual(localizeFinding(initial,'en'));
 });

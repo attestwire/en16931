@@ -45,7 +45,10 @@ import type { BusinessTerm, InvoiceInput, Profile, TeachingError } from "./types
 import { decodeXml, type UndecodableXml } from "./xml-decode.js";
 import { attr, parseXml, type XmlElement, type XmlLimits } from "./xml-parse.js";
 
+import { localizeFinding } from "./localize.js";
 export interface ValidateOptions {
+  /** Language for supported explanations. Defaults to English. */
+  locale?: string;
   /** Opt into both verdicts. Only XRechnung 3.0 XML has a KoSIT estimate. */
   mode?: "strict" | "kosit";
   /**
@@ -147,6 +150,12 @@ export function validate(
   document: string | Uint8Array | ArrayBuffer,
   options: ValidateOptions = {},
 ): DocumentValidation {
+  if (options.locale && options.locale !== "en") {
+    const result = validate(document, {...options, locale: "en"});
+    for (const key of ["errors","warnings","information"] as const)
+      result[key] = result[key].map(issue => localizeFinding(issue, options.locale));
+    return result;
+  }
   if (options.mode !== undefined && options.mode !== "strict" && options.mode !== "kosit")
     throw new TypeError("Validation mode must be strict or kosit.");
   let xml: string;

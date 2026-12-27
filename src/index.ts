@@ -210,6 +210,7 @@ export {
  */
 export { recipientClass, type RecipientClass } from "./recipient-class.js";
 
+import { localizeFinding } from "./localize.js";
 import { runInputRules, type InputValidationOptions } from "./rules.js";
 export type { InputValidationOptions } from "./rules.js";
 import type { InvoiceFacts, InvoiceInput, Profile, ValidationResult } from "./types.js";
@@ -246,7 +247,9 @@ import type { InvoiceFacts, InvoiceInput, Profile, ValidationResult } from "./ty
 export function validateInput(inv: InvoiceInput | InvoiceFacts): ValidationResult;
 export function validateInput(inv: InvoiceInput | InvoiceFacts, options?: InputValidationOptions): ValidationResult;
 export function validateInput(inv: InvoiceInput | InvoiceFacts, options: InputValidationOptions = {}): ValidationResult {
-  const findings = runInputRules(inv, options);
+  const source = runInputRules(inv, options);
+  const findings = options.locale && options.locale !== "en"
+    ? source.map(issue => localizeFinding(issue, options.locale)) : source;
   return {
     valid: findings.every((e) => e.severity !== "fatal"),
     // Read defensively: a JavaScript caller can pass anything, and the

@@ -2005,6 +2005,8 @@ function notAnInvoiceObject(inv: unknown): TeachingError | null {
 }
 
 export interface InputValidationOptions {
+  /** Language for supported explanations. Defaults to English. */
+  locale?: string;
   /** Intended XML output. Peppol supports both syntaxes, whose local rules can differ. */
   syntax?: "ubl" | "cii";
 }

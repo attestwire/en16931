@@ -523,3 +523,24 @@ describe("local review", () => {
     expect((await run("--review","--fail-on","warning",credit)).code).toBe(1);
   });
 });
+
+it("uses system language for text, respects --lang and keeps JSON stable by default",async()=>{
+ const sample=join(scratch,"language.xml");
+ writeFileSync(sample,readFileSync(fixture("xrechnung-ubl-minimal.xml"),"utf8").replace(/<cbc:BuyerReference>.*?<\/cbc:BuyerReference>/,""));
+ const before=process.env.LC_ALL;
+ try {
+   process.env.LC_ALL="de_DE.UTF-8";
+   const local=await run(sample);
+   expect(local.stdout).toContain("Die Käuferreferenz fehlt.");
+   const english=await run("--lang=en",sample);
+   expect(english.code).toBe(local.code);
+   expect(english.stdout).not.toContain("Die Käuferreferenz fehlt.");
+   expect((await run("--json",sample)).stdout).toEqual((await run("--json","--lang","en",sample)).stdout);
+   expect(JSON.parse((await run("--json","--lang","pt",sample)).stdout).results[0].findings[0].language).toBe("pt");
+   expect((await run("--review","--lang","de",sample)).stdout).toContain("Die Käuferreferenz fehlt.");
+   expect(()=>parseArgs(["--lang","zz",sample])).toThrow(UsageError);
+ } finally {
+   if(before===undefined) delete process.env.LC_ALL;
+   else process.env.LC_ALL=before;
+ }
+});

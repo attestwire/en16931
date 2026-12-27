@@ -47,6 +47,10 @@ export interface AmountCorrection {
 }
 
 export interface TeachingError {
+  /** Present when requesting localized guidance. Technical fields are unchanged. */
+  language?: import("./localize.js").FindingLanguage;
+  translated?: boolean;
+  original?: {message?: string; fix: string; shortMessage?: string};
   /** Present only when the rule has both a stated amount and a calculation. */
   correction?: AmountCorrection;
   rule: RuleId;
