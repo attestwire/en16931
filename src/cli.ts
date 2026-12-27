@@ -76,7 +76,9 @@ Options:
   --fail-on <level>    error (default), or warning to fail on warnings too
   --profile <name>     Judge every document against this profile instead of
                        the one it declares: ${PROFILES.join(", ")}
-  --lang CODE          Read common fixes in your language, e.g. --lang fr. Other issues stay in English.
+  --lang CODE          Read rule guidance in 24 EU languages. Some technical details stay in English.
+                       German XML: en16931 --lang de invoice.xml
+                       French PDF: en16931 --lang fr facture.pdf
                        Text follows your system language. JSON stays in English unless you set --lang.
   --mode strict|kosit  Show both XRechnung estimates. The selected mode sets the exit status.
   --large              Accept documents past the default size limits

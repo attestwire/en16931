@@ -5,6 +5,10 @@ All notable changes to `@attestwire/en16931`.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.26.1] — 2026-12-27
+
+- Try the German and French examples in the README to find a missing buyer reference or check the XML inside a Factur-X PDF. Validation rules are unchanged.
+
 ## [1.26.0] — 2026-12-27
 
 - Get a message and a next step for all 454 catalog rules in all 24 official EU languages. Use the English details to check exact values. Also read guidance for 12 file and profile issues.
