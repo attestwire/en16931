@@ -8,11 +8,25 @@ Check invoice XML in two common formats, UBL and CII. Supported invoice standard
 
 The open-source checker runs on your device for free. No account, API key or Java required.
 
+## Check your first invoice
+
+With Node.js 18 or later, open a terminal in the folder with your invoice. Replace `invoice.xml` with your file name. npm may download the checker. Use a neutral name because your terminal and npm can log it.
+
+```sh
+npx @attestwire/en16931 invoice.xml
+```
+
+**FAIL** means the file needs attention. If it could not open, check the file name and folder first. For an invoice error, read the suggested fix, correct the source in your billing software and check the new export.
+
+**PASS** means no blocking errors were found. Review warnings and notes. Confirm the order, payment details and recipient before sending. Your customer may have additional requirements.
+
+Prefer to skip the terminal? [Check an invoice free in your browser](https://attestwire.com/playground?utm_source=npm_readme&utm_campaign=npm_checker#own). Your file stays on your device.
+
 ## Explain invoice errors in your language
 
 Help the person correcting an invoice understand what to change. [Try the free example](https://attestwire.com/playground) and choose **Language for invoice explanations**. Your invoice stays in your browser.
 
-To see what to fix before you send a file, run `npx @attestwire/en16931 invoice.xml`. Text follows your system language. Use `--lang fr` for French or `--lang en` for English. JSON stays in English unless you set `--lang`.
+The command above uses your system language. For French, run `npx @attestwire/en16931 --lang fr invoice.xml`. Use `--lang en` for English. JSON stays in English unless you set `--lang`.
 
 For an XML file or a PDF with embedded invoice XML, pass the language once. For invoice data, use `validateInput(invoice, { locale: 'fr' })`.
 
@@ -27,20 +41,6 @@ for (const issue of report.errors) console.log(issue.rule, issue.message, issue.
 Each of the 54 supported rules has guidance in all 24 official EU languages. Choose a code from `bg cs da de el en es et fi fr ga hr hu it lt lv mt nl pl pt ro sk sl sv`. Read `issue.original` for the English details of a translated finding. To switch from French to German without checking again, pass the finding to `localizeFinding(issue, 'de')`. Other rules stay in English. Language never changes the verdict. These checks run locally.
 
 For hosted checks, `POST /v1/validate` uses the first supported language at the highest priority in `Accept-Language`. Add `?locale=en` to force English. Hosted checks send the invoice to Attestwire and use your usual allowance.
-
-## Check your first invoice
-
-With Node.js 18 or later, open a terminal in the folder with your invoice. Replace `invoice.xml` with your file name. npm may download the checker. Use a neutral name because your terminal and npm can log it.
-
-```sh
-npx @attestwire/en16931 invoice.xml
-```
-
-**FAIL** means the file needs attention. If it could not open, check the file name and folder first. For an invoice error, read the suggested fix, correct the source in your billing software and check the new export.
-
-**PASS** means no blocking errors were found. Review warnings and notes. Confirm the order, payment details and recipient before sending. Your customer may have additional requirements.
-
-Prefer to skip the terminal? [Check an invoice free in your browser](https://attestwire.com/playground?utm_source=npm_readme&utm_campaign=npm_checker#own). Your file stays on your device.
 
 ## Choose your next step
 
