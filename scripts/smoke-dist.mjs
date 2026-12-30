@@ -18,6 +18,7 @@ const fixture = new URL("../fixtures/xrechnung-ubl-minimal.xml", import.meta.url
 
 const {
   AmountRangeError,
+  MAX_MONETARY_AMOUNT,
   computeTotals,
   generateXRechnungUBL,
   parseUbl,
@@ -32,10 +33,12 @@ const result = validateInput(invoice);
 assert.equal(result.valid, true, `fixture did not validate: ${JSON.stringify(result.errors)}`);
 assert.equal(generateXRechnungUBL(invoice), xml, "parse then generate did not round-trip");
 
-// 2. The 0.8.0 ceiling: a throw from the arithmetic, a finding from validation.
+// 2. The old trillion-unit ceiling now passes. Test the current boundary too.
+const formerLimit = { ...invoice, lines: [{ ...invoice.lines[0], quantity: 1, unitPrice: 1_000_000_000_000 }] };
+assert.equal(computeTotals(formerLimit).taxExclusiveAmount, 1_000_000_000_000);
 const over = {
   ...invoice,
-  lines: [{ ...invoice.lines[0], quantity: 1, unitPrice: 1_000_000_000_000 }],
+  lines: [{ ...invoice.lines[0], quantity: 1, unitPrice: MAX_MONETARY_AMOUNT + 1 }],
 };
 assert.throws(() => computeTotals(over), AmountRangeError);
 const overResult = validateInput(over);
