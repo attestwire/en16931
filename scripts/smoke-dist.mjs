@@ -54,4 +54,19 @@ const pdf = fileURLToPath(new URL("../fixtures/facturx/facturx-minimum-rechnung.
 assert.equal(cli(pdf).status, 1);
 assert.equal(cli("--no-such-flag").status, 2);
 
+// 4. Exercise the actual packed tables. Vitest otherwise tests the readable
+// source data, which deliberately has no build-time compression.
+const { FINDING_LANGUAGES, localizeFinding } = await import(dist.href);
+const source = { rule: "BR-01", message: "Missing specification", fix: "Add specification" };
+for (const lang of FINDING_LANGUAGES.slice(1)) {
+  const result = localizeFinding(source, lang);
+  assert.equal(result.translated, true);
+  assert.equal(result.language, lang);
+  assert.equal(localizeFinding(result, "en").message, source.message);
+  assert.equal(localizeFinding({ ...source, rule: "constructor" }, lang).translated, false);
+}
+const german = cli("--lang", "de", "--json", pdf);
+assert.equal(german.status, 1);
+assert.ok(JSON.parse(german.stdout).results[0].findings.some(e => e.language === "de" && e.translated));
+
 console.log(`dist smoke test passed on Node ${process.versions.node}`);

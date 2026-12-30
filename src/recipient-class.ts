@@ -339,7 +339,7 @@ const FORMAL = [
   "CII-SR-468",
   "CII-SR-469",
   "CII-SR-470",
-  "NL-R-003",
+  "NL-R-001", "NL-R-002", "NL-R-003", "NL-R-004", "NL-R-005", "NL-R-006", "NL-R-007", "NL-R-008",
   "NL-R-009",
   "UBL-DT-01",
   "UBL-DT-07",

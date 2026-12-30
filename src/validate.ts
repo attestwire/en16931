@@ -43,7 +43,7 @@ import { isIsoDate } from "./rule-kit.js";
 import { runDocumentRules } from "./rules.js";
 import type { BusinessTerm, InvoiceInput, Profile, TeachingError } from "./types.js";
 import { decodeXml, type UndecodableXml } from "./xml-decode.js";
-import { attr, parseXml, type XmlElement, type XmlLimits } from "./xml-parse.js";
+import { attr, childrenNamed, parseXml, type XmlElement, type XmlLimits } from "./xml-parse.js";
 
 import { localizeFinding } from "./localize.js";
 export interface ValidateOptions {
@@ -306,8 +306,7 @@ export function validate(
 
   const verdicts = options.mode === undefined ? undefined : assess(
     findings, options.mode, root, invoice, syntax,
-    container === null && invoice.profile === parsed.invoice.profile &&
-    parsed.customizationId?.trim() === "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0",
+    container === null && invoice.profile === parsed.invoice.profile,
   );
   return {
     ...(verdicts ? { verdicts } : {}),
@@ -375,11 +374,41 @@ function ciiCalendarField(root: XmlElement, invoice: InvoiceInput, f: DocumentFi
 
 // XRechnung 3.0.2, scenarios.xml and CII-DT-097. Keep strict findings
 // intact unless the caller explicitly selects the compatibility estimate.
+// KoSIT validator-configuration-xrechnung 3.0.2, scenarios.xml. Match
+// direct children on the scenario paths. Profile inference sees only the
+// first ID, so it cannot detect a second conflicting scenario by itself.
+function kositScenario(root: XmlElement, syntax: "cii" | "ubl") {
+  const xr = CUSTOMIZATION_IDS["xrechnung-ubl"];
+  const extension = xr + "#conformant#urn:xeinkauf.de:kosit:extension:xrechnung_3.0";
+  const cvd = xr + "#compliant#urn:xeinkauf.de:kosit:xrechnung:cvd_0.9";
+  const { rsm, ram } = CII_NAMESPACES;
+  const ids = syntax === "ubl"
+    ? childrenNamed(root, "urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2", "CustomizationID")
+    : childrenNamed(root, rsm, "ExchangedDocumentContext")
+      .flatMap(c => childrenNamed(c, ram, "GuidelineSpecifiedDocumentContextParameter"))
+      .flatMap(p => childrenNamed(p, ram, "ID"));
+  if (!ids.length || ids.some(id => id.children.length || ![xr, extension, cvd].includes(id.text))) return;
+  const scenarios = new Set(ids.map(id => id.text));
+  if (scenarios.size > 1 && (syntax === "cii" || root.local === "Invoice"))
+    return "conflict";
+  if (ids.length !== 1) return;
+  if (syntax === "ubl" && root.local === "CreditNote" && scenarios.has(extension)) return "unsupported-credit";
+  if (scenarios.has(xr)) return "base";
+}
+
 function assess(findings: DocumentFinding[], mode: "strict" | "kosit", root: XmlElement,
   invoice: InvoiceInput, syntax: "cii" | "ubl", declared: boolean): NonNullable<DocumentValidation["verdicts"]> {
   const strictValid = !findings.some(f => f.severity === "fatal");
   const configuration = "KoSIT 1.6.3 / XRechnung 3.0.2";
-  if (!declared || invoice.profile !== "xrechnung-" + syntax)
+  const scenario = declared && invoice.profile === "xrechnung-" + syntax ? kositScenario(root, syntax) : undefined;
+  // A scenario mismatch is a routing failure, not a generic invoice error.
+  // Keep strict findings and the strict verdict independent of the estimate.
+  if (scenario === "conflict" || scenario === "unsupported-credit")
+    return { mode: "strict", configuration, strictValid, kositAccepted: false,
+      explanation: scenario === "conflict"
+        ? "KoSIT finds more than one XRechnung profile. Confirm the required profile with the buyer and export a single specification identifier (BT-24)."
+        : "KoSIT has no XRechnung Extension scenario for UBL credit notes. Ask the buyer which credit note profile to use, then export the credit note again." };
+  if (!scenario)
     return { mode: "strict", configuration, strictValid, kositAccepted: null,
       explanation: "Only standalone XRechnung 3.0 UBL or CII XML supports this estimate. Strict validation applies." };
 

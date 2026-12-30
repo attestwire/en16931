@@ -158,6 +158,13 @@ function prevention(rule: string) {
     case "IT-R-002": return "Add the street and building number to the first line of the seller’s address.";
     case "IT-R-003": return "Add the city to the seller’s address.";
     case "IT-R-004": return "Add the postcode to the seller’s address.";
+    case "NL-R-001": return "Add the original invoice number so the buyer can match this credit note.";
+    case "NL-R-002": return "Confirm the Dutch seller’s street, city and postcode. Include all three in the seller address.";
+    case "NL-R-004": return "Confirm the Dutch buyer’s street, city and postcode. Include all three in the buyer address.";
+    case "NL-R-005": return "Check the buyer’s registration. Use scheme 0106 for a KVK number or 0190 for an OIN.";
+    case "NL-R-006": return "Include the Dutch tax representative’s street, city and postcode in their address.";
+    case "NL-R-007": return "Specify how the buyer should pay the amount due. Confirm the payment method before exporting.";
+    case "NL-R-008": return "Confirm the domestic payment method and use its matching code from 30, 48, 49, 57, 58 or 59.";
     case "NL-R-003": return "Check the seller’s registration. Use scheme 0106 for a KVK number or 0190 for an OIN.";
     case "NL-R-009": return "Add the buyer’s purchase order number to the header so the buyer can match the order line.";
     case "UBL-DT-07": return "Add the original file name and extension to the attachment’s filename attribute.";

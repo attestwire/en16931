@@ -1,5 +1,5 @@
 import { trimXmlSpace } from "./xml-reader.js";
-import {currencyCodeRule, sourceRules} from "./source-rules.js";
+import {currencyCodeRule, documentAdjustmentTotals, sourceRules} from "./source-rules.js";
 import { cardNumberFinding } from "./rules-references.js";
 import { sequenceError } from "./cii-order.js";
 import {
@@ -103,11 +103,26 @@ export function documentRules(inv: InvoiceInput, root: XmlElement, ctx: RuleCont
     const exact = !!element || rule === "PEPPOL-EN16931-R040" || rule === "PEPPOL-EN16931-R008";
     finding.location = { line, column, path, exact };
   };
+  // BR-CO-11 and BR-CO-12 apply to every syntax binding. Check source
+  // elements since the generator can fill missing totals in a JSON model.
+  if (!cii) documentAdjustmentTotals(root, false, report);
   // CII BR-62/63 apply to the first communication group even when the
   // exporter omitted URIID itself. That empty group disappears in the model.
   if (cii) {
     const transaction = firstChild(root, rsm, "SupplyChainTradeTransaction");
     const agreement = transaction && firstChild(transaction, ram, "ApplicableHeaderTradeAgreement");
+    if (transaction) {
+      for (const header of childrenNamed(transaction, ram, "ApplicableHeaderTradeSettlement"))
+        documentAdjustmentTotals(header, true, report);
+      // A computable line amount does not prove the CII export contains it.
+      for (const item of childrenNamed(transaction, ram, "IncludedSupplyChainTradeLineItem")) {
+        const line = firstChild(item, ram, "SpecifiedLineTradeSettlement");
+        const summary = line && firstChild(line, ram, "SpecifiedTradeSettlementLineMonetarySummation");
+        if (!summary || !firstChild(summary, ram, "LineTotalAmount")?.text.trim())
+          report("BR-24", "BT-131", "This invoice line has no net amount. The buyer cannot verify the line total.",
+            "Check the line price, quantity and adjustments. Export the net amount in ram:LineTotalAmount for this line.", summary ?? line ?? item);
+      }
+    }
     // D16B and Factur-X EN 16931 both require this wrapper even when it
     // has no content. The full D16B model may differ for newer CII releases.
     if (transaction && ctx.document?.customizationId === "urn:cen.eu:en16931:2017") {
@@ -182,6 +197,18 @@ export function documentRules(inv: InvoiceInput, root: XmlElement, ctx: RuleCont
     } else if (!legal && !(id && parent.namespace === CAC && parent.local === "PartyIdentification")) return;
     const code = trimXmlSpace(scheme);
     if (ICD_SCHEME_CODES_SET.has(code) || admitsDiga(inv, ctx, code)) return;
+    // XRechnung Extension 3.0 accepts a whitespace-only BT-29/46/60
+    // scheme in BR-DEX-04. Keep the cleanup advice, without rejecting
+    // an otherwise accepted file. Registration schemes remain separate.
+    if (!code && isXrExtension(inv, ctx) && (cii ? !id : !legal)) {
+      const warning = fail("BR-DEX-04", within(cii ? "SellerTradeParty" : "AccountingSupplierParty") ? "BT-29" :
+        within(cii ? "BuyerTradeParty" : "AccountingCustomerParty") ? "BT-46" : "BT-60",
+        "This party identifier has a blank scheme. Some receivers may need the scheme to identify the party.",
+        "Confirm the scheme with the party. Add the matching code or omit the optional schemeID attribute.");
+      warning.severity = "warning";
+      warning.location = { line: node.line, column: node.column, path: node.path, exact: true };
+      return;
+    }
     const seller = within(cii ? "SellerTradeParty" : "AccountingSupplierParty");
     const buyer = within(cii ? "BuyerTradeParty" : "AccountingCustomerParty");
     const payee = within(cii ? "PayeeTradeParty" : "PayeeParty");

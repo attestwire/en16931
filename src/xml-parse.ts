@@ -213,7 +213,7 @@ interface Frame {
    * qname → number of children seen so far with that name, so the `[n]` path
    * index is O(1) per element instead of a rescan of every sibling.
    */
-  counts: Map<string, number>;
+  counts?: Map<string, number>;
   text: string[];
 }
 
@@ -299,19 +299,12 @@ export function parseXml(
   // in total, not O(n) per element. A line ends at LF, CRLF or a lone CR, as
   // XML 1.0 section 2.11 and every editor have it: a file saved with classic
   // Mac line endings is not one long line.
-  let scanned = i;
+  // Keep the end of the next line break. A single global matcher avoids
+  // rescanning long lines, even when a producer omits line breaks entirely.
+  const breaks = /\r\n?|\n/g;
+  let nextLine = breaks.test(source) ? breaks.lastIndex : Infinity;
   let lineNo = 1;
   let lineStart = i;
-  const position = (at: number): [number, number] => {
-    for (; scanned < at; scanned += 1) {
-      const ch = source.charCodeAt(scanned);
-      if (ch === 10 || (ch === 13 && source.charCodeAt(scanned + 1) !== 10)) {
-        lineNo += 1;
-        lineStart = scanned + 1;
-      }
-    }
-    return [lineNo, at - lineStart + 1];
-  };
 
   const fail = (code: string, message: string): never => {
     throw new XmlSyntaxError(code, `${message} (at character ${i})`);
@@ -473,6 +466,15 @@ export function parseXml(
     // --- end tag ------------------------------------------------------------
     if (source.startsWith("</", i)) {
       i += 2;
+      // The start tag already passed the XML name checks. An exact closing
+      // tag can reuse it. Leave whitespace and mismatches to the full parser.
+      const open = current();
+      if (open && source[i + open.el.qname.length] === ">" && source.startsWith(open.el.qname, i)) {
+        i += open.el.qname.length + 1;
+        stack.pop();
+        closeFrame(open);
+        continue;
+      }
       const qname = readName();
       skipSpace();
       if (source[i] !== ">") fail("xml_bad_end_tag", "Expected '>' to close an end tag");
@@ -490,7 +492,13 @@ export function parseXml(
     }
 
     // --- start tag ----------------------------------------------------------
-    const [line, column] = position(i);
+    while (nextLine <= i) {
+      lineStart = nextLine;
+      lineNo++;
+      nextLine = breaks.test(source) ? breaks.lastIndex : Infinity;
+    }
+    const line = lineNo;
+    const column = i - lineStart + 1;
     i += 1;
     const qname = readName();
 
@@ -623,23 +631,25 @@ export function parseXml(
     // match, so a document stating two different @currencyID or @schemeID values
     // on one element would be read by position, and whichever value lost is
     // gone from the invoice with nothing raised.
-    const seen = new Map<string, string>();
-    for (const a of attributes) {
-      // NUL separates the two halves unambiguously: it is refused as an illegal
-      // character everywhere else, so it cannot be smuggled into a namespace URI
-      // to forge or hide a collision.
-      const key = `${a.namespace}\u0000${a.local}`;
-      const first = seen.get(key);
-      if (first !== undefined) {
-        fail(
-          "xml_duplicate_attribute",
-          first === a.qname
-            ? `<${qname}> carries the attribute ${a.qname} twice`
-            : `<${qname}> carries both ${first} and ${a.qname}, which are the same ` +
-                `attribute once their prefixes are resolved`,
-        );
+    if (attributes.length > 1) {
+      const seen = new Map<string, string>();
+      for (const a of attributes) {
+        // NUL separates the two halves unambiguously: it is refused as an illegal
+        // character everywhere else, so it cannot be smuggled into a namespace URI
+        // to forge or hide a collision.
+        const key = `${a.namespace}\u0000${a.local}`;
+        const first = seen.get(key);
+        if (first !== undefined) {
+          fail(
+            "xml_duplicate_attribute",
+            first === a.qname
+              ? `<${qname}> carries the attribute ${a.qname} twice`
+              : `<${qname}> carries both ${first} and ${a.qname}, which are the same ` +
+                  `attribute once their prefixes are resolved`,
+          );
+        }
+        seen.set(key, a.qname);
       }
-      seen.set(key, a.qname);
     }
 
     // The `[n]` index counts preceding siblings of the same name. Counting them
@@ -649,9 +659,11 @@ export function parseXml(
     // maxElements is only checked once the element is already being built.
     // A per-frame tally is O(1) and produces byte-identical paths.
     let sameName = 0;
-    if (parent) {
-      sameName = parent.counts.get(qname) ?? 0;
-      parent.counts.set(qname, sameName + 1);
+    // Only parents with at least two children need a tally.
+    if (parent && parent.el.children.length) {
+      const counts = parent.counts ??= new Map([[parent.el.children[0]!.qname, 1]]);
+      sameName = counts.get(qname) ?? 0;
+      counts.set(qname, sameName + 1);
     }
     const step = sameName > 0 ? `${qname}[${sameName + 1}]` : qname;
     const path = parent ? `${parent.el.path}/${step}` : `/${qname}`;
@@ -680,7 +692,7 @@ export function parseXml(
       continue;
     }
 
-    const frame: Frame = { el, nsMap, counts: new Map(), text: [] };
+    const frame: Frame = { el, nsMap, text: [] };
     stack.push(frame);
 
     // Defence: nesting depth cap. Without it, a few kilobytes of open tags

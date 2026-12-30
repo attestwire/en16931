@@ -23,7 +23,16 @@ const duplicateAttachment = '<cac:AdditionalDocumentReference><cbc:ID>sample</cb
 const ciiAdjustments = xmlFixture("cii-discount");
 const dutch = domestic.replace(">DE<", ">NL<");
 const twoIds = ["A","B"].map(id => `<cac:PartyIdentification><cbc:ID>${id}</cbc:ID></cac:PartyIdentification>`).join("");
+const dutchBoth = dutch.replaceAll(">DE<", ">NL<");
 const documentCases = [
+  xmlFixture("ubl-credit-note").replace("urn:xeinkauf.de:kosit:xrechnung_3.0", "urn:fdc:peppol.eu:2017:poacc:billing:3.0")
+    .replace(">DE<", ">NL<").replace(/<cac:BillingReference>[\s\S]*?<\/cac:BillingReference>/, ""),
+  dutch.replace(/<cbc:StreetName>[^<]*<\/cbc:StreetName>/, ""),
+  dutchBoth.replace(/(<cac:AccountingCustomerParty>[\s\S]*?)<cbc:PostalZone>[^<]*<\/cbc:PostalZone>/, "$1"),
+  dutchBoth.replace(/(<cac:AccountingCustomerParty>[\s\S]*?)<\/cac:PartyLegalEntity>/, '$1<cbc:CompanyID schemeID="0088">4000001000005</cbc:CompanyID></cac:PartyLegalEntity>'),
+  dutch.replace("<cac:Delivery>", "<cac:TaxRepresentativeParty><cac:PostalAddress><cac:Country><cbc:IdentificationCode>NL</cbc:IdentificationCode></cac:Country></cac:PostalAddress></cac:TaxRepresentativeParty>$&"),
+  dutch.replace(/<cac:PaymentMeans>[\s\S]*?<\/cac:PaymentMeans>/, ""),
+  dutchBoth.replace(">58</cbc:PaymentMeansCode>", ">10</cbc:PaymentMeansCode>"),
   ubl.replace("</cac:AccountingCustomerParty>", `</cac:AccountingCustomerParty><cac:PayeeParty>${twoIds}</cac:PayeeParty>`),
   ubl.replace(/(<cac:AccountingCustomerParty>[\s\S]*?<\/cbc:EndpointID>)/, "$1"+twoIds),
   domestic.replace("<cbc:CompanyID>DE123456789<", "<cbc:CompanyID>IT12345678901<")

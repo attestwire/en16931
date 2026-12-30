@@ -113,3 +113,44 @@ for (const syntax of ["ubl","cii"]) {
     expect(check(xml.replace(block,"$&$&"))).toBe("ambiguous");
   });
 }
+
+for (const syntax of ["ubl", "cii"]) {
+  const xml = readFileSync(new URL(`../fixtures/xrechnung-${syntax}-minimal.xml`, import.meta.url), "utf8");
+  const tag = syntax === "ubl" ? "cbc:PayableAmount" : "ram:DuePayableAmount";
+  const amount = syntax === "ubl" ? ' currencyID="EUR"' : "";
+  const due = `<${tag}${amount}>1891.79</${tag}>`;
+  const fact = { currency: "EUR", amount: "1891.79" };
+  const check = (doc: string) => compareSourceFacts(doc, { orderTotal: fact, amountDue: fact });
+  it(`compares ${syntax} checkout totals separately from the unpaid balance`, () => {
+    expect(check(xml).matches).toBe(true);
+    for (let cent = -20; cent <= 20; cent++) {
+      const changed = xml.replace(due, due.replace("1891.79", ((189179 + cent) / 100).toFixed(2)));
+      const r = check(changed);
+      expect(r.checks).toEqual({ orderTotal: "match", amountDue: cent === 0 ? "match" : "mismatch" });
+      expect(r.matches).toBe(cent === 0);
+      expect(JSON.stringify(r)).not.toMatch(/EUR|1891/);
+    }
+    expect(check(xml.replace(due, due + due)).checks.amountDue).toBe("ambiguous");
+    expect(check(xml.replace(due, "")).checks.amountDue).toBe("missing");
+    expect(check(xml.replace(due, due.replace("1891.79", "1891.7901"))).checks.amountDue).toBe("unreadable");
+    expect(check(xml.replace(due, due.replace(amount + ">", ' currencyID="USD">'))).checks.amountDue).toBe("ambiguous");
+    expect(compareSourceFacts(xml, {orderTotal:{...fact,currency:"USD"}}).matches).toBe(false);
+    expect(() => compareSourceFacts(xml, {amountDue:{...fact, amount:"1e2"}})).toThrow(TypeError);
+    expect(() => compareSourceFacts(xml, {amountDue:{...fact, amount:"1.009"}})).toThrow(TypeError);
+  });
+}
+
+it("compares gross and payable credit amounts without inferring payment or reversing the sign", () => {
+  for (const syntax of ["ubl", "cii"]) {
+    const xml = readFileSync(new URL(`../fixtures/xrechnung-${syntax}-credit-note.xml`, import.meta.url), "utf8");
+    const tag = syntax==="ubl" ? 'cbc:PayableAmount currencyID="EUR"' : "ram:DuePayableAmount";
+    const money = (amount:string) => ({currency:"EUR",amount});
+    const review = (due:string, expected:string) => compareSourceFacts(
+      xml.replace("<"+tag+">1891.79", "<"+tag+">"+due),
+      {orderTotal: money("1891.79"), amountDue: money(expected)});
+    expect(review("1871.79","1871.79").matches).toBe(true);
+    expect(review("-0.00","0").matches).toBe(true);
+    expect(review("-1.10","1.10").matches).toBe(false);
+    expect(review("-1.10","-1.1").matches).toBe(true);
+  }
+});

@@ -863,7 +863,7 @@ export const peppolRules: RuleFn[] = [
     const report: Parameters<typeof dutchSellerFields>[2] = (rule, field, message, fix) => {
       findings.push({ rule, field, message, fix, severity: "fatal", docsUrl: page(rule) });
     };
-    dutchSellerFields(inv, undefined, report);
+    dutchSellerFields(inv, undefined, report, ctx?.syntax, ctx?.totals.totals?.payableAmount);
     italianSellerFields(inv, undefined, ctx?.syntax, report);
     return findings;
   },

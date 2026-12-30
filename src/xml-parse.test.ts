@@ -519,3 +519,21 @@ describe("parseXml: refusals for anything outside the subset", () => {
     );
   });
 });
+
+describe("one-pass locations and exact closing names", () => {
+  it("preserves BOM, CR, CRLF, LF, UTF-16 columns and sibling paths", () => {
+    const root = parseXml("\uFEFF<r>\r<a>🙂</a><b/>\r\n<a></a >\n<c></c><a/></r>");
+    expect(root.column).toBe(1);
+    expect(root.children.map(({ path, line, column }) => [path, line, column])).toEqual([
+      ["/r/a", 2, 1], ["/r/b", 2, 10], ["/r/a[2]", 3, 1], ["/r/c", 4, 1], ["/r/a[3]", 4, 8],
+    ]);
+  });
+
+  it("only reuses an exact closing name, including its prefix", () => {
+    expect(codeOf(() => parseXml("<a></ab>"))).toBe("xml_unbalanced");
+    expect(codeOf(() => parseXml('<a:x xmlns:a="urn:a" xmlns:b="urn:a"></b:x>'))).toBe("xml_unbalanced");
+    expect(codeOf(() => parseXml("<a></a x>"))).toBe("xml_bad_end_tag");
+    expect(codeOf(() => parseXml("<a>text<b/></a>"))).toBe("xml_mixed_content");
+    expect(parseXml("<ä>one<!--gap-->two<![CDATA[three]]></ä>").text).toBe("onetwothree");
+  });
+});

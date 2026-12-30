@@ -389,7 +389,7 @@ class BitReader {
  * stream that would inflate to a gigabyte is stopped after the first megabyte
  * instead of after the allocation.
  */
-function inflateRaw(data: Uint8Array, maxOutput: number): Uint8Array {
+export function inflateRaw(data: Uint8Array, maxOutput: number): Uint8Array {
   const reader = new BitReader(data);
   let out = new Uint8Array(Math.min(maxOutput, Math.max(1024, data.length * 4)));
   let length = 0;

@@ -5,6 +5,12 @@ All notable changes to `@attestwire/en16931`.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.27.0] — 2026-12-30
+
+- **Check the invoice total against the order before sending.** Use `compareSourceFacts` with `orderTotal` for the gross price and `amountDue` for the balance after deposits and rounding. Both checks stay on your device.
+- Check Dutch Peppol addresses, original invoice references, buyer registration and payment details. Catch missing allowance, charge and line totals. These checks can change results. Recheck your existing examples before upgrading.
+- Read an invoice sooner. The checker now loads translated messages when you need them.
+
 ## [1.26.1] — 2026-12-27
 
 - Try the German and French examples in the README to find a missing buyer reference or check the XML inside a Factur-X PDF. Validation rules are unchanged.

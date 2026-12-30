@@ -1,6 +1,6 @@
 {
   "name": "@attestwire/en16931",
-  "version": "1.26.1",
+  "version": "1.27.0",
   "description": "Local EN 16931 invoice validator for XRechnung, Peppol BIS Billing and XML inside Factur-X or ZUGFeRD PDFs. Rule guidance in 24 EU languages. Generate UBL or CII XML.",
   "type": "module",
   "license": "MIT",
@@ -123,14 +123,15 @@
     "proof"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.json && tsc -p tsconfig.cli.json",
+    "build": "tsc -p tsconfig.json && tsc -p tsconfig.cli.json && node scripts/pack-translations.mjs",
     "test": "vitest run && node scripts/reference-check.mjs && node --test scripts/project.checks.mjs scripts/outcomes.checks.mjs scripts/monitor.checks.mjs examples/native/odoo/checks.mjs examples/native/invoiceshelf/checks.mjs examples/native/dolibarr/checks.mjs examples/native/stripe/checks.mjs examples/native/shopify/check.mjs",
     "fixtures": "npm run build && node scripts/emit-fixtures.mjs",
     "codelists": "node scripts/build-codelists.mjs",
     "kosit": "./scripts/kosit-check.sh",
     "peppol": "./scripts/peppol-check.sh",
     "dgfip": "./scripts/dgfip-check.sh",
-    "prepublishOnly": "node -e \"if(Date.now()<Date.parse('2027-01-03T00:00:00Z') && !(process.env.ATTESTWIRE_DISCOVERY_RELEASE==='@attestwire/en16931@1.26.1' && process.env.ATTESTWIRE_DISCOVERY_RELEASE===process.env.npm_package_name+'@'+process.env.npm_package_version) && process.env.ATTESTWIRE_SECURITY_FIX!==process.env.npm_package_name+'@'+process.env.npm_package_version){console.error('Routine npm releases paused through January 2 UTC. Security fixes require an exact package and version.');process.exit(1)}\" && npm run build && npm test && node scripts/blind-gate.mjs",
+    "prepublishOnly": "node -e \"if(Date.now()<Date.parse('2027-01-03T00:00:00Z') && !(process.env.ATTESTWIRE_DISCOVERY_RELEASE==='@attestwire/en16931@1.27.0' && process.env.ATTESTWIRE_DISCOVERY_RELEASE===process.env.npm_package_name+'@'+process.env.npm_package_version) && process.env.ATTESTWIRE_SECURITY_FIX!==process.env.npm_package_name+'@'+process.env.npm_package_version){console.error('Routine npm releases paused through January 2 UTC. Security fixes require an exact package and version.');process.exit(1)}\" && npm run build && npm test && node scripts/blind-gate.mjs",
+    "benchmark:external": "python3 scripts/external-benchmark.py",
     "speed": "node scripts/speed-budget.mjs"
   },
   "devDependencies": {

@@ -21,7 +21,7 @@ import { FINDING_LANGUAGES, localizeFinding } from "./localize.js";
 import { readdir, readFile, realpath, stat } from "node:fs/promises";
 import { join } from "node:path";
 
-import { compareSourceFacts, type SourceFacts } from "./source-facts.js";
+import { compareSourceFactsWithLimits, type SourceFacts } from "./source-facts.js";
 import { summarizeDraft } from "./corrections.js";
 import { deliveryReadiness } from "./outcome.js";
 import { notXml, validate } from "./validate.js";
@@ -68,6 +68,8 @@ and .pdf files. File checks need no account or API key.
 
 Options:
   --facts <file.json>  Compare one UTF-8 XML draft with verified facts in --review
+                       Use orderTotal for the total including VAT and amountDue
+                       for the balance after prepayments and rounding.
   --review             Group issues for review. May show amounts and line numbers.
                        Check the order and payments separately. Add --json for agents.
   --short              One line per finding: rule, business term, the problem
@@ -374,13 +376,13 @@ async function validateFile(file: string, profile: Profile | null = null, large 
     );
   }
 
-  let evidence: ReturnType<typeof compareSourceFacts> | undefined;
+  let evidence: ReturnType<typeof compareSourceFactsWithLimits> | undefined;
   if (facts) {
     const xml=new TextDecoder("utf-8",{fatal:true}).decode(bytes);
     if (isPdf || xml.includes("\0") || /^<\?xml[^?]*encoding\s*=\s*["'](?!utf-8["'])/i.test(xml)) {
       throw new UsageError("Use UTF-8 XML for source comparisons.");
     }
-    evidence=compareSourceFacts(xml,facts);
+    evidence = compareSourceFactsWithLimits(xml, facts, large ? LARGE_XML : undefined);
   }
   const result = validate(bytes, {
     ...(mode ? { mode } : {}),
@@ -629,7 +631,18 @@ function formatReview(results: readonly FileResult[], opts: CliOptions): string 
     lines.push(`${status} ${JSON.stringify(row.file)}  ${row.profile ?? "unreadable"}`);
     if (!("warningCount" in row)) { lines.push(row.nextAction); continue; }
     if (row.evidence) {
-      for (const [field,status] of Object.entries(row.evidence)) lines.push("  "+field+" "+status);
+      for (const [field, status] of Object.entries(row.evidence)) {
+        const label = field === "orderTotal" ? "Order total including VAT"
+          : field === "amountDue" ? "Balance due after prepayments and rounding"
+          : field;
+        lines.push("  " + label + " " + status);
+      }
+      if (row.evidence.orderTotal && row.evidence.orderTotal !== "match")
+        lines.push("  Check the currency and total including VAT against the order.");
+      if (row.evidence.amountDue && row.evidence.amountDue !== "match")
+        lines.push("  Check the currency, prepayments and rounding against your records.");
+      if (row.evidence.orderTotal || row.evidence.amountDue)
+        lines.push("  A match does not confirm payment.");
     }
     if (!row.items.length && !row.unmappedCount && row.formatValid) lines.push("  No format issues found.");
     if (row.evidence?.buyerEndpoint === "mismatch" || row.evidence?.buyerEndpoint === "missing") {
@@ -707,10 +720,14 @@ export async function main(argv: readonly string[], io: CliIo): Promise<number> 
       if (raw.length>65536) throw new UsageError("Use a source record of 64 KiB or less.");
       const text=new TextDecoder("utf-8",{fatal:true}).decode(raw);
       const facts=JSON.parse(text);
-      // Every field name in the supported schema is unique, including nested fields.
-      const seen=new Set<string>();
-      for (const token of text.matchAll(/"(?:[^"\\]|\\.)*"(\s*:)?/g)) {
+      // JSON.parse accepts duplicate keys. Check each object separately so
+      // orderTotal and amountDue can both have an amount and a currency.
+      const scopes: Set<string>[] = [];
+      for (const token of text.matchAll(/[{}]|"(?:[^"\\]|\\.)*"(\s*:)?/g)) {
+        if (token[0] === "{") { scopes.push(new Set()); continue; }
+        if (token[0] === "}") { scopes.pop(); continue; }
         if (!token[1]) continue;
+        const seen = scopes.at(-1)!;
         const key=JSON.parse(token[0].slice(0,-token[1].length));
         if (seen.has(key)) throw new UsageError("Use each source field only once.");
         seen.add(key);

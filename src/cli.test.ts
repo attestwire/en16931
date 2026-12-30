@@ -499,6 +499,40 @@ describe("local review", () => {
     expect(held.stdout).not.toContain("PRIVATE-ABC");
     expect(JSON.parse(held.stdout)[0]).toMatchObject({decision:"hold", evidence:{buyerReference:"mismatch"}});
   });
+  it("distinguishes the gross total and the balance without printing the source amounts", async () => {
+    const orderTotal = { currency: "EUR", amount: "1891.79" };
+    writeFileSync(facts, JSON.stringify({ orderTotal, amountDue: orderTotal }));
+    expect((await run("--review", "--facts", facts, xml)).code).toBe(0);
+    writeFileSync(facts, JSON.stringify({ orderTotal, amountDue: { currency: "EUR", amount: "1891.78" } }));
+    const result = await run("--review", "--json", "--facts", facts, xml);
+    expect(result.code).toBe(1);
+    expect(JSON.parse(result.stdout)[0]).toMatchObject({
+      decision: "hold", evidence: { orderTotal: "match", amountDue: "mismatch" },
+    });
+    const text = (await run("--review", "--facts", facts, xml)).stdout;
+    expect(text).toContain("Order total including VAT match");
+    expect(text).toContain("Balance due after prepayments and rounding mismatch");
+    expect(text).toContain("A match does not confirm payment.");
+    expect(text).not.toContain("1891.78");
+  });
+  it("rejects duplicate nested fields even with escapes and braces in strings", async () => {
+    writeFileSync(facts, '{"amountDue":{"am\\u006funt":"}{","currency":"EUR","amount":"1891.79"}}');
+    const result = await run("--review", "--facts", facts, xml);
+    expect(result.code).toBe(2);
+    expect(result.stderr).toContain("Use each source field only once.");
+  });
+  it("only raises the source comparison limits when --large is set", async () => {
+    const path = join(scratch, "over-limit.xml");
+    writeFileSync(path, readFileSync(xml, "utf8") + " ".repeat(8_000_001));
+    writeFileSync(facts, JSON.stringify({ orderTotal: { currency: "EUR", amount: "1891.79" } }));
+    const args = ["--review", "--json", "--facts", facts, path];
+    const standard = await run(...args);
+    expect(standard.code).toBe(1);
+    expect(JSON.parse(standard.stdout)[0].evidence.orderTotal).toBe("unreadable");
+    const large = await run("--large", ...args);
+    expect(large.code).toBe(0);
+    expect(JSON.parse(large.stdout)[0].evidence.orderTotal).toBe("match");
+  });
   it("rejects ambiguous records, directories and incompatible flags", async () => {
     for (const data of ['{"dueDate":"2026-01-01","due\\u0044ate":"2026-09-08"}', '{}', '{', '{"dueDate":3}']) {
       writeFileSync(facts, data);

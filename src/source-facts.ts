@@ -3,6 +3,10 @@ import { CII_NAMESPACES } from "./generate-cii.js";
 import { attr, childrenNamed, parseXml, type XmlElement } from "./xml-parse.js";
 
 export interface SourceFacts {
+  /** BT-112 including VAT, before any deposit or payable rounding. */
+  orderTotal?: { currency: string; amount: string };
+  /** BT-115 remaining balance including payable rounding and prepayments. */
+  amountDue?: { currency: string; amount: string };
   /** Signed BT-111 from the booked conversion, in the declared tax currency. */
   accountingVat?: { currency: string; amount: string };
   /** Verified calendar dates in YYYY-MM-DD format. */
@@ -17,6 +21,7 @@ export interface SourceFacts {
 }
 
 type Key = keyof SourceFacts;
+type SimpleKey = Exclude<Key, "accountingVat" | "orderTotal" | "amountDue">;
 type Status = "match" | "mismatch" | "missing" | "ambiguous" | "unreadable";
 export interface SourceComparison {
   matches: boolean;
@@ -29,7 +34,7 @@ const cbc = ubl + "CommonBasicComponents-2";
 const cac = ubl + "CommonAggregateComponents-2";
 const { rsm, ram, udt } = CII_NAMESPACES;
 type Path = readonly (readonly [string, string])[];
-const paths: Record<Exclude<Key,"accountingVat">, Path> = {
+const paths: Record<SimpleKey, Path> = {
   dueDate: [[cbc, "DueDate"]],
   deliveryDate: [[cac, "Delivery"], [cbc, "ActualDeliveryDate"]],
   precedingInvoiceReference: [[cac, "BillingReference"], [cac, "InvoiceDocumentReference"], [cbc, "ID"]],
@@ -40,7 +45,7 @@ const paths: Record<Exclude<Key,"accountingVat">, Path> = {
   sellerTelephone: [[cac, "AccountingSupplierParty"], [cac, "Party"], [cac, "Contact"], [cbc, "Telephone"]],
 };
 const agreement: Path = [[rsm, "SupplyChainTradeTransaction"], [ram, "ApplicableHeaderTradeAgreement"]];
-const ciiPaths: Record<Exclude<Key,"accountingVat">, Path> = {
+const ciiPaths: Record<SimpleKey, Path> = {
   dueDate: [[rsm, "SupplyChainTradeTransaction"], [ram, "ApplicableHeaderTradeSettlement"],
     [ram, "SpecifiedTradePaymentTerms"], [ram, "DueDateDateTime"], [udt, "DateTimeString"]],
   deliveryDate: [[rsm, "SupplyChainTradeTransaction"], [ram, "ApplicableHeaderTradeDelivery"],
@@ -55,7 +60,7 @@ const ciiPaths: Record<Exclude<Key,"accountingVat">, Path> = {
     [ram, "TelephoneUniversalCommunication"], [ram, "CompleteNumber"]],
 };
 
-function compare(root: XmlElement, key: Exclude<Key,"accountingVat">, expected: NonNullable<SourceFacts[Exclude<Key,"accountingVat">]>): Status {
+function compare(root: XmlElement, key: SimpleKey, expected: NonNullable<SourceFacts[SimpleKey]>): Status {
   const cii = root.namespace === rsm;
   let path = (cii ? ciiPaths : paths)[key];
   if (key === "dueDate" && !cii) {
@@ -97,6 +102,38 @@ function decimal(value: unknown): string | undefined {
   if (!match) return;
   const digits = match[2]!.replace(/^0+(?=[0-9])/, "") + "." + (match[3] ?? "").padEnd(2, "0");
   return match[1] === "-" && digits !== "0.00" ? "-" + digits : digits;
+}
+
+// Compare the two business terms independently. A deposit can make them
+// different, and neither amount proves that a payment actually settled.
+function orderAmount(root: XmlElement, cii: boolean, key: "orderTotal" | "amountDue",
+    fact: NonNullable<SourceFacts["orderTotal"]>): Status {
+  let header = root;
+  if (cii) {
+    for (const [ns, tag] of [[rsm,"SupplyChainTradeTransaction"],[ram,"ApplicableHeaderTradeSettlement"]] as const) {
+      const nodes = childrenNamed(header, ns, tag);
+      if (!nodes.length) return "missing";
+      if (nodes.length !== 1) return "ambiguous";
+      header = nodes[0]!;
+    }
+  }
+  const codes = childrenNamed(header, cii ? ram : cbc, cii ? "InvoiceCurrencyCode" : "DocumentCurrencyCode");
+  const sums = childrenNamed(header, cii ? ram : cac, cii ? "SpecifiedTradeSettlementHeaderMonetarySummation" : "LegalMonetaryTotal");
+  if (codes.length > 1 || sums.length > 1) return "ambiguous";
+  if (!codes.length || !sums.length) return "missing";
+  const tag = key === "orderTotal"
+    ? (cii ? "GrandTotalAmount" : "TaxInclusiveAmount")
+    : (cii ? "DuePayableAmount" : "PayableAmount");
+  const nodes = childrenNamed(sums[0]!, cii ? ram : cbc, tag);
+  if (!nodes.length) return "missing";
+  if (nodes.length !== 1 || nodes[0]!.children.length || codes[0]!.children.length) return "ambiguous";
+  const currency = codes[0]!.text.trim();
+  const unit = attr(nodes[0]!, "currencyID");
+  if (!cii && unit === undefined) return "missing";
+  if (unit !== undefined && unit !== currency) return "ambiguous";
+  const actual = decimal(nodes[0]!.text);
+  if (!actual || !/^[A-Z]{3}$/.test(currency)) return "unreadable";
+  return currency === fact.currency.trim() && actual === decimal(fact.amount) ? "match" : "mismatch";
 }
 
 function accountingVat(root: XmlElement, cii: boolean, fact: NonNullable<SourceFacts["accountingVat"]>): Status {
@@ -145,10 +182,17 @@ const record = (v: unknown) => v && typeof v === "object" && !Array.isArray(v);
  * Identifiers are case-sensitive and trimmed. VAT compares exact signed decimals.
  */
 export function compareSourceFacts(xml: string, expected: SourceFacts): SourceComparison {
+  return compareSourceFactsWithLimits(xml, expected);
+}
+
+/** @internal The CLI can opt into the same bounded --large limits as validation. */
+export function compareSourceFactsWithLimits(
+  xml: string, expected: SourceFacts, limits?: { maxCharacters: number; maxElements: number },
+): SourceComparison {
   const keys = record(expected) ? Object.keys(expected) as Key[] : [];
   if (!keys.length || keys.some(key => {
-    if (key === "accountingVat") {
-      const vat = expected.accountingVat;
+    if (key === "accountingVat" || key === "orderTotal" || key === "amountDue") {
+      const vat = expected[key];
       return !vat || !record(vat) || Object.keys(vat).length !== 2 || !Object.hasOwn(vat, "currency") ||
         !Object.hasOwn(vat, "amount") || typeof vat.currency !== "string" ||
         !/^[A-Z]{3}$/.test(vat.currency.trim()) || !decimal(vat.amount);
@@ -159,12 +203,12 @@ export function compareSourceFacts(xml: string, expected: SourceFacts): SourceCo
     const e = expected.buyerEndpoint;
     return !e || !record(e) || Object.keys(e).length !== 2 || !Object.hasOwn(e, "schemeId") ||
       !Object.hasOwn(e, "value") || !filled(e.schemeId) || !filled(e.value);
-  })) throw new TypeError("Supply verified dates (YYYY-MM-DD), references, seller telephone, complete buyer endpoint or booked VAT amount and currency.");
+  })) throw new TypeError("Supply verified dates (YYYY-MM-DD), references, seller telephone, complete buyer endpoint or amounts with a three-letter currency and a decimal string such as 19.95.");
 
   let root: XmlElement | undefined;
-  let fields: Record<Exclude<Key,"accountingVat">, Path> | undefined;
+  let fields: Record<SimpleKey, Path> | undefined;
   try {
-    root = parseXml(xml);
+    root = parseXml(xml, limits);
     if (root.local === "CrossIndustryInvoice" && root.namespace === rsm) fields = ciiPaths;
     if ((root.local === "Invoice" || root.local === "CreditNote") && root.namespace === ubl + root.local + "-2")
       fields = paths;
@@ -175,7 +219,9 @@ export function compareSourceFacts(xml: string, expected: SourceFacts): SourceCo
   for (const key of keys) {
     checks[key] = !root || !fields ? "unreadable" : key === "accountingVat"
       ? accountingVat(root, fields === ciiPaths, expected.accountingVat!)
-      : compare(root, key, expected[key]!);
+      : key === "orderTotal" || key === "amountDue"
+        ? orderAmount(root, fields === ciiPaths, key, expected[key]!)
+        : compare(root, key, expected[key]!);
   }
   return { matches: keys.every(key => checks[key] === "match"), checks, recipientAcceptance: "unknown" };
 }

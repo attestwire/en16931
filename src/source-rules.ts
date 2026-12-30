@@ -1,3 +1,4 @@
+import { documentKindOf } from "./document-type.js";
 import { compareAmounts, type AmountPair } from "./amount-correction.js";
 /**
  * Constraints whose proof is in the XML, not in a normalized InvoiceInput.
@@ -103,7 +104,7 @@ function adjustment(n: Node, line: boolean, cii: boolean, huf: boolean, fail: Fa
       "Confirm the exemption, then export the VAT rate as zero.");
 }
 
-function totals(n: Node, cii: boolean, fail: Fail) {
+export function documentAdjustmentTotals(n: Node, cii: boolean, fail: Fail) {
   const changes = childrenNamed(n, cii ? ram : CAC, cii ? "SpecifiedTradeAllowanceCharge" : "AllowanceCharge");
   const total = one(n, cii ? ram : CAC, cii ? "SpecifiedTradeSettlementHeaderMonetarySummation" : "LegalMonetaryTotal");
   let allowances = false, charges = false;
@@ -400,44 +401,103 @@ export function italianSellerFields(inv: InvoiceInput, root: Node | undefined, s
   address(has("StreetName","LineOne"), has("CityName","CityName"), has("PostalZone","PostcodeCode"), locations[0] ?? seller);
 }
 
-// Both Peppol bindings use the seller's postal country here, regardless of
-// the VAT ID prefix or the buyer's address. The identifier itself is optional.
-export function dutchSellerFields(inv: InvoiceInput, root: Node | undefined, fail: Fail) {
-  const country = inv.seller?.address?.countryCode;
-  if (typeof country !== "string" || !/^[ \t\r\n]*NL[ \t\r\n]*$/i.test(country)) return;
-  function legal(id: string, scheme?: string, node?: Node) {
-    if (!/[^ \t\r\n]/.test(id) || !/(?:^| )(?:0106|0190)(?: |$)/.test(scheme ?? ""))
-      fail("NL-R-003", "BT-30", "Peppol cannot identify the Dutch seller from this legal registration.",
-        "Enter the seller’s KVK number with scheme 0106 or OIN with scheme 0190. Confirm the number and scheme with the seller before exporting again.", node);
+// Use postal countries, not VAT prefixes. The Dutch rules apply to Peppol
+// billing, with separate UBL and CII tests for the direction of payment.
+export function dutchSellerFields(inv: InvoiceInput, root: Node | undefined, fail: Fail,
+  syntax?: "ubl" | "cii", payable?: number) {
+  const dutch = (code?: string) => typeof code === "string" && trimXmlSpace(code).toUpperCase() === "NL";
+  if (!dutch(inv.seller?.address?.countryCode)) return;
+  const domestic = dutch(inv.buyer?.address?.countryCode);
+  const representative = dutch(inv.taxRepresentative?.address?.countryCode);
+  const cii = root ? root.namespace === rsm : syntax === "cii";
+  const credit = cii ? ["81","83","381","396","532"].includes(inv.invoiceTypeCode ?? "") :
+    root ? root.local === "CreditNote" : documentKindOf(inv.invoiceTypeCode) === "credit-note";
+  function address(role: "seller" | "buyer" | "tax representative", node?: Node) {
+    const [code, fields] = role === "seller" ? ["NL-R-002", ["BT-35","BT-37","BT-38"]] as const :
+      role === "buyer" ? ["NL-R-004", ["BT-50","BT-52","BT-53"]] as const :
+      ["NL-R-006", ["BT-64","BT-66","BT-67"]] as const;
+    fail(code, [...fields], "The Dutch " + role + "’s postal address is incomplete.",
+      "Check the " + role + "’s address. Include the street, city and postcode in the export, then check it again.", node);
+  }
+  function legal(buyer: boolean, id: string, scheme?: string, node?: Node) {
+    if (!/[^ \t\r\n]/.test(id) || !/(?:^| )(?:0106|0190)(?: |$)/.test(scheme ?? "")) {
+      const role = buyer ? "buyer" : "seller";
+      fail(buyer ? "NL-R-005" : "NL-R-003", buyer ? "BT-47" : "BT-30",
+        "Peppol cannot identify the Dutch " + role + " from this legal registration.",
+        "Confirm the registration with the " + role + ". Enter the KVK number with scheme 0106 or the OIN with scheme 0190, then export again.", node);
+    }
+  }
+  function missingInvoice(node?: Node) {
+    fail("NL-R-001", "BT-25", "The buyer cannot match this credit note to the original invoice.",
+      "Add the original invoice number to the credit note’s invoice reference, then export again.", node);
   }
   function missingOrder(node?: Node) {
     fail("NL-R-009", ["BT-13", "BT-132"], "The buyer cannot match this order line without the purchase order number.",
       "Add the buyer’s purchase order number to the invoice header. A buyer reference alone does not identify the order.", node);
   }
+  function requirePayment(amount: number | undefined, node?: Node) {
+    // CII NL-R-007 tests 381 specifically, unlike the five codes in NL-R-001.
+    if (amount !== undefined && ((cii ? inv.invoiceTypeCode === "381" : credit) ? amount < 0 : amount > 0))
+      fail("NL-R-007", "BT-81", "The buyer needs payment instructions for the amount due.",
+        "Add the agreed payment method to the invoice or credit note, then export again.", node);
+  }
+  function paymentCode(code?: string, node?: Node) {
+    if (domestic && !["30","48","49","57","58","59"].includes(code ?? ""))
+      fail("NL-R-008", "BT-81", "Peppol does not accept this payment method between Dutch parties.",
+        "Confirm the agreed method. Use its matching code from 30, 48, 49, 57, 58 or 59, then check the export again.", node);
+  }
   if (!root) {
-    const seller = inv.seller;
-    if (seller.legalRegistrationId) legal(seller.legalRegistrationId, seller.legalRegistrationSchemeId);
+    function checkParty(role: "seller" | "buyer" | "tax representative", party?: InvoiceInput["seller"] | InvoiceInput["taxRepresentative"]) {
+      const a = party?.address;
+      if (a && (!a.line1 || !a.city || !a.postalCode)) address(role);
+      if (party && "legalRegistrationId" in party && party.legalRegistrationId)
+        legal(role === "buyer", party.legalRegistrationId, party.legalRegistrationSchemeId);
+    }
+    checkParty("seller", inv.seller);
+    if (domestic) checkParty("buyer", inv.buyer);
+    if (representative) checkParty("tax representative", inv.taxRepresentative);
+    if (credit && !(Array.isArray(inv.precedingInvoices) && inv.precedingInvoices.some(ref => ref?.invoiceNumber))) missingInvoice();
+    if (!inv.payment) requirePayment(payable);
+    else paymentCode(inv.payment.meansCode);
     if (!inv.orderReference && Array.isArray(inv.lines) && inv.lines.some(line => line?.orderLineReference)) missingOrder();
     return;
   }
-  // XML may contain repeated groups or explicitly empty elements. Use
-  // the original nodes for the two XPath presence tests and locations.
-  if (root.namespace === rsm) {
-    const transaction = one(root, rsm, "SupplyChainTradeTransaction");
-    if (!transaction) return;
-    const header = one(transaction, ram, "ApplicableHeaderTradeAgreement");
-    const seller = one(header, ram, "SellerTradeParty");
-    if (seller) for (const org of childrenNamed(seller, ram, "SpecifiedLegalOrganization"))
-      for (const id of childrenNamed(org, ram, "ID")) legal(id.text, attr(id, "schemeID"), id);
-    if (header && childrenNamed(header, ram, "BuyerOrderReferencedDocument").some(ref => one(ref, ram, "IssuerAssignedID"))) return;
+  const ns = cii ? ram : CAC;
+  const basic = cii ? ram : CBC;
+  const transaction = cii ? one(root, rsm, "SupplyChainTradeTransaction") : root;
+  const header = cii ? one(transaction, ram, "ApplicableHeaderTradeAgreement") : root;
+  const settlement = cii ? one(transaction, ram, "ApplicableHeaderTradeSettlement") : root;
+  function checkSourceParty(role: "seller" | "buyer" | "tax representative", party?: Node) {
+    if (!party) return;
+    for (const a of childrenNamed(party, ns, cii ? "PostalTradeAddress" : "PostalAddress"))
+      if (!one(a, basic, cii ? "LineOne" : "StreetName") || !one(a, basic, "CityName") || !one(a, basic, cii ? "PostcodeCode" : "PostalZone"))
+        address(role, a);
+    if (role === "tax representative") return;
+    for (const org of childrenNamed(party, ns, cii ? "SpecifiedLegalOrganization" : "PartyLegalEntity"))
+      for (const id of childrenNamed(org, basic, cii ? "ID" : "CompanyID"))
+        legal(role === "buyer", id.text, attr(id, "schemeID"), id);
+  }
+  checkSourceParty("seller", cii ? one(header, ram, "SellerTradeParty") : one(one(root,CAC,"AccountingSupplierParty"), CAC, "Party"));
+  if (domestic) checkSourceParty("buyer", cii ? one(header, ram, "BuyerTradeParty") : one(one(root,CAC,"AccountingCustomerParty"), CAC, "Party"));
+  if (representative) checkSourceParty("tax representative", one(header, ns, cii ? "SellerTaxRepresentativeTradeParty" : "TaxRepresentativeParty"));
+  if (settlement) {
+    if (credit && !(cii
+      ? childrenNamed(settlement, ram, "InvoiceReferencedDocument").some(ref => one(ref,ram,"IssuerAssignedID"))
+      : childrenNamed(root, CAC, "BillingReference").some(ref => one(one(ref,CAC,"InvoiceDocumentReference"),CBC,"ID"))))
+      missingInvoice(cii ? one(root,rsm,"ExchangedDocument") : one(root,CBC,"CreditNoteTypeCode"));
+    const payments = childrenNamed(settlement, ns, cii ? "SpecifiedTradeSettlementPaymentMeans" : "PaymentMeans");
+    for (const payment of payments) paymentCode(value(payment,basic,cii ? "TypeCode" : "PaymentMeansCode"), payment);
+    if (!payments.length)
+      for (const total of childrenNamed(settlement, ns, cii ? "SpecifiedTradeSettlementHeaderMonetarySummation" : "LegalMonetaryTotal"))
+        requirePayment(Number(value(total,basic,cii ? "DuePayableAmount" : "PayableAmount")), total);
+  }
+  if (cii) {
+    if (!transaction || (header && childrenNamed(header, ram, "BuyerOrderReferencedDocument").some(ref => one(ref, ram, "IssuerAssignedID")))) return;
     for (const line of childrenNamed(transaction, ram, "IncludedSupplyChainTradeLineItem"))
       for (const agreement of childrenNamed(line, ram, "SpecifiedLineTradeAgreement"))
         for (const ref of childrenNamed(agreement, ram, "BuyerOrderReferencedDocument"))
           for (const id of childrenNamed(ref, ram, "LineID")) missingOrder(id);
   } else {
-    const seller = one(one(root, CAC, "AccountingSupplierParty"), CAC, "Party");
-    if (seller) for (const org of childrenNamed(seller, CAC, "PartyLegalEntity"))
-      for (const id of childrenNamed(org, CBC, "CompanyID")) legal(id.text, attr(id, "schemeID"), id);
     if (childrenNamed(root, CAC, "OrderReference").some(ref => one(ref, CBC, "ID"))) return;
     for (const line of root.children.filter(isLine))
       for (const ref of childrenNamed(line, CAC, "OrderLineReference"))
@@ -626,7 +686,6 @@ export function sourceRules(inv: InvoiceInput, root: Node, xr: boolean, fail: Fa
         "Combine the document notes in one IncludedNote. Put any subject in Content and remove SubjectCode.", offender);
   }
   const currency = value(root, CBC, "DocumentCurrencyCode");
-  if (xr && !cii) totals(root, false, fail);
   return (node:Node, parent:Node) => {
     const {namespace:ns,local} = node;
     if (cii ? ns === ram && local.endsWith("TradeTax") :
@@ -739,7 +798,6 @@ export function sourceRules(inv: InvoiceInput, root: Node, xr: boolean, fail: Fa
     if (!cii || ns !== ram) return;
     switch(local) {
       case "ApplicableHeaderTradeSettlement": {
-        totals(node,true,fail);
         const terms = childrenNamed(node,ram,"SpecifiedTradePaymentTerms");
         if (terms.length>1)
           fail("CII-SR-452","BT-20","Payment terms are split between groups.","Combine the terms in one SpecifiedTradePaymentTerms group.");

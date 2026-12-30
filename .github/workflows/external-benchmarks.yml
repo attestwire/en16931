@@ -1,0 +1,28 @@
+name: External benchmark check
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+  schedule:
+    - cron: '19 9 * * 2'
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts && npm run build
+      - name: Compare version records
+        run: node scripts/benchmark-versions.mjs | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash
+      - name: Check pinned Invoice Bench decisions
+        if: always() && !cancelled()
+        run: npm run benchmark:external | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash
