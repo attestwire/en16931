@@ -129,28 +129,30 @@ describe("BR-S-09 at a half cent, on the edge of its tolerance", () => {
     return out;
   };
 
+  // This domestic German fixture intentionally uses 25%. Pin the
+  // plausibility warning separately from the KoSIT arithmetic verdict.
   it("generates 258.53, valid in both syntaxes", () => {
     expect(generateXRechnungUBL(at25)).toContain(">258.53<");
-    expect(rules(ubl((x) => x, at25))).toEqual([]);
-    expect(rules(cii((x) => x, at25))).toEqual([]);
+    expect(rules(ubl((x) => x, at25))).toEqual(["ATW-DE-VAT-RATE"]);
+    expect(rules(cii((x) => x, at25))).toEqual(["ATW-DE-VAT-RATE"]);
   });
 
   it("UBL: 259.52, 0.99 above 258.53, is accepted", () => {
-    expect(rules(ubl(restate(259.52), at25))).toEqual([]);
+    expect(rules(ubl(restate(259.52), at25))).toEqual(["ATW-DE-VAT-RATE"]);
   });
 
   it("UBL: 257.53, exactly 1.00 below 258.53, is BR-S-09 and BR-CO-17", () => {
-    expect(rules(ubl(restate(257.53), at25)).sort()).toEqual(["BR-CO-17", "BR-S-09"]);
+    expect(rules(ubl(restate(257.53), at25)).sort()).toEqual(["ATW-DE-VAT-RATE", "BR-CO-17", "BR-S-09"]);
   });
 
   it("CII: 259.52, exactly 1.00 above BR-S-09's 258.52, is BR-S-09 alone", () => {
-    expect(rules(cii(restate(259.52), at25))).toEqual(["BR-S-09"]);
+    expect(rules(cii(restate(259.52), at25)).sort()).toEqual(["ATW-DE-VAT-RATE", "BR-S-09"]);
   });
 
   it("CII: 257.53, exactly 1.00 below BR-CO-17's 258.53, is accepted: CII's BR-CO-17 includes the bound", () => {
     // 0.99 from BR-S-09's 258.52, so only BR-CO-17 could object, and
     // CEN-EN16931-CII.sch writes it with <= and >=.
-    expect(rules(cii(restate(257.53), at25))).toEqual([]);
+    expect(rules(cii(restate(257.53), at25))).toEqual(["ATW-DE-VAT-RATE"]);
   });
 
   it("JSON input has no syntax and is held to 258.53, the amount the library computes", () => {

@@ -32,24 +32,35 @@ export function round2(value: number): number {
     throw new RangeError(`Cannot round non-finite amount: ${value}`);
   }
   if (value === 0) return 0;
+  if (Math.abs(value) >= 1e12 && Math.abs(value) <= MAX_MONETARY_AMOUNT) {
+    return Number(decimalCents(value)) / 100;
+  }
   const sign = value < 0 ? -1 : 1;
-  const scaled = Number((Math.abs(value) * 100).toPrecision(15));
+  const scaled = normalizedMagnitude(Math.abs(value) * 100);
   return (sign * Math.round(scaled)) / 100;
 }
 
+// An integer below 10^15 round-trips through 15 significant digits exactly.
+// Fractional magnitudes (including half cents) follow the original path.
+function normalizedMagnitude(magnitude: number): number {
+  return magnitude < 1e15 && Number.isInteger(magnitude) ? magnitude : Number(magnitude.toPrecision(15));
+}
+
 /**
- * The largest absolute monetary amount this library computes with, including
- * every total it derives: 999,999,999,999.99.
- *
- * Not an EN 16931 rule — the standard sets no ceiling. It is a representation
- * limit of the number-based API: `round2` re-normalises through 15 significant
- * digits, and 14 digits of cents keeps every amount a digit inside that, where
- * a JS number still holds the cents exactly. Further out a sum would lose cents
- * without saying so, so the arithmetic refuses instead: `computeTotals` and the generators throw `AmountRangeError`,
- * and `validateInput` reports ATW-AMOUNT-OUT-OF-RANGE as a finding.
+ * Adjacent doubles below 2^46 are at most 1/128 apart, so each cent has a
+ * distinct representation. Above it the spacing jumps to 1/64. Stop at the
+ * last cent below that boundary. The integer cents also fit under 2^53.
+ * EN 16931 itself sets no monetary ceiling.
  */
-export const MAX_MONETARY_AMOUNT = 999_999_999_999.99;
-const MAX_CENTS = 99_999_999_999_999n;
+export const MAX_MONETARY_AMOUNT = 70_368_744_177_663.99;
+const MAX_CENTS = (1n << 46n) * 100n - 1n;
+
+// Multiplication by 100 can introduce a half-cent error even when the
+// input came from whole cents. Read the shortest round-tripping decimal.
+function decimalCents(value: number): bigint {
+  const [units, scale] = decimalRatio(value);
+  return roundedRatio(units * 100n, scale);
+}
 
 /** An amount, or a total computed from amounts, is beyond `MAX_MONETARY_AMOUNT`. */
 export class AmountRangeError extends RangeError {
@@ -72,6 +83,7 @@ export class AmountRangeError extends RangeError {
  */
 export function toCents(value: number): bigint {
   if (Math.abs(value) > MAX_MONETARY_AMOUNT) throw new AmountRangeError(value);
+  if (Math.abs(value) >= 1e12) return decimalCents(value);
   return BigInt(Math.round(round2(value) * 100));
 }
 
@@ -92,6 +104,16 @@ function roundedRatio(numerator: bigint, denominator: bigint): bigint {
   const sign = numerator < 0n ? -1n : 1n;
   const n = numerator < 0n ? -numerator : numerator;
   return sign * ((2n * n + denominator) / (2n * denominator));
+}
+
+// Decimal bindings multiply BT-116 and BT-119 before rounding. The
+// percentage divisor cancels the factor of 100 for integer cents.
+// Preserve the stated rate, which can have more than two places.
+export function decimalVat(base: number, rate: number): number {
+  if (!Number.isFinite(base) || !Number.isFinite(rate)) throw new RangeError("Invalid VAT calculation");
+  const [amount, amountScale] = decimalRatio(base);
+  const [percent, rateScale] = decimalRatio(rate);
+  return Number(roundedRatio(amount * percent, amountScale * rateScale)) / 100;
 }
 
 /**
@@ -123,9 +145,10 @@ export function roundTo(value: number, decimals: number): number {
     throw new RangeError(`Cannot round non-finite number: ${value}`);
   }
   if (value === 0) return 0;
+  if (decimals === 2) return round2(value);
   const factor = 10 ** decimals;
   const sign = value < 0 ? -1 : 1;
-  const scaled = Number((Math.abs(value) * factor).toPrecision(15));
+  const scaled = normalizedMagnitude(Math.abs(value) * factor);
   return (sign * Math.round(scaled)) / factor;
 }
 
@@ -195,9 +218,7 @@ export function formatPrice(value: number): string {
   }
   // Suppress noise such as 0.1 + 0.2 without losing a genuine ninth
   // decimal. 10,000,000 × 0.000001234 must still agree with EUR 12.34.
-  const simple = Number(value.toFixed(PRICE_NOISE_PLACES));
-  const price = Math.abs(simple - value) <= Math.abs(value) * Number.EPSILON
-    ? simple : value;
+  const price = removeNoise(value, PRICE_NOISE_PLACES);
   // String gives the shortest round-tripping decimal. With the guard
   // above, only small magnitudes can use scientific notation.
   const [mantissa, exponent] = String(Math.abs(price)).split("e-");
@@ -254,12 +275,47 @@ export function formatQuantity(value: number): string {
         `switches to exponent notation and xs:decimal has no exponent form.`,
     );
   }
-  const rounded = roundTo(value, MAX_QUANTITY_DECIMALS);
-  const fixed = (rounded === 0 ? 0 : rounded).toFixed(MAX_QUANTITY_DECIMALS);
-  const [whole, decimals = ""] = fixed.split(".");
-  const trimmed = decimals.replace(/0+$/, "");
-  const kept = trimmed.length < 4 ? decimals.slice(0, 4) : trimmed;
-  return `${whole}.${kept}`;
+  if (Number.isInteger(value)) return String(value) + ".0000";
+  // Round decimal digits, not a scaled double. At four integer digits
+  // toPrecision(15) can already lose the last supported fractional place.
+  const [units, scale] = decimalRatio(Math.abs(value));
+  const places = MAX_QUANTITY_DECIMALS;
+  const rounded = roundedRatio(units * 10n ** BigInt(places), scale);
+  const digits = String(rounded).padStart(places + 1, "0");
+  const fraction = digits.slice(-places).replace(/0+$/, "").padEnd(4, "0");
+  const sign = value < 0 && rounded !== 0n ? "-" : "";
+  return sign + digits.slice(0, -places) + "." + fraction;
+}
+
+// Generation must preserve the quantity used in line arithmetic. A thirteenth
+// decimal can move the line by cents or turn a tiny price base into zero.
+// Keep the fixed formatter for ordinary values. The decimal writer used for
+// prices expands exponents and retains all digits for finer measurements.
+export function formatInvoiceQuantity(value: number): string {
+  const standard = formatQuantity(value);
+  const exact = removeNoise(value, MAX_QUANTITY_DECIMALS);
+  return Number(standard) === exact ? standard : formatPrice(exact);
+}
+
+// Use the same one-step noise allowance as the XML price writer.
+// In particular, 0.1 + 0.2 writes as 0.3000 in either quantity field.
+function removeNoise(value: number, places: number): number {
+  if (Number.isInteger(value)) return value;
+  const simple = Number(value.toFixed(places));
+  return Math.abs(simple - value) <= Math.abs(value) * Number.EPSILON
+    ? simple : value;
+}
+
+/** Exact ratio of a finite number's shortest round-tripping decimal. */
+function decimalRatio(value: number): [bigint, bigint] {
+  if (Number.isSafeInteger(value)) return [BigInt(value), 1n];
+  const [mantissa, exponent = "0"] = String(value).split("e");
+  const [whole, fraction = ""] = mantissa!.split(".");
+  const units = BigInt(whole! + fraction);
+  const places = fraction.length - Number(exponent);
+  return places < 0
+    ? [units * 10n ** BigInt(-places), 1n]
+    : [units, 10n ** BigInt(places)];
 }
 
 /** Categories whose VAT rate is fixed at zero (BR-AE-05, BR-Z-05, BR-E-05, BR-IC-05, BR-G-05). */
@@ -374,7 +430,26 @@ export function lineNetAmount(line: InvoiceLine): number {
   const gross = (line.quantity * line.unitPrice) / base;
   const allowances = sumLineAllowanceCharges(line.allowances);
   const charges = sumLineAllowanceCharges(line.charges);
-  return fromCents(toCents(round2(gross - allowances + charges)));
+  const net = gross - allowances + charges;
+  // Subtracting almost equal amounts can lose significant digits before
+  // rounding. Near a half cent use the exact decimal inputs, including
+  // signed adjustments, and round only once after crossing zero.
+  const cents = Math.abs(net) * 100;
+  const uncertainty = 64 * Number.EPSILON * 100 *
+    Math.max(1, Math.abs(gross), Math.abs(allowances), Math.abs(charges));
+  if (Math.abs(cents - Math.floor(cents) - 0.5) <= uncertainty &&
+      Number.isFinite(base) && Number.isFinite(line.quantity) &&
+      Number.isFinite(line.unitPrice) && Math.abs(line.unitPrice) < 1e21) {
+    const [q, qScale] = decimalRatio(removeNoise(line.quantity, MAX_QUANTITY_DECIMALS));
+    const [p, pScale] = decimalRatio(removeNoise(line.unitPrice, PRICE_NOISE_PLACES));
+    const [b, bScale] = decimalRatio(removeNoise(base, MAX_QUANTITY_DECIMALS));
+    const denominator = qScale * pScale * b;
+    const numerator = q * p * bScale * 100n + (toCents(charges) - toCents(allowances)) * denominator;
+    return fromCents(denominator < 0n
+      ? roundedRatio(-numerator, -denominator)
+      : roundedRatio(numerator, denominator));
+  }
+  return fromCents(toCents(round2(net)));
 }
 
 /** Σ BT-92 or Σ BT-99 over the document level entries, each rounded first. */
@@ -465,7 +540,7 @@ export function computeTotals(inv: InvoiceInput): InvoiceTotals {
     // The rate is normalised to VAT_RATE_DECIMALS (2), so rate x 100 is an
     // integer and taxable x rate / 100 is one exact ratio over 10,000 (in
     // cents), or over 1,000,000 (in whole units, then back to cents).
-    const rate = BigInt(Math.round((group.rate ?? 0) * 100));
+    const rate = toCents(group.rate ?? 0);
     const taxAmount = fromCents(
       wholeUnits
         ? roundedRatio(group.taxable * rate, 1_000_000n) * 100n

@@ -24,6 +24,8 @@
  * understand produces a wrong invoice, and a wrong invoice is a tax problem.
  */
 
+import { namespaces } from "./schema-data.js";
+
 /** Base class for every failure this reader and the UBL mapper raise. */
 export class ParseError extends Error {
   readonly code: string;
@@ -194,6 +196,9 @@ const declaration = /^xml[ \t\r\n]+version[ \t\r\n]*=[ \t\r\n]*(['"])1\.[01]\1(?
 // eslint-disable-next-line no-control-regex
 const ILLEGAL_XML_CHARS = /[\ud800-\udfff\x00-\x08\x0B\x0C\x0E-\x1F￾￿]/u;
 
+// Reuse the exact constants compared by the readers and document rules.
+// Unknown namespace URIs are preserved, never added to this map.
+const knownNamespaces = new Map(namespaces.map(uri => [uri, uri]));
 const XMLNS_URI = "http://www.w3.org/2000/xmlns/";
 const XML_URI = "http://www.w3.org/XML/1998/namespace";
 
@@ -214,7 +219,9 @@ interface Frame {
    * index is O(1) per element instead of a rescan of every sibling.
    */
   counts?: Map<string, number>;
-  text: string[];
+  prefix?: string;
+  // Keep the first segment on the element. Concatenate split text once.
+  text?: string[];
 }
 
 /** A namespace map with no prototype at all — see {@link Frame.nsMap}. */
@@ -237,6 +244,19 @@ export function parseXml(
   source: string,
   limits: Partial<XmlLimits> = {},
 ): XmlElement {
+  return readTree(source, limits, false);
+}
+
+// Validation holds the tree privately until its single model reader exits.
+// Its consumed/visited flags can live on each node rather than in two
+// temporary WeakSets. Public parseXml trees keep their original shape.
+export function parseValidationXml(source: string, limits: Partial<XmlLimits> = {}): XmlElement {
+  return readTree(source, limits, true);
+}
+
+export const readFlags = Symbol("reader");
+export type ReaderNode = XmlElement & { [readFlags]?: number };
+function readTree(source: string, limits: Partial<XmlLimits>, internal: boolean): XmlElement {
   const lim: XmlLimits = { ...DEFAULT_XML_LIMITS, ...limits };
 
   if (typeof source !== "string") {
@@ -264,7 +284,8 @@ export function parseXml(
   // change the meaning of every entity reference in the body. The check runs on
   // the raw text, so it also fires for a DOCTYPE hidden inside a CDATA section
   // — a false positive we accept, because no invoice needs one.
-  const doctypeAt = source.indexOf("<!DOCTYPE");
+  const declarations = source.includes("<!");
+  const doctypeAt = declarations ? source.indexOf("<!DOCTYPE") : -1;
   if (doctypeAt >= 0) {
     throw new XmlSecurityError(
       "xml_doctype_forbidden",
@@ -275,7 +296,7 @@ export function parseXml(
         "DOCTYPE. Remove the declaration and parse the document again.",
     );
   }
-  const entityAt = source.indexOf("<!ENTITY");
+  const entityAt = declarations ? source.indexOf("<!ENTITY") : -1;
   if (entityAt >= 0) {
     throw new XmlSecurityError(
       "xml_entity_declaration_forbidden",
@@ -290,19 +311,37 @@ export function parseXml(
   // as text before the root element.
   if (source.charCodeAt(0) === 0xfeff) i = 1;
 
+  // The parser never exposes its stack frames. One frame per depth
+  // suffices, provided every field is reset before opening a sibling.
+  const frames: Frame[] = [];
   const stack: Frame[] = [];
+  // Private trees are read-only after parsing. Share empty lists only
+  // inside this call and detach children before the first insertion.
+  // Public parseXml callers always get independent, mutable arrays.
+  const emptyChildren: XmlElement[] = [];
+  const emptyAttrs: XmlAttribute[] = [];
   let root: XmlElement | undefined;
   let elementCount = 0;
+
+  // A fixed vocabulary repeats down each line. Keep bounded, per-parse
+  // resolved names, keyed by the exact namespace scope in which they occur.
+  const names = new Map<string, { scope: Frame["nsMap"]; ns: string; local: string; name: string }>();
 
   // Line and column of an offset. Elements are met in document order, so the
   // scan only ever moves forward and the whole document is walked once: O(n)
   // in total, not O(n) per element. A line ends at LF, CRLF or a lone CR, as
   // XML 1.0 section 2.11 and every editor have it: a file saved with classic
   // Mac line endings is not one long line.
-  // Keep the end of the next line break. A single global matcher avoids
+  // Keep the end of the next line break. A single forward scan avoids
   // rescanning long lines, even when a producer omits line breaks entirely.
   const breaks = /\r\n?|\n/g;
-  let nextLine = breaks.test(source) ? breaks.lastIndex : Infinity;
+  const cr = source.includes("\r");
+  function nextBreak(offset: number): number {
+    if (cr) return breaks.test(source) ? breaks.lastIndex : Infinity;
+    const at = source.indexOf("\n", offset);
+    return at < 0 ? Infinity : at + 1;
+  }
+  let nextLine = nextBreak(0);
   let lineNo = 1;
   let lineStart = i;
 
@@ -326,7 +365,11 @@ export function parseXml(
     return source.slice(start, i);
   };
   const skipSpace = (): void => {
-    while (i < source.length && xmlSpace.test(source[i]!)) i += 1;
+    while (i < source.length) {
+      const code = source.charCodeAt(i);
+      if (code !== 32 && code !== 9 && code !== 10 && code !== 13) break;
+      i++;
+    }
   };
   const decode = (raw: string, where: string): string => {
     const decoded = raw.includes("&") ? decodeEntities(raw, where) : raw;
@@ -339,6 +382,30 @@ export function parseXml(
     }
     return decoded;
   };
+
+  const resolve = (name: string, forAttribute: boolean, nsMap: Frame["nsMap"]): [string, string] => {
+    const colon = name.indexOf(":");
+    if (colon < 0) {
+      // An unprefixed attribute is in no namespace; an unprefixed element is
+      // in the default namespace.
+      return [forAttribute ? "" : (nsMap[""] ?? ""), name];
+    }
+    const prefix = name.slice(0, colon);
+    const local = name.slice(colon + 1);
+    if (prefix === "xmlns") {
+      if (!forAttribute) fail("xml_bad_namespace", "Only namespace declarations can use the xmlns prefix");
+      return [XMLNS_URI, local];
+    }
+    const uri = nsMap[prefix];
+    if (uri === undefined) {
+      fail(
+        "xml_unbound_prefix",
+        `The namespace prefix "${prefix}" is used but never declared`,
+      );
+    }
+    return [uri!, local];
+  };
+
 
   const current = (): Frame | undefined => stack[stack.length - 1];
 
@@ -361,9 +428,14 @@ export function parseXml(
         if (nonSpace.test(raw)) {
           fail("xml_text_outside_root", "Text outside the root element");
         }
+      } else if (!frame.el.text && (frame.el.children.length > 0 ||
+          (source[lt + 1] !== "/" && source[lt + 1] !== "!" && source[lt + 1] !== "?")) &&
+          !nonSpace.test(raw)) {
+        // Leading indentation in containers is discarded by closeFrame.
+        // Keep leaf whitespace and mixed content unchanged.
       } else {
         if (raw.includes("]]>")) fail("xml_bad_text", "Escape the closing CDATA delimiter in ordinary text");
-        frame.text.push(decode(raw, `The content of <${frame.el.qname}>`));
+        appendText(frame, decode(raw, `The content of <${frame.el.qname}>`));
       }
       i = lt;
     }
@@ -424,7 +496,7 @@ export function parseXml(
             "A CDATA section contains a control character that XML 1.0 does not permit.",
           );
         }
-        frame.text.push(raw);
+        appendText(frame, raw);
       }
       i = end + 3;
       continue;
@@ -495,12 +567,18 @@ export function parseXml(
     while (nextLine <= i) {
       lineStart = nextLine;
       lineNo++;
-      nextLine = breaks.test(source) ? breaks.lastIndex : Infinity;
+      nextLine = nextBreak(nextLine);
     }
     const line = lineNo;
     const column = i - lineStart + 1;
     i += 1;
-    const qname = readName();
+    // Most start tags repeat with no attributes. An exact match up to
+    // the next '>' can only equal a previously checked QName if the whole
+    // start tag is that name. Attribute-bearing tags always use readName.
+    const endName = source.indexOf(">", i);
+    const known = endName > i && endName - i <= 128 ? names.get(source.slice(i, endName)) : undefined;
+    let qname = known ? known.name : readName();
+    if (known) i = endName + 1;
 
     elementCount += 1;
     // Defence: element-count cap. A flat document of millions of empty
@@ -514,10 +592,11 @@ export function parseXml(
     }
 
     const parent = current();
-    const rawAttrs: { qname: string; value: string }[] = [];
+    // Known names match a complete start tag with no attributes.
+    const rawAttrs: { qname: string; value: string }[] = known ? emptyAttrs : [];
     let selfClosing = false;
 
-    for (;;) {
+    while (!known) {
       const beforeSpace = i;
       skipSpace();
       if (i >= source.length) fail("xml_unterminated_tag", "Unterminated start tag");
@@ -587,35 +666,19 @@ export function parseXml(
       if (prefix === "xmlns" || a.value === XMLNS_URI || (prefix === "xml") !== (a.value === XML_URI))
         fail("xml_bad_namespace", "The xml and xmlns namespace bindings are reserved");
       if (/[ \r\n\t]/.test(a.value)) fail("xml_bad_namespace", "Namespace names cannot contain spaces");
-      nsMap[prefix] = a.value;
+      nsMap[prefix] = knownNamespaces.get(a.value) ?? a.value;
     }
 
-    const resolve = (name: string, forAttribute: boolean): [string, string] => {
-      const colon = name.indexOf(":");
-      if (colon < 0) {
-        // An unprefixed attribute is in no namespace; an unprefixed element is
-        // in the default namespace.
-        return [forAttribute ? "" : (nsMap[""] ?? ""), name];
-      }
-      const prefix = name.slice(0, colon);
-      const local = name.slice(colon + 1);
-      if (prefix === "xmlns") {
-        if (!forAttribute) fail("xml_bad_namespace", "Only namespace declarations can use the xmlns prefix");
-        return [XMLNS_URI, local];
-      }
-      const uri = nsMap[prefix];
-      if (uri === undefined) {
-        fail(
-          "xml_unbound_prefix",
-          `The namespace prefix "${prefix}" is used but never declared`,
-        );
-      }
-      return [uri!, local];
-    };
-
-    const [ns, local] = resolve(qname, false);
-    const attributes: XmlAttribute[] = rawAttrs.map((a) => {
-      const [ans, alocal] = resolve(a.qname, true);
+    let entry = known ?? names.get(qname);
+    if (entry === undefined || entry.scope !== nsMap) {
+      const [ns, local] = resolve(qname, false, nsMap);
+      entry = { scope: nsMap, ns, local, name: qname };
+      if (names.size < 512) names.set(qname, entry);
+    }
+    const { ns, local } = entry;
+    qname = entry.name;
+    const attributes: XmlAttribute[] = rawAttrs.length === 0 ? (internal ? emptyAttrs : []) : rawAttrs.map((a) => {
+      const [ans, alocal] = resolve(a.qname, true, nsMap);
       return { namespace: ans, local: alocal, qname: a.qname, value: a.value };
     });
 
@@ -658,47 +721,44 @@ export function parseXml(
     // minutes, entirely inside this one line, and no cap bounded it because
     // maxElements is only checked once the element is already being built.
     // A per-frame tally is O(1) and produces byte-identical paths.
+    // Scan at most six children. Build one index for wider containers,
+    // including all earlier children so paths remain stable at the switch.
     let sameName = 0;
     // Only parents with at least two children need a tally.
     if (parent && parent.el.children.length) {
-      const counts = parent.counts ??= new Map([[parent.el.children[0]!.qname, 1]]);
-      sameName = counts.get(qname) ?? 0;
-      counts.set(qname, sameName + 1);
+      const siblings = parent.el.children;
+      if (siblings.length <= 6) {
+        for (const sibling of siblings) if (sibling.qname === qname) sameName++;
+      } else {
+        let counts = parent.counts;
+        if (!counts) {
+          parent.counts = counts = new Map();
+          for (const sibling of siblings) counts.set(sibling.qname, (counts.get(sibling.qname) ?? 0) + 1);
+        }
+        sameName = counts.get(qname) ?? 0;
+        counts.set(qname, sameName + 1);
+      }
     }
     const step = sameName > 0 ? `${qname}[${sameName + 1}]` : qname;
-    const path = parent ? `${parent.el.path}/${step}` : `/${qname}`;
+    const path = parent ? (parent.prefix ??= parent.el.path + "/") + step : `/${qname}`;
 
-    const el: XmlElement = {
-      namespace: ns,
-      local,
-      qname,
-      path,
-      line,
-      column,
-      attributes,
-      children: [],
-      text: "",
-    };
+    const el: ReaderNode = internal
+      ? { namespace: ns, local, qname, path, line, column, attributes, children: emptyChildren, text: "", [readFlags]: 0 }
+      : { namespace: ns, local, qname, path, line, column, attributes, children: [], text: "" };
 
     if (parent) {
-      parent.el.children.push(el);
+      if (parent.el.children === emptyChildren) parent.el.children = [el];
+      else parent.el.children.push(el);
     } else if (root) {
       fail("xml_multiple_roots", "A document may have only one root element");
     } else {
       root = el;
     }
 
-    if (selfClosing) {
-      continue;
-    }
-
-    const frame: Frame = { el, nsMap, text: [] };
-    stack.push(frame);
-
     // Defence: nesting depth cap. Without it, a few kilobytes of open tags
     // build a tree hundreds of thousands of levels deep and any recursive
     // consumer of it overflows the stack.
-    if (stack.length > lim.maxDepth) {
+    if (stack.length + 1 > lim.maxDepth) {
       throw new XmlSecurityError(
         "xml_too_deep",
         `The document nests more than ${lim.maxDepth} elements deep. A UBL invoice ` +
@@ -706,6 +766,18 @@ export function parseXml(
           `hostile. Raise the maxDepth option only if you know why it is that deep.`,
       );
     }
+
+    if (selfClosing) {
+      continue;
+    }
+
+    const frame = frames[stack.length] ??= { el, nsMap };
+    frame.el = el;
+    frame.nsMap = nsMap;
+    frame.counts = undefined;
+    frame.text = undefined;
+    frame.prefix = undefined;
+    stack.push(frame);
   }
 
   if (stack.length > 0) {
@@ -723,8 +795,13 @@ export function parseXml(
   return root;
 }
 
+function appendText(frame: Frame, value: string): void {
+  if (!frame.el.text) frame.el.text = value;
+  else (frame.text ??= [frame.el.text]).push(value);
+}
+
 function closeFrame(frame: Frame): void {
-  const text = frame.text.join("");
+  const text = frame.text ? frame.text.join("") : frame.el.text;
   if (frame.el.children.length > 0) {
     if (nonSpace.test(text)) {
       throw new XmlSyntaxError(
@@ -844,7 +921,7 @@ export function firstChild(
   namespace: string,
   local: string,
 ): XmlElement | undefined {
-  return el.children.find((c) => c.local === local && c.namespace === namespace);
+  for (const c of el.children) if (c.local === local && c.namespace === namespace) return c;
 }
 
 /** Every child element with this namespace and local name, in document order. */
@@ -853,5 +930,7 @@ export function childrenNamed(
   namespace: string,
   local: string,
 ): XmlElement[] {
-  return el.children.filter((c) => c.local === local && c.namespace === namespace);
+  const result: XmlElement[] = [];
+  for (const c of el.children) if (c.local === local && c.namespace === namespace) result.push(c);
+  return result;
 }

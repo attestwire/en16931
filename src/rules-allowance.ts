@@ -118,8 +118,10 @@ const lineAllowanceCharges = (
   inv: InvoiceInput,
 ): TaggedLineAllowanceCharge[] => {
   const out: TaggedLineAllowanceCharge[] = [];
-  for (const [lineIndex, line] of linesOf(inv).entries()) {
-    if (!line) continue;
+  const lines = linesOf(inv);
+  for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
+    const line = lines[lineIndex];
+    if (!line || (line.allowances == null && line.charges == null)) continue;
     const allowances = line.allowances ?? [];
     const push = (
       entries: LineAllowanceCharge[] | undefined,

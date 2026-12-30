@@ -1,3 +1,5 @@
+import { wideEstimate } from "./exact-receiver.js";
+import { exactDocument, type ExactTotals } from "./exact-document.js";
 import { withholdAmounts } from "./amount-correction.js";
 /**
  * `validate` — a file in, findings out.
@@ -33,6 +35,7 @@ import {
   type FacturXExtraction,
   type PdfLimits,
 } from "./facturx-pdf.js";
+import { sumAmounts, MAX_MONETARY_AMOUNT } from "./totals.js";
 import { CUSTOMIZATION_IDS } from "./generate.js";
 import { CII_NAMESPACES } from "./generate-cii.js";
 import { locateAmount, locateFinding } from "./locate.js";
@@ -43,7 +46,7 @@ import { isIsoDate } from "./rule-kit.js";
 import { runDocumentRules } from "./rules.js";
 import type { BusinessTerm, InvoiceInput, Profile, TeachingError } from "./types.js";
 import { decodeXml, type UndecodableXml } from "./xml-decode.js";
-import { attr, childrenNamed, parseXml, type XmlElement, type XmlLimits } from "./xml-parse.js";
+import { attr, childrenNamed, parseValidationXml, type XmlElement, type XmlLimits } from "./xml-parse.js";
 
 import { localizeFinding } from "./localize.js";
 export interface ValidateOptions {
@@ -74,6 +77,8 @@ export interface ValidateOptions {
 export type DocumentFinding = Omit<TeachingError, "field" | "docsUrl"> & {
   field: BusinessTerm | BusinessTerm[] | "document";
   docsUrl?: string;
+  /** Compatibility estimate only. Do not suggest changing correct amounts. */
+  receiverPrecision?: boolean;
 };
 
 export interface DocumentValidation {
@@ -95,7 +100,12 @@ export interface DocumentValidation {
   errors: DocumentFinding[];
   warnings: DocumentFinding[];
   information: DocumentFinding[];
-  /** The invoice as read, ready for `generateCii` or `generateXRechnungUBL`. */
+  /** Decimal strings from the XML when its amounts exceed the numeric model.
+   * Always check valid before relying on the document's declared values. */
+  exactTotals?: ExactTotals;
+  /** BT-3 when the number-based invoice cannot be returned safely. */
+  invoiceTypeCode?: string;
+  /** The invoice as read. Null if unreadable or unsafe to regenerate from numbers. */
   invoice: InvoiceInput | null;
   /** Elements the reader did not map, and which no rule therefore saw. */
   unmapped: UnmappedElement[];
@@ -225,7 +235,7 @@ export function validate(
   let syntax: "ubl" | "cii";
   let parsed: ParsedInvoice;
   try {
-    root = parseXml(xml, options.limits);
+    root = parseValidationXml(xml, options.limits);
     syntax = root.namespace === CII_NAMESPACES.rsm && root.local === "CrossIndustryInvoice" ? "cii" : "ubl";
     parsed = syntax === "cii" ? parseCiiTree(root) : parseUblTree(root);
   } catch (err) {
@@ -244,7 +254,16 @@ export function validate(
   }
 
   const invoice = options.profile ? { ...parsed.invoice, profile: options.profile } : parsed.invoice;
-  const findings: DocumentFinding[] = runDocumentRules(invoice, { root, customizationId: parsed.customizationId?.trim(), profileId: parsed.profileId }).map((f) => {
+  const rules = runDocumentRules(invoice, { root, customizationId: parsed.customizationId?.trim(), profileId: parsed.profileId });
+  const wide = rules.some(f => f.rule === "ATW-AMOUNT-OUT-OF-RANGE" || f.rule === "ATW-NUMBER-TOO-LARGE");
+  const exact = wide ? exactDocument(root, invoice) : undefined;
+  // A successful source check replaces only the number-model limitations.
+  // Quantity, percentage and other independent errors remain authoritative.
+  const checked = exact ? rules.filter(f => f.rule !== "ATW-AMOUNT-OUT-OF-RANGE" &&
+    f.rule !== "ATW-NUMBER-TOO-LARGE" && f.rule !== "PEPPOL-EN16931-R120")
+    .concat(exact.findings.filter(f => f.rule !== "PEPPOL-EN16931-R040" ||
+      !rules.some(old => old.rule === f.rule))) : rules;
+  const findings: DocumentFinding[] = checked.map((f) => {
     const sourcePosition = f.location;
     const { location, xpath } = sourcePosition
       ? { location: sourcePosition, xpath: sourcePosition.exact ? sourcePosition.path : f.xpath }
@@ -254,6 +273,18 @@ export function validate(
     else out.xpath = xpath;
     return out;
   });
+
+  // A USD deposit on a EUR invoice can produce an arithmetically correct
+  // number with a misleading currency label. Cover both arithmetic paths.
+  if (findings.some(f => f.rule === "ATW-CURRENCY-MISMATCH")) {
+    for (const finding of findings) {
+      if (!/^BR-CO-1[0-7]$|^BR-[A-Z]+-0[89]$|^PEPPOL-EN16931-R(040|120)$/.test(finding.rule)) continue;
+      finding.message = "The figures for " + finding.field + " do not reconcile. The invoice also has a currency conflict, so the difference may be misleading.";
+      finding.fix = "Confirm the agreed currency and any conversion in the original records. Export the invoice again and recheck the totals before changing any payment.";
+      delete finding.example;
+      delete finding.correction;
+    }
+  }
 
   // Check the source before flattening repeated XML fields loses information.
   // Use BT-24, not the caller override or inferred profile. Other Peppol
@@ -306,7 +337,7 @@ export function validate(
 
   const verdicts = options.mode === undefined ? undefined : assess(
     findings, options.mode, root, invoice, syntax,
-    container === null && invoice.profile === parsed.invoice.profile,
+    container === null && invoice.profile === parsed.invoice.profile, exact,
   );
   return {
     ...(verdicts ? { verdicts } : {}),
@@ -317,7 +348,9 @@ export function validate(
     errors: findings.filter((f) => f.severity === "fatal"),
     warnings: findings.filter((f) => f.severity === "warning"),
     information: findings.filter((f) => f.severity === "information"),
-    invoice,
+    invoice: wide ? null : invoice,
+    ...(wide ? {invoiceTypeCode: invoice.invoiceTypeCode} : {}),
+    ...(exact ? {exactTotals: exact.exactTotals} : {}),
     unmapped: parsed.unmapped,
     customizationId: parsed.customizationId,
     profileId: parsed.profileId,
@@ -396,8 +429,29 @@ function kositScenario(root: XmlElement, syntax: "cii" | "ubl") {
   if (scenarios.has(xr)) return "base";
 }
 
+// In CII BR-CO-10 this KoSIT configuration sums untyped line values as
+// doubles before casting to decimal. Keep that estimate out of corrections.
+function ciiSumDifference(invoice: InvoiceInput) {
+  const lines = invoice.declaredTotals?.lineNetAmounts;
+  const stated = invoice.declaredTotals?.lineExtensionAmount;
+  if (!lines || lines.length < 2 || typeof stated !== "number" ||
+      lines.length !== invoice.lines.length || Number(stated.toFixed(2)) !== stated) return;
+  let approximate = 0;
+  for (const n of lines) {
+    if (typeof n !== "number" || !Number.isFinite(n) || Math.abs(n) > MAX_MONETARY_AMOUNT || Number(n.toFixed(2)) !== n) return;
+    approximate += n;
+  }
+  // XPath round breaks exact half-cent ties toward positive infinity.
+  const rounded = approximate < 0 && Math.abs(approximate) % 0.25 === 0.125
+    ? Math.round(approximate * 100) / 100 : Number(approximate.toFixed(2));
+  let exact: number;
+  try { exact = sumAmounts(lines as number[]); } catch { return; }
+  if (exact === rounded || (stated !== rounded && stated !== exact)) return;
+  return { exact, stated, rounded };
+}
+
 function assess(findings: DocumentFinding[], mode: "strict" | "kosit", root: XmlElement,
-  invoice: InvoiceInput, syntax: "cii" | "ubl", declared: boolean): NonNullable<DocumentValidation["verdicts"]> {
+  invoice: InvoiceInput, syntax: "cii" | "ubl", declared: boolean, exact: ReturnType<typeof exactDocument>): NonNullable<DocumentValidation["verdicts"]> {
   const strictValid = !findings.some(f => f.severity === "fatal");
   const configuration = "KoSIT 1.6.3 / XRechnung 3.0.2";
   const scenario = declared && invoice.profile === "xrechnung-" + syntax ? kositScenario(root, syntax) : undefined;
@@ -412,6 +466,9 @@ function assess(findings: DocumentFinding[], mode: "strict" | "kosit", root: Xml
     return { mode: "strict", configuration, strictValid, kositAccepted: null,
       explanation: "Only standalone XRechnung 3.0 UBL or CII XML supports this estimate. Strict validation applies." };
 
+  const difference = !exact && syntax === "cii" &&
+    !findings.some(f => f.severity === "fatal" && (f.rule === "BR-DEC-23" || f.rule === "BR-DEC-09"))
+    ? ciiSumDifference(invoice) : undefined;
   const reasons = new Set<string>();
   let kositAccepted = true;
   let blockingDate = "";
@@ -471,6 +528,10 @@ function assess(findings: DocumentFinding[], mode: "strict" | "kosit", root: Xml
       missingBreakdown = "The standard-rate VAT breakdown is missing. KoSIT can count two standard-rated lines and overlook the missing group. Both Attestwire modes still require it, even when the total is zero.";
       f.message = missingBreakdown;
     }
+    if (difference && f.rule === "BR-CO-10" && difference.stated === difference.rounded) {
+      reasons.add("KoSIT may accept this CII line total because it loses precision when adding large amounts. Both Attestwire modes still require the exact sum of " + difference.exact.toFixed(2) + ".");
+      continue;
+    }
     if (!reason) { kositAccepted = false; continue; }
     if (reasons.size < 5) reasons.add(reason);
     if (f.message !== reason) f.message = reason + " " + f.message;
@@ -479,6 +540,27 @@ function assess(findings: DocumentFinding[], mode: "strict" | "kosit", root: Xml
   if (missingBreakdown) reasons.add(missingBreakdown);
   if (blockingDate) reasons.add(blockingDate);
   else if (!missingBreakdown && reasons.size && !kositAccepted) reasons.add("Other errors still block acceptance.");
+  if (difference && difference.stated === difference.exact) {
+    const message = "The lines add up to " + difference.exact.toFixed(2) +
+      ". KoSIT may reject this CII invoice because its calculation rounds the sum to " + difference.rounded.toFixed(2) + ".";
+    const fix = "Keep the exact total. Ask the receiver to check BR-CO-10 before sending.";
+    reasons.add(message + " " + fix);
+    kositAccepted = false;
+    findings.push({rule:"BR-CO-10", field:"BT-106", receiverPrecision:true, severity:mode === "kosit" ? "fatal" : "warning", message, fix});
+  }
+  // Never use a receiver's floating-point behaviour to waive an actual
+  // decimal inconsistency or to generate altered cents.
+  if (exact && kositAccepted) {
+    const likely = wideEstimate(exact.linesForEstimate, exact.taxesForEstimate, exact.allowancesForEstimate,
+      exact.chargesForEstimate, exact.exactTotals, syntax === "cii");
+    if (likely.length) {
+      kositAccepted = false;
+      const message = "The amounts pass the decimal checks. KoSIT may lose precision when checking large values and reject this invoice.";
+      const fix = "Keep the exact amounts. Ask the receiver to check " + likely.map(f => f.rule).join(", ") + " before sending.";
+      reasons.add(message + " " + fix);
+      for (const f of likely) findings.push({...f,receiverPrecision:true,severity:mode==="kosit"?"fatal":"warning",message,fix});
+    }
+  }
   return { mode, strictValid, kositAccepted, configuration,
     explanation: reasons.size ? [...reasons].join(" ") : "The strict verdict and the KoSIT estimate agree." };
 }

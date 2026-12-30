@@ -10,6 +10,7 @@ exports[`the rule set as a whole > keeps every rule at its reviewed severity 1`]
   "ATW-CREDIT-NOTE-NO-PRECEDING-INVOICE": "information",
   "ATW-CREDIT-NOTE-PROJECT-REFERENCE-UNBOUND": "warning",
   "ATW-DATE-NOT-A-CALENDAR-DATE": "fatal",
+  "ATW-DE-VAT-RATE": "warning",
   "ATW-DECLARED-TOTAL-NOT-A-NUMBER": "fatal",
   "ATW-DECLARED-TOTAL-NOT-FINITE": "fatal",
   "ATW-DUPLICATE-VAT-CURRENCY": "fatal",

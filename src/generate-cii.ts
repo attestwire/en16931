@@ -4,7 +4,7 @@ import {
   effectiveRate,
   formatAmount,
   formatNumber,
-  formatQuantity,
+  formatInvoiceQuantity,
   formatPrice,
   formatPriceDiscount,
 } from "./totals.js";
@@ -486,7 +486,7 @@ export function generateCii(
               el("ram:ChargeAmount", formatPrice(line.grossUnitPrice)),
               line.baseQuantity === undefined
                 ? null
-                : el("ram:BasisQuantity", formatQuantity(line.baseQuantity), {
+                : el("ram:BasisQuantity", formatInvoiceQuantity(line.baseQuantity), {
                     unitCode: line.unitCode,
                   }),
               groupAlways("ram:AppliedTradeAllowanceCharge", [
@@ -503,13 +503,13 @@ export function generateCii(
           el("ram:ChargeAmount", formatPrice(line.unitPrice)),
           line.baseQuantity === undefined
             ? null
-            : el("ram:BasisQuantity", formatQuantity(line.baseQuantity), {
+            : el("ram:BasisQuantity", formatInvoiceQuantity(line.baseQuantity), {
                 unitCode: line.unitCode,
               }),
         ]),
       ]),
       groupAlways("ram:SpecifiedLineTradeDelivery", [
-        el("ram:BilledQuantity", formatQuantity(line.quantity), {
+        el("ram:BilledQuantity", formatInvoiceQuantity(line.quantity), {
           unitCode: line.unitCode,
         }),
       ]),

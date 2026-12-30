@@ -5,6 +5,12 @@ All notable changes to `@attestwire/en16931`.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.28.0] — 2026-12-30
+
+- **Check for unexpected charges before paying.** Review possible duplicate charges and discounts, reversed VAT, unusual rounding, early due dates, prepayments, currencies and German VAT rates. These warnings leave the compliance verdict unchanged.
+- Compare a type 380 invoice with approved order quantities, net prices, previous prices or trusted IBANs using `compareFinancialRecords` or `en16931 --check-records invoice.xml records.json`. Keep both files on your computer. A match cannot authorize payment.
+- Preserve cents in large XML amounts and check decimal arithmetic more precisely. Recheck your examples before upgrading. Rounding and precision fixes can change verdicts.
+
 ## [1.27.0] — 2026-12-30
 
 - **Check the invoice total against the order before sending.** Use `compareSourceFacts` with `orderTotal` for the gross price and `amountDue` for the balance after deposits and rounding. Both checks stay on your device.

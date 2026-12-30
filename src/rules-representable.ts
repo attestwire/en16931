@@ -275,12 +275,19 @@ function walk(value: unknown, path: (string | number)[], out: TeachingError[], s
   if (seen.has(value)) return;
   seen.add(value);
   if (Array.isArray(value)) {
-    value.forEach((item, i) => walk(item, [...path, i], out, seen));
+    // Findings store formatted strings, never the mutable traversal path.
+    value.forEach((item, i) => {
+      path.push(i);
+      walk(item, path, out, seen);
+      path.pop();
+    });
     return;
   }
   for (const [k, item] of Object.entries(value)) {
     if (path.length === 1 && path[0] === "declaredTotals" && SKIPPED_DECLARED.has(k)) continue;
-    walk(item, [...path, k], out, seen);
+    path.push(k);
+    walk(item, path, out, seen);
+    path.pop();
   }
 }
 

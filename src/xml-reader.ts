@@ -12,7 +12,7 @@
  * package and the only place the security limits live.
  */
 
-import { childrenNamed, firstChild, type XmlElement } from "./xml-parse.js";
+import { childrenNamed, firstChild, type XmlElement, type ReaderNode, readFlags } from "./xml-parse.js";
 
 /** Strip XML S at the edges only. JS trim() also hides invalid NBSPs. */
 export function trimXmlSpace(value: string): string {
@@ -147,10 +147,22 @@ export function decimalRejectionReason(raw: string): string {
 export const VALUE_LEFT_OUT =
   "The value was left out of the invoice rather than guessed at.";
 
+class ReadMarks {
+  private readonly fallback = new WeakSet<XmlElement>();
+  constructor(private readonly flag: number) {}
+  add(el: ReaderNode): void {
+    if (el[readFlags] === undefined) this.fallback.add(el);
+    else el[readFlags] |= this.flag;
+  }
+  has(el: ReaderNode): boolean {
+    return el[readFlags] === undefined ? this.fallback.has(el) : !!(el[readFlags] & this.flag);
+  }
+}
+
 export class TreeReader {
   readonly unmapped: UnmappedElement[] = [];
-  private readonly consumed = new WeakSet<XmlElement>();
-  private readonly visited = new WeakSet<XmlElement>();
+  private readonly consumed = new ReadMarks(1);
+  private readonly visited = new ReadMarks(2);
 
   /** Mark a container as walked into; its leftover children get reported. */
   enter<T extends XmlElement | undefined>(el: T): T {

@@ -274,3 +274,6 @@ export {compareInvoices, createInvoiceTracker, type InvoiceComparison, type Trac
 export {reviewDraft, createValidator, createValidationSession, type SessionCheck, type SessionReport} from "./corrections.js";
 export {compareSourceFacts, type SourceFacts, type SourceComparison} from "./source-facts.js";
 export { localizeFinding, FINDING_LANGUAGES, type FindingLanguage } from "./localize.js";
+
+export { compareFinancialRecords } from "./financial-comparison.js";
+export type { FinancialRecords, FinancialPrice, FinancialCheck, FinancialComparison } from "./financial-comparison.js";

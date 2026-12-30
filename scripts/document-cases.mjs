@@ -25,6 +25,14 @@ const dutch = domestic.replace(">DE<", ">NL<");
 const twoIds = ["A","B"].map(id => `<cac:PartyIdentification><cbc:ID>${id}</cbc:ID></cac:PartyIdentification>`).join("");
 const dutchBoth = dutch.replaceAll(">DE<", ">NL<");
 const documentCases = [
+  ubl.replace('2026-09-08', '2026-08-01'),
+  ubl.replaceAll('>19.00<', '>20.00<'),
+  ubl.replace('<cbc:PayableAmount currencyID="EUR">1891.79', '<cbc:PrepaidAmount currencyID="EUR">-1.00</cbc:PrepaidAmount><cbc:PayableRoundingAmount currencyID="EUR">100.00</cbc:PayableRoundingAmount><cbc:PayableAmount currencyID="EUR">1992.79'),
+  xmlFixture("ubl-discount").replace(/<cac:AllowanceCharge>\s*<cbc:ChargeIndicator>true[\s\S]*?<\/cac:AllowanceCharge>/, "$&$&"),
+  ubl.replace(">285.00<", ">-285.00<").replace(">291.99<", ">-278.01<").replaceAll(">1891.79<", ">1321.79<"),
+  ubl.replace('<cbc:PayableAmount currencyID="EUR">1891.79', '<cbc:PrepaidAmount currencyID="EUR">2000.00</cbc:PrepaidAmount><cbc:PayableAmount currencyID="EUR">-108.21'),
+  ubl.replace('<cbc:PayableAmount currencyID="EUR">', '<cbc:PayableAmount currencyID="USD">'),
+  xmlFixture("ubl-discount").replace(/<cac:AllowanceCharge>[\s\S]*?<\/cac:AllowanceCharge>/, "$&$&"),
   xmlFixture("ubl-credit-note").replace("urn:xeinkauf.de:kosit:xrechnung_3.0", "urn:fdc:peppol.eu:2017:poacc:billing:3.0")
     .replace(">DE<", ">NL<").replace(/<cac:BillingReference>[\s\S]*?<\/cac:BillingReference>/, ""),
   dutch.replace(/<cbc:StreetName>[^<]*<\/cbc:StreetName>/, ""),

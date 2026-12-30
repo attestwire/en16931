@@ -707,14 +707,16 @@ export function sourceRules(inv: InvoiceInput, root: Node, xr: boolean, fail: Fa
     // R130 compares each gross and net price unit with the quantity
     // billed on that same line, independently of code-list membership.
     if (cii && ns === ram && local === "IncludedSupplyChainTradeLineItem") {
-      const units = new Set(childrenNamed(node, ram, "SpecifiedLineTradeDelivery")
-        .flatMap(d => childrenNamed(d, ram, "BilledQuantity").map(q => attr(q, "unitCode"))));
+      let units: Set<string | undefined> | undefined;
       for (const agreement of childrenNamed(node, ram, "SpecifiedLineTradeAgreement")) {
         for (const price of agreement.children) {
           if (price.namespace !== ram || (price.local !== "NetPriceProductTradePrice" && price.local !== "GrossPriceProductTradePrice")) continue;
           for (const basis of childrenNamed(price, ram, "BasisQuantity")) {
             const unit = attr(basis, "unitCode");
-            if (unit !== undefined && !units.has(unit))
+            if (unit === undefined) continue;
+            units ??= new Set(childrenNamed(node, ram, "SpecifiedLineTradeDelivery")
+              .flatMap(d => childrenNamed(d, ram, "BilledQuantity").map(q => attr(q, "unitCode"))));
+            if (!units.has(unit))
               fail("PEPPOL-EN16931-R130", "BT-150",
                 `The price unit on XML line ${basis.line} does not match the billed quantity unit.`,
                 "Check the price and billed quantity on this line. Use the same unitCode on BasisQuantity and BilledQuantity.", basis);

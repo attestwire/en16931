@@ -185,8 +185,8 @@ export const decimalRules: RuleFn[] = [
       rule: "ATW-AMOUNT-OUT-OF-RANGE",
       field: ["BT-131", "BT-115"],
       severity: "fatal",
-      message: `An amount on this invoice, or a total computed from its amounts, is ${String(outcome.error.amount)}, beyond the ${max} this library can compute with exactly. This is not a rule of the regulation — EN 16931 sets no maximum — but past that size a JavaScript number cannot hold every cent, so the totals would be silently wrong. The usual cause is not a genuinely huge invoice but a unit slip: a price in cents where euros were meant, a quantity multiplied twice, or an amount parsed from a string with its decimal separator dropped.`,
-      fix: `Check the line quantities (BT-129), prices (BT-146) and allowance or charge amounts for a value in the wrong unit. If the invoice really is this large, split it: no single amount or total may exceed ${max} in absolute value.`,
+      message: `An amount or calculated total is ${String(outcome.error.amount)}. This tool supports amounts up to ${max} in either direction. Above that limit, JavaScript numbers can lose cents.`,
+      fix: `Check the units for quantities, prices, discounts and charges. For example, your export may show cents instead of euros. If the amount is correct, use a tool that supports larger decimal amounts.`,
       example: `"lines": [{ "quantity": 3, "unitPrice": 1250.00 }]`,
       docsUrl: LIMITS_DOCS,
     });

@@ -114,7 +114,7 @@ export function runInvoiceRegression(
     if (expect.errors !== undefined) checkRules(expect.errors);
     if (expect.warnings !== undefined) checkRules(expect.warnings);
     const result = validate(document, options.validation);
-    const readable = result.invoice !== null;
+    const readable = result.syntax !== null;
     const errors = result.errors.map((e) => e.rule).sort();
     const warnings = result.warnings.map((e) => e.rule).sort();
     const entry = { id, readable, valid: result.valid, errors, warnings };

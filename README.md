@@ -1,6 +1,6 @@
 # @attestwire/en16931
 
-> **Security update for file imports.** A specially crafted XML file can stall invoice checks in versions 0.10.0 through 1.23.2. Run `npm install @attestwire/en16931@1.27.0`, rebuild and restart your app. Run `npm ls @attestwire/en16931` to check for older copies.
+> **Security update for file imports.** A specially crafted XML file can stall invoice checks in versions 0.10.0 through 1.23.2. Run `npm install @attestwire/en16931@1.28.0`, rebuild and restart your app. Run `npm ls @attestwire/en16931` to check for older copies.
 
 **Catch errors before you send an invoice.** Attestwire checks for missing details, incorrect totals and formatting errors. See which rule failed and what to fix in your billing software.
 
@@ -42,7 +42,7 @@ const report = validate(readFileSync('invoice.xml'), { locale: 'fr' });
 for (const issue of report.errors) console.log(issue.rule, issue.message, issue.fix);
 ```
 
-Each of the 461 catalog rules has guidance in all 24 official EU languages. Choose a code from `bg cs da de el en es et fi fr ga hr hu it lt lv mt nl pl pt ro sk sl sv`. Read `issue.original` for the English details of a translated finding. To switch from French to German without checking again, pass the finding to `localizeFinding(issue, 'de')`. You also get guidance for 12 file and profile issues. The English detail explains the exact cause. Language never changes the verdict. These checks run locally.
+Each of the 470 catalog rules has guidance in all 24 official EU languages. Choose a code from `bg cs da de el en es et fi fr ga hr hu it lt lv mt nl pl pt ro sk sl sv`. Read `issue.original` for the English details of a translated finding. To switch from French to German without checking again, pass the finding to `localizeFinding(issue, 'de')`. You also get guidance for 12 file and profile issues. The English detail explains the exact cause. Language never changes the verdict. These checks run locally.
 
 For hosted checks, `POST /v1/validate` uses the first supported language at the highest priority in `Accept-Language`. Add `?locale=en` to force English. Hosted checks send the invoice to Attestwire and use your usual allowance.
 
@@ -141,7 +141,7 @@ The included file `facts.json` shows both parts of the sample ID. The scheme ide
 ```
 
 ```sh
-npx -y @attestwire/en16931@1.27.0 --review --facts facts.json wrong.xml
+npx -y @attestwire/en16931@1.28.0 --review --facts facts.json wrong.xml
 ```
 
 Expect **HOLD** and `buyerEndpoint mismatch`, even though the format passed. Exit code 1 is expected for both **HOLD** examples. Try the same command with `missing.xml` for **HOLD** and `buyerEndpoint missing`, then `corrected.xml` for **REVIEW** and `buyerEndpoint match`. A match confirms only that the details agree. It cannot confirm who controls the address, delivery or acceptance.
@@ -206,7 +206,7 @@ console.log(comparison.checks.buyerReference)
 To check these facts during draft review, use `reviewDraft(xml, { facts: { buyerReference: verifiedReference } })`. Supply XML text and verified facts only. Pass `buyerReference`, `orderReference`, `paymentReference` and `sellerTelephone` as strings. For a credit against one invoice, set `precedingInvoiceReference` to the original invoice number from your ledger. Use a string to keep any leading zeros. If the draft cites several invoices, review them separately. Use verified `deliveryDate` and `dueDate` values in YYYY-MM-DD format. For `buyerEndpoint`, supply an object with `schemeId` and `value`. For a second VAT currency, pass `accountingVat` with `currency` and `amount` as strings from the approved conversion voucher. A match covers only those fields. If `compareSourceFacts` returns `matches: false`, pause even when validation passes. Verify the discrepancy with the source owner and recheck the export. Confirm disputed amounts with the source records before sending. The result omits the values and cannot confirm acceptance.
 
 
-**Check a correction in one command.** With Node.js 22, run `npx -y @attestwire/mcp@1.8.2 --check original.xml corrected.xml` in the folder with your exports. Read `nextAction` for the next fix and `comparison.warnings` for resolved, remaining and new warnings. The install contacts npm. The checker keeps your files local. Use neutral filenames because shell history and npm logs can retain arguments. [Automate the next check](#check-each-export-automatically).
+**Check a correction in one command.** With Node.js 22, run `npx -y @attestwire/mcp@1.9.0 --check original.xml corrected.xml` in the folder with your exports. Read `nextAction` for the next fix and `comparison.warnings` for resolved, remaining and new warnings. The install contacts npm. The checker keeps your files local. Use neutral filenames because shell history and npm logs can retain arguments. [Automate the next check](#check-each-export-automatically).
 
 **Working with an AI assistant?** Ask it to explain a rule for free, without sharing an invoice. [Connect Attestwire MCP](https://www.npmjs.com/package/@attestwire/mcp) and try “Explain BR-DE-15 and tell me what to ask the buyer for.” Already have an API key? [Check your setup and allowance](#check-your-setup-and-allowance) without using a document.
 
@@ -290,7 +290,7 @@ The report counts each invoice once. `corrected` counts invoices with earlier bl
 
 ## Check each export automatically
 
-If a buyer returns an invoice, verify your edit before you resend it. Run `npm install @attestwire/en16931@1.27.0` and call the same session for each XML export in order.
+If a buyer returns an invoice, verify your edit before you resend it. Run `npm install @attestwire/en16931@1.28.0` and call the same session for each XML export in order.
 
 ```js
 import { readFileSync } from 'node:fs'
@@ -341,7 +341,7 @@ monitor.track(correctedXml)
 console.table(monitor.report().rules)
 ```
 
-The monitor keeps identifiers, party details, revision fingerprints and counts in memory for up to 250 invoices. Call `clear()` when you finish. Restarting loses the history. For a short-lived agent, compare both exports in one run or replay your own records. For MCP, use `npx -y @attestwire/mcp@1.8.2 --local` and check the server name is `attestwire-local`. Your model or client may still store or send inputs.
+The monitor keeps identifiers, party details, revision fingerprints and counts in memory for up to 250 invoices. Call `clear()` when you finish. Restarting loses the history. For a short-lived agent, compare both exports in one run or replay your own records. For MCP, use `npx -y @attestwire/mcp@1.9.0 --local` and check the server name is `attestwire-local`. Your model or client may still store or send inputs.
 
 **Did the buyer agree?** Follow the [event handler guide](https://github.com/attestwire/en16931/blob/main/adapters/OUTCOMES.md) for Peppol, Stripe, WooCommerce and Shopify. After your server authenticates a live event and matches the sender, account and exact revision, call `monitor.record(correctedXml, source, event, { verified: true, live: true, revisionMatched: true, expectedId })`. Include the topic where required. Use your own records for these checks. Skip uncertain matches. Only explicit Peppol acceptance or rejection counts toward buyer results for corrected invoices. Paid orders are a separate signal. Missing replies stay unknown. Repeated signals for the same provider ID can be suppressed across revisions.
 
@@ -828,7 +828,7 @@ Use a clean checkout of this release with Node.js 22, npm, Python 3 and curl. Ru
 
 Invoices and credit notes in all of them. 427 rule IDs from the standards (EN 16931
 core, the XRechnung CIUS and Peppol BIS 3.0, including every `BR-CL-*` code list
-in full), plus 34 findings of the library's own (the `ATW-` ids): input the XML
+in full), plus 43 findings of the library's own (the `ATW-` ids): input the XML
 could not carry faithfully, what a UBL credit note cannot hold, the business
 facts it turns into codes, and a Leitweg-ID, IBAN, BIC, SIREN or SIRET with the
 wrong form or check digits ([Identifier checks](#identifier-checks)). Totals are
@@ -1232,8 +1232,10 @@ for (const e of result.errors) console.log(`line ${e.location?.line}`, e.rule, e
 
 `validate` never throws for anything about the file. A ZIP, an HTML login page
 or a PDF with no invoice inside comes back as one fatal `AW-` finding naming what
-it is, with the reader's own exception in `result.error`. `result.invoice` is the
-invoice as read, ready for either generator.
+it is, with the reader's own exception in `result.error`. Check `result.valid` for
+the verdict. Before generating another file, also check that `result.invoice`
+is available. For amounts outside the numeric model, keep the original XML.
+See [Rounding](#rounding) for how to read the totals without losing cents.
 
 Decoding is strict. Bytes that are not valid in the encoding a file declares
 are a finding, never a replacement character, and so is a file converted to
@@ -1937,19 +1939,105 @@ Each generator throws instead of returning XML in two cases. Every error extends
 Both generators now throw on the syntax and on nothing else. A credit-note BT-3
 is a document, not a refusal.
 
+### Financial checks
+
+An invoice can pass the standard checks and still ask for the wrong amount.
+For example, changing €285 of VAT to −€285 reduces the amount due by €570.
+If the exporter also recalculates the totals, they still add up.
+
+Read `validate(xml).warnings` even when `valid` is true. Before you send or pay the invoice, check these warnings against your records.
+
+| Warning | What to check |
+| --- | --- |
+| ATW-LARGE-ROUNDING | Rounding changes the balance by at least one currency unit in either direction. Check the rounding policy and any missing fees or discounts. |
+| ATW-NEGATIVE-PREPAYMENT | Subtracting a negative deposit increases the balance. Look for a reversal in your ledger. |
+| ATW-DUPLICATE-CHARGE | Check whether matching charges cover separate deliveries or services. |
+| ATW-EARLY-DUE-DATE | Check for agreed advance payment before sending an overdue notice. |
+| ATW-DE-VAT-RATE | For an apparent domestic German sale from 2021 onward, check a rate outside the usual [19% and 7%](https://www.gesetze-im-internet.de/ustg_1980/__12.html). The place of supply and special rules can change the rate. |
+| ATW-VAT-SIGN | Compare the signs of VAT and the taxable amount with the sale or credit. |
+| ATW-DUPLICATE-DISCOUNT | Check whether the order allows both discounts. |
+| ATW-CURRENCY-MISMATCH | Confirm the currency of each amount before you recalculate it. VAT reported separately in the accounting currency can be correct. |
+| ATW-OVERPAYMENT | Match deposits to your ledger. Confirm any credit before collecting or refunding money. |
+
+Use the original UBL or CII XML for the most complete check. A JavaScript object can omit currency labels or lose decimal precision.
+These warnings leave the compliance verdict unchanged. The checker cannot verify the order, bank activity or terms you agreed with the buyer.
+
+### Compare an invoice with your records
+
+An invoice can add up even if the supplier doubled a price or the bank account changed.
+Use the approved order, a previous price list or bank details you already trust.
+Keep those records separate from the invoice you are checking.
+
+Save the records as `records.json`. For example, to check only the bank account, use
+`{"sellerVatId":"DE123456789","trustedIbans":["DE02120300000000202051"]}`
+with the fictional sample invoice. Replace the sample with your own approved records before checking a real invoice.
+
+```sh
+en16931 --check-records invoice.xml records.json
+```
+
+Both files stay on your computer. The command prints JSON with the invoice verdict,
+rule IDs and comparison results. Exit code 0 means the supplied checks matched and
+validation found no errors or warnings. Code 1 means review the results. Code 2 means
+check your command or files. Each file must be at most 16 MiB.
+
+In JavaScript, pass as many of the three record sets as you have.
+
+```js
+import { compareFinancialRecords, validate } from "@attestwire/en16931";
+
+const validation = validate(xml);
+const comparison = compareFinancialRecords(xml, {
+  sellerVatId: "DE123456789",
+  trustedIbans: ["DE02120300000000202051"],
+  purchaseOrder: {
+    reference: "PO-42", currency: "EUR",
+    lines: [{ sellerItemId: "A1", unitCode: "C62", unitPrice: "8.50", quantity: "12" }]
+  },
+  historicalPrices: [
+    { sellerItemId: "A1", unitCode: "C62", unitPrice: "8.00", currency: "EUR" }
+  ]
+});
+```
+
+Use decimal strings for net prices, price base quantities (`baseQuantity`, default 1)
+and the remaining approved order quantity (`quantity`, optional). Split lines count
+toward that balance. Match by order line (`orderLineReference`) or seller item ID.
+Provide one applicable historical price per item, unit and currency.
+
+Read `comparison.checks` for each result and next step. A `review` means a difference
+needs attention. A `partial` result means some evidence is missing or ambiguous.
+The checker supports commercial invoices (type 380) in UBL or CII. Other documents
+can return `unsupported`. A `matched` result covers only the supplied comparisons.
+It cannot prove account ownership, receipt of goods or permission to pay.
+If the bank account differs, pause payment and call the supplier on a number already on file.
+
 ### Rounding
 
-Monetary sums are exact: each amount is rounded to the cent first, then the
-cents are added as integers, so a 10,000-line invoice totals to the same cent as
-a pencil-and-paper sum. The one cost is a ceiling. No amount, and no total
-computed from amounts, may exceed `999,999,999,999.99` in absolute value
-(exported as `MAX_MONETARY_AMOUNT`); past it a JavaScript number cannot hold every
-cent. `validateInput` reports an invoice over the ceiling as a fatal
-`ATW-AMOUNT-OUT-OF-RANGE` finding. `computeTotals` and the generators, which have
-no findings to return, throw `AmountRangeError` (a `RangeError`, carrying the
-offending `amount`). This is a limit of the library, not a rule of EN 16931.
-Prices and quantities may carry more decimals; the ceiling applies to the amounts
-computed from them.
+**Checking an existing XML file.** Pass the original file to `validate`.
+JavaScript numbers can lose a cent on very large invoices. When amounts exceed
+the numeric model, the validator checks supported calculations directly from
+the XML decimals. It returns `invoice: null` to prevent a rounded copy.
+If the check can read the totals exactly, `result.exactTotals` contains the
+declared amounts as decimal strings. Check `result.valid` before relying on
+them. Keep the strings as text or use a decimal library.
+
+The exact check needs unambiguous amounts and supports decimal operands of up
+to 100 characters, including the sign and decimal point. If the file exceeds
+these limits, review the findings. Never shorten an amount just to pass a check.
+
+To see whether KoSIT might reject a correct sum, call
+`validate(xml, { mode: "strict" })` and check `result.verdicts.kositAccepted`.
+KoSIT can round large amounts differently. Keep the exact amounts and check
+the reported rule with the receiver.
+
+**Creating an invoice.** The numeric model supports amounts and calculated
+totals up to `70,368,744,177,663.99` in either direction
+(`MAX_MONETARY_AMOUNT`). This is a JavaScript limit. EN 16931 sets no ceiling.
+For larger amounts, `validateInput` reports `ATW-AMOUNT-OUT-OF-RANGE`.
+`computeTotals` and the generators throw `AmountRangeError`.
+Use the original XML for a check. Converting the amounts to JSON numbers
+first can lose precision before validation starts.
 
 EN 16931 sums **already-rounded** line amounts. Rounding only the final sum
 drifts by a cent or two on long invoices and gets rejected under BR-CO-10.
@@ -2017,7 +2105,7 @@ fixed.
 | **CII (D16B) ingestion** | `parseCiiInvoice` reads a `CrossIndustryInvoice` back into the input model — every element the CII generator emits, resolved by namespace URI rather than by prefix, in any element order. Round-tripped over every committed CII fixture: parse then regenerate returns the identical document, and it validates identically. Same hardened XML reader and same security limits as the UBL path. Anything not carried into the model is returned in `unmapped`. |
 | **BT coverage** | BT-1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 146, 147, 148, 149, 150, 151, 152, 153, 154, 155, 156, 157, 158, 159, 160, 161. |
 | **Arithmetic** | BT-131 = quantity × (BT-146 / BT-149) − Σ BT-136 + Σ BT-141; BT-106 = Σ BT-131; BT-107 = Σ BT-92; BT-108 = Σ BT-99; BT-109 = BT-106 − BT-107 + BT-108; the BG-23 taxable amount per (category, rate) group nets document allowances out and charges in; BT-117 from BT-116 × BT-119; BT-110 = Σ BT-117; BT-112 = BT-109 + BT-110; BT-115 = BT-112 − BT-113 + BT-114. Per-line half-up rounding, and sums taken over the rounded values. BT-107 and BT-108 stay separate sums even where the breakdown nets them — that asymmetry is the standard's. |
-| **Rules** | 427 standards-based rule IDs with teaching errors (enumerated below), plus 34 `ATW-` findings of our own (listed at the end of the enumeration) — 461 distinct rule ids. 461 are reachable from caller input; none constrain only the library's own computed arithmetic. Both figures are read off a test run, not typed: `src/rules-invariants.test.ts` fires a battery of deliberately-broken invoices, and every rule id in the source must be either fired by it or named in that file's `ARITHMETIC_INVARIANTS` list with the reason no input can reach it. A rule that is neither fails the suite, so the guard is completeness rather than a number. That list is empty since 0.10.0, and the history of both figures is in the [CHANGELOG](CHANGELOG.md): the 0.9.0 README said 25 such rules, and every one turned out to be reachable from a document read from XML, three of them (BR-45, BR-46, BR-48) once 0.10.0 started checking the breakdown a document states. |
+| **Rules** | 427 standards-based rule IDs with teaching errors (enumerated below), plus 43 `ATW-` findings of our own (listed at the end of the enumeration) — 470 distinct rule ids. 470 are reachable from caller input; none constrain only the library's own computed arithmetic. Both figures are read off a test run, not typed: `src/rules-invariants.test.ts` fires a battery of deliberately-broken invoices, and every rule id in the source must be either fired by it or named in that file's `ARITHMETIC_INVARIANTS` list with the reason no input can reach it. A rule that is neither fails the suite, so the guard is completeness rather than a number. That list is empty since 0.10.0, and the history of both figures is in the [CHANGELOG](CHANGELOG.md): the 0.9.0 README said 25 such rules, and every one turned out to be reachable from a document read from XML, three of them (BR-45, BR-46, BR-48) once 0.10.0 started checking the breakdown a document states. |
 | **KoSIT conformance of the fixtures** | Checked on release against the official validator 1.6.3 / XRechnung 3.0.2 config (build of 2026-08-31) — for UBL: the UBL 2.1 XSD, the EN 16931 schematron and the XRechnung CIUS schematron; for CII: the UN/CEFACT D16B XSD, the EN 16931 CII schematron (1.3.16) and the XRechnung CII schematron (2.6.0). The two UBL credit notes are judged by KoSIT's separate `EN16931 XRechnung (UBL CreditNote)` scenario, against `UBL-CreditNote-2.1.xsd`. Eleven documents, not a parity suite — **recorded 2026-09-24 against engine 0.10.0, `Acceptable: 11 Rejected: 0`**. One of them draws a warning from a European rule that KoSIT itself has marked as broken and replaced; it passes the replacement. None draws an error. (The warning is `CII-SR-475` on the extended CII fixture; the XRechnung configuration lowers it to information and checks `BR-TMP-4` instead. See `scripts/kosit-check.md`, which also records the eight credit-note probes and the two findings the CII run caught first.) Run `./scripts/kosit-check.sh` yourself before relying on it. |
 
 Rules implemented, by family. This list is maintained by hand; the
@@ -2120,8 +2208,10 @@ Rules implemented, by family. This list is maintained by hand; the
   the note for a payment means code inferred from the account.
   The [currency checks](#erpnext) include `ATW-DUPLICATE-VAT-CURRENCY`,
   `ATW-CONVERTED-VAT-SIGN` and the advisory `ATW-SEPA-SETTLEMENT-CURRENCY`.
-  The [currency checks](#erpnext) include `ATW-DUPLICATE-VAT-CURRENCY`,
-  `ATW-CONVERTED-VAT-SIGN` and the advisory `ATW-SEPA-SETTLEMENT-CURRENCY`.
+  The [financial checks](#financial-checks) flag `ATW-VAT-SIGN`, `ATW-OVERPAYMENT`,
+  `ATW-CURRENCY-MISMATCH`, `ATW-DUPLICATE-DISCOUNT`, `ATW-LARGE-ROUNDING`,
+  `ATW-NEGATIVE-PREPAYMENT`, `ATW-DUPLICATE-CHARGE`, `ATW-EARLY-DUE-DATE`
+  and `ATW-DE-VAT-RATE`.
   And five warnings about identifiers, described under
   [Identifier checks](#identifier-checks): `ATW-LEITWEG-ID-INVALID`,
   `ATW-IBAN-INVALID`, `ATW-BIC-INVALID`, `ATW-SIREN-INVALID` and
@@ -2212,8 +2302,8 @@ The list below is what is known to be missing, not a survey of what is.
 
 | Area | Status |
 | --- | --- |
-| **Full schematron parity** | Not reached, and this table is not a complete account of the gap. The build implements a large part of EN 16931 core, the XRechnung CIUS and Peppol BIS Billing 3.0 — 461 rule ids reachable from caller input — and the rows below name the exclusions we know about. They are not exhaustive: four separate coverage gaps were found in the two days before 0.4.0 (the seller half of `BR-AE-02`, `BR-CO-09` on BT-63, `BR-CL-14` on BT-69, and declared-versus-computed checks on BT-131, BT-116 and BT-117), none of which appeared in any earlier version of this list. Nothing in this repository measures coverage against the schematron, so treat an absent row as "not yet noticed", not as "does not exist". `validateInput` is still a fast pre-flight over the JSON input model, **not** an authority — it reads your input, not the XML a receiver will judge, so a document it accepts can in principle still be rejected by KoSIT. For the authoritative verdict, run KoSIT itself: `scripts/kosit-check.sh` shows how. |
-| **Amounts above 999,999,999,999.99** | Not representable exactly in a JavaScript number, so not computed: an invoice with any amount or computed total beyond `MAX_MONETARY_AMOUNT` is a fatal `ATW-AMOUNT-OUT-OF-RANGE` finding, and `computeTotals` and the generators throw `AmountRangeError`. EN 16931 itself sets no ceiling. In practice the finding almost always means a unit slip (cents entered as euros) rather than a real invoice that size; a genuine one would need splitting. See [Rounding](#rounding). |
+| **Full schematron parity** | Not reached, and this table is not a complete account of the gap. The build implements a large part of EN 16931 core, the XRechnung CIUS and Peppol BIS Billing 3.0 — 470 rule ids reachable from caller input — and the rows below name the exclusions we know about. They are not exhaustive: four separate coverage gaps were found in the two days before 0.4.0 (the seller half of `BR-AE-02`, `BR-CO-09` on BT-63, `BR-CL-14` on BT-69, and declared-versus-computed checks on BT-131, BT-116 and BT-117), none of which appeared in any earlier version of this list. Nothing in this repository measures coverage against the schematron, so treat an absent row as "not yet noticed", not as "does not exist". `validateInput` is still a fast pre-flight over the JSON input model, **not** an authority — it reads your input, not the XML a receiver will judge, so a document it accepts can in principle still be rejected by KoSIT. For the authoritative verdict, run KoSIT itself: `scripts/kosit-check.sh` shows how. |
+| **Amounts above 70,368,744,177,663.99** | Check the original XML with `validate` to preserve cents. Numeric generation still has a limit. See [Rounding](#rounding). |
 | **XRechnung Extension and CVD profiles** | `BR-DEX-*` and `BR-DE-CVD-*` apply to customization ids this build does not emit. Received files get the selected checks listed above. |
 | **Rules that cannot be tested mechanically** | `BR-CO-05`, `BR-CO-06`, `BR-CO-07` and `BR-CO-08` require a reason code and a reason text to "indicate the same type of allowance". The reference schematron binds all four to `true()` — the regulator does not test them either. `BR-CO-25` is absent from both the reference schematron and Peppol's, so implementing it would reject documents the authority accepts. |
 | **Rules the generator controls** | `BR-DE-21` constrains BT-24, which `generateXRechnungUBL` derives from `profile`; the only override is `GenerateOptions.customizationId`, which `validateInput` never sees. `BR-DE-13` is in the same position. They belong to a document-validation entry point, not an input pre-flight. `BR-01` (BT-24 present at all) does run on a document read from XML, since 0.9.0. |

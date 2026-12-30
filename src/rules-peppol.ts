@@ -9,6 +9,7 @@ import { documentKindOf } from "./document-type.js";
 import { derivesPriceDiscount, formatAmount, formatPrice, lineNetAmount, round2 } from "./totals.js";
 import {
   DOCS,
+  LIMITS_DOCS,
   blank,
   err,
   isIsoDate,
@@ -1161,8 +1162,16 @@ export const peppolRules: RuleFn[] = [
       // BIS section 10.2.1 applies to both syntaxes, even though the
       // Peppol 3.0.21 CII stylesheet omits R046. XRechnung checks both.
       let pair: AmountPair | undefined;
-      if (priceMatches(line.unitPrice, line.grossUnitPrice, discount, sources[index], value => { pair = value; }) ??
-          (round2(line.unitPrice) === round2(expected))) continue;
+      const matched = priceMatches(line.unitPrice, line.grossUnitPrice, discount, sources[index], value => { pair = value; });
+      if (matched === null) {
+        out.push({
+          rule:"ATW-NUMBER-TOO-LARGE", field:["BT-146","BT-147","BT-148"], severity:"fatal", docsUrl:LIMITS_DOCS,
+          message:"The prices on line "+(index+1)+" are too long to compare safely.",
+          fix:"Check the gross price, net price and discount. If this precision is intentional, use a validator that supports longer decimals.",
+        });
+        continue;
+      }
+      if (matched ?? (round2(line.unitPrice) === round2(expected))) continue;
       out.push({
         rule: "PEPPOL-EN16931-R046",
         ...compareAmounts(inv.currency, "BT-146", pair, index),

@@ -95,6 +95,7 @@ Local production tools:
 
 Optional upgrade checks:
   --check-updates [version]   Fetch public advisories only. No file is sent.
+  --check-records <invoice.xml> <records.json>   Check prices and bank details locally.
   --compare <old-package-dir> <file>...   Compare trusted local versions offline.
   -h, --help           Print this help
 

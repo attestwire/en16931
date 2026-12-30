@@ -26,7 +26,7 @@ const halfUp = (numerator: bigint, denominator: bigint): bigint => {
   return sign * ((2n * n + denominator) / (2n * denominator));
 };
 
-const MAX_CENTS = 99_999_999_999_999n;
+const MAX_CENTS = 7_036_874_417_766_399n;
 
 const invoiceOf = (count: number, unitPrice: number, quantity: number): InvoiceInput => ({
   ...clean,

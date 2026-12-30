@@ -4,7 +4,9 @@ import { deliveryReadiness } from "./outcome.js";
 import type {Party} from "./types.js";
 
 type Input = string | Uint8Array | ArrayBuffer;
-type Failure = "unreadable" | "identity_missing";
+type Failure = "unreadable" | "identity_missing" | "numeric_limit";
+const trackingLimit = "We can’t track changes to this file because its amounts exceed the numeric invoice model. Keep each original XML file and check it separately.";
+const keepAmounts = "Keep the exact amounts. KoSIT may round them differently. Ask the receiver to check the rule before sending.";
 type Snapshot = {key: string; scope: string; errors: Map<string,number>; warnings: Map<string,number>};
 type Read = Snapshot | {reason: Failure;valid:boolean};
 
@@ -16,7 +18,7 @@ function party(p: Party) {
 // Never retain the parsed invoice, extracted text, snippets, paths or messages.
 function snapshot(result: DocumentValidation): Read {
   const i = result.invoice;
-  if (!i) return {reason:"unreadable",valid:false};
+  if (!i) return {reason: result.syntax === null ? "unreadable" : "numeric_limit",valid:result.valid};
   if (!i.invoiceNumber?.trim() || !i.invoiceTypeCode?.trim() || !i.currency?.trim() ||
       !i.seller?.name?.trim() || !i.buyer?.name?.trim() || !result.customizationId?.trim() ||
       result.unmapped.some(e => e.kind === "unknown" && /(?:^|:)(?:ID|Name|RegistrationName|TypeCode|InvoiceTypeCode|CreditNoteTypeCode|CustomizationID|AccountingSupplierParty|AccountingCustomerParty|BuyerTradeParty|SellerTradeParty|ExchangedDocument)$/.test(e.name))) {
@@ -60,6 +62,7 @@ export interface InvoiceComparison {
 
 const actions = {
   unreadable: "We couldn’t read both files. Export each invoice as XML and compare again.",
+  numeric_limit: trackingLimit,
   identity_missing: "We couldn’t confirm the invoice details. Check the invoice number, parties, currency, type and specification before comparing again.",
   different_invoice: "These exports have different invoice details. Choose two versions of the same invoice to see what changed.",
   profile_changed: "These files use different formats or rule sets. Compare exports with the same format and specification.",
@@ -93,6 +96,15 @@ export function compareInvoices(previous: Input,current: Input): InvoiceComparis
 
 function prevention(rule: string) {
   switch (rule) {
+    case "ATW-DE-VAT-RATE": return "Check which VAT rate applied to this item at the time and place of supply.";
+    case "ATW-EARLY-DUE-DATE": return "Check the agreed payment date before sending an overdue notice.";
+    case "ATW-NEGATIVE-PREPAYMENT": return "Match the prepayment to your ledger and confirm whether it was reversed.";
+    case "ATW-LARGE-ROUNDING": return "Check the rounding amount against your agreed payment terms.";
+    case "ATW-DUPLICATE-CHARGE": return "Match each charge to a separate service or delivery.";
+    case "ATW-VAT-SIGN": return "Check the signs of the taxable amount and VAT against the original sale or credit.";
+    case "ATW-OVERPAYMENT": return "Match each prepayment to your ledger before you collect or refund money.";
+    case "ATW-CURRENCY-MISMATCH": return "Check the agreed currency and any exchange rate before you recalculate the invoice.";
+    case "ATW-DUPLICATE-DISCOUNT": return "Compare each discount with the order. Confirm whether the buyer qualifies for both.";
     case "AW-PARSE": return "Export the original invoice as UBL or CII XML and check that the file opens.";
     case "AW-PDF": return "Ask for the invoice XML or a Factur-X PDF that includes it.";
     case "AW-SIZE": return "Remove unnecessary attachments in the source software and export the invoice again.";
@@ -294,7 +306,7 @@ function issue(finding: DocumentFinding, includeAmounts: boolean) {
   const {rule,field,severity,location}=finding;
   return {
     rule, field:Array.isArray(field) ? field.join(", ") : field, severity,
-    fix:prevention(rule),
+    fix:finding.receiverPrecision ? keepAmounts : prevention(rule),
     ...(includeAmounts && finding.correction ? { correction: finding.correction } : {}),
     ...(location?.exact ? {line:location.line} : {}),
   };
@@ -329,6 +341,7 @@ function describe(result: DocumentValidation, tracked: TrackResult & {checks:num
   const trackingNote = {
     tracked:null,
     capacity:"This session already holds 250 invoices. Start a new session to track another invoice.",
+    numeric_limit: trackingLimit,
     identity_missing:"We couldn’t match this invoice. Check the invoice number, parties, currency, type and specification.",
     unreadable:"We couldn’t read this file. Your session history is unchanged.",
     profile_changed:"The format or rules changed. Use the same export settings to compare both versions.",
@@ -418,6 +431,7 @@ export function summarizeDraft(result: DocumentValidation, options: {
     ? "Hold this draft until the source owner resolves the conflicting or missing records."
     : evidence?.matches===false
     ? "Hold this draft. Verify the fields that did not match, correct the source and recheck the export."
+    : result.errors.some(f => f.receiverPrecision) && result.verdicts?.strictValid ? keepAmounts
     : !result.valid ? "Review the blocking errors against the original records. Correct the source and recheck."
     : "Review any warnings and advisories. Confirm the order, payments and buyer requirements before sending.";
   const findings=[...result.errors,...result.warnings,...result.information];

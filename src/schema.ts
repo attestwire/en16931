@@ -7,6 +7,7 @@ import type { XmlElement } from "./xml-parse.js";
 
 interface Field {
   name: string;
+  namespace: string;
   index: number;
   type: number;
   repeat: boolean;
@@ -16,7 +17,8 @@ interface Shape {
   kind: string;
   children: Map<string, Field>;
   required: Field[];
-  attrs: Map<string, boolean>;
+  attrs: Set<string>;
+  mandatory: string[];
 }
 
 const cache = new Map<number, Shape>();
@@ -26,20 +28,27 @@ function shape(id: number): Shape {
   const existing = cache.get(id);
   if (existing) return existing;
   const [kind = "", ...args] = records[id]!.split(" ");
-  const entry: Shape = { kind, children: new Map(), required: [], attrs: new Map() };
+  const entry: Shape = { kind, children: new Map(), required: [], attrs: new Set(), mandatory: [] };
   // Each generated sequence member uses a namespace index, a local name,
   // then ! (one), ? (optional), + (one or more), or * (zero or more).
   if (kind === "sequence" || kind === "choice") {
     for (const arg of args) {
       const [, qname, symbol, type] = /^(\d+:\w+)([!?+*])(\d+)$/.exec(arg)!;
-      const field = { name: qname!.split(":")[1]!, index: entry.children.size,
+      const [nsId, name] = qname!.split(":");
+      const field = { name: name!, namespace: namespaces[Number(nsId)]!, index: entry.children.size,
         type: Number(type), repeat: symbol === "+" || symbol === "*",
         required: symbol === "!" || symbol === "+" };
-      entry.children.set(qname!, field);
+      // The generated shapes have unique local names within each parent
+      // (asserted in tests). Every lookup must still match the namespace.
+      entry.children.set(name!, field);
       if (field.required) entry.required.push(field);
     }
   } else {
-    for (const a of args) entry.attrs.set(a.replace(/^!/, ""), a.startsWith("!"));
+    for (const a of args) {
+      const name = a.replace(/^!/, "");
+      entry.attrs.add(name);
+      if (a.startsWith("!")) entry.mandatory.push(name);
+    }
   }
   cache.set(id, entry);
   return entry;
@@ -99,7 +108,7 @@ export function schemaError(root: XmlElement, container: string | null): Documen
   }
   function visit(node: XmlElement, id: number): DocumentFinding | undefined {
     if (!id) return; // Opaque UBL extension. Its position is still checked.
-    const { kind, children, required, attrs } = shape(id);
+    const { kind, children, required, attrs, mandatory } = shape(id);
     const tag = node.local;
     for (const a of node.attributes) {
       if (a.qname === "xmlns" || a.namespace === "http://www.w3.org/2000/xmlns/" ||
@@ -109,8 +118,8 @@ export function schemaError(root: XmlElement, container: string | null): Documen
         `An attribute on ${tag} is outside the XML schema.`,
         `Check the attributes on ${tag} at line ${node.line}. Remove unsupported attributes from the export template.`);
     }
-    for (const [name, mandatory] of attrs) {
-      if (mandatory && !node.attributes.some(a => !a.namespace && a.local === name))
+    for (const name of mandatory) {
+      if (!node.attributes.some(a => !a.namespace && a.local === name))
         return fail(node, `${tag} needs a ${name} attribute.`,
           `Add ${name} to the ${tag} start tag in your export template. Export and check again.`, false);
     }
@@ -124,22 +133,28 @@ export function schemaError(root: XmlElement, container: string | null): Documen
     if (kind === "choice" && node.children.length !== 1) return fail(node,
       `${tag} needs exactly one child element.`, `Use one of ${required.map(r=>r.name).join(" or ")} in ${tag}.`);
     let last = -1;
-    const seen = new Set<Field>();
+    // An ordered sequence can only fulfil requirements from left to right.
+    // A skipped mandatory field remains the first missing one.
+    let requiredIndex = 0;
     for (const child of node.children) {
-      const field = children.get(key(child));
-      if (!field) return fail(child, `This element is outside the XML schema for ${tag}.`,
+      const field = children.get(child.local);
+      if (!field || field.namespace !== child.namespace) return fail(child, `This element is outside the XML schema for ${tag}.`,
         `Check the element name, namespace and parent at line ${child.line}. Export and check again.`);
-      if (seen.has(field) && !field.repeat) return fail(child,
+      // A backwards step fails immediately. Scan only on that error path
+      // to preserve the more specific duplicate diagnosis when appropriate.
+      if (!field.repeat && (field.index === last || (field.index < last &&
+          node.children.find(c => c.local === child.local && c.namespace === child.namespace) !== child))) return fail(child,
         `${tag} allows only one ${field.name}.`,
         `Check the repeated ${field.name} at line ${child.line}. Keep the correct value and export again.`);
       if (field.index < last) return fail(child, `${field.name} is out of order in ${tag}.`,
         `Move ${field.name} to its schema position in ${tag}. Export and check again.`);
       last = field.index;
-      seen.add(field);
+      if (field === required[requiredIndex]) requiredIndex++;
       const error = visit(child, field.type);
       if (error) return error;
     }
-    if (kind === "sequence") for (const field of required) if (!seen.has(field)) return fail(node,
+    const field = required[requiredIndex];
+    if (kind === "sequence" && field) return fail(node,
       `${tag} needs a ${field.name} element.`,
       `Add ${field.name} inside ${tag} in the export template. Export and check again.`, false);
   }

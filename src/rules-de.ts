@@ -105,8 +105,8 @@ export const germanRules: RuleFn[] = [
     if (!isXRechnung(inv)) return null;
     if (linesOf(inv).length === 0) return null;
     const { totals: computed } = totalsOutcomeOf(inv, ctx);
-    if (!computed) return null;
     const declaredSubtotals = inv.declaredTotals?.subtotals;
+    if (!computed && !declaredSubtotals?.length) return null;
     const groups =
       Array.isArray(declaredSubtotals) && declaredSubtotals.length > 0
         ? declaredSubtotals.map((sub) => ({
@@ -116,7 +116,7 @@ export const germanRules: RuleFn[] = [
             category: sub?.category ?? "",
             rate: sub?.rate,
           }))
-        : computed.subtotals;
+        : computed?.subtotals ?? [];
     const out: TeachingError[] = [];
     for (const [index, subtotal] of groups.entries()) {
       if (subtotal.rate !== undefined) continue;

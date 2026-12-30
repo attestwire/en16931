@@ -15,7 +15,10 @@ const color =
   Boolean(process.stdout.isTTY) && !("NO_COLOR" in process.env) && process.env.TERM !== "dumb";
 
 const args = process.argv.slice(2);
-if (["readiness","regression","impact","migrate"].includes(args[0] ?? "") && !existsSync(args[0] ?? "")) {
+if (args[0] === "--check-records") {
+  const { checkRecords } = await import("./records-cli.js");
+  process.exitCode = checkRecords(args.slice(1));
+} else if (["readiness","regression","impact","migrate"].includes(args[0] ?? "") && !existsSync(args[0] ?? "")) {
   const {tools} = await import("../hosted/tools.js");
   process.exitCode = await tools(args, version);
 } else if (args[0] === "--check-updates" || args[0] === "--compare") {

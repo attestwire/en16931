@@ -1,6 +1,7 @@
 import {
   REASON_FORBIDDEN_CATEGORIES,
   VAT_RATE_DECIMALS,
+  decimalVat,
   lineNetAmount,
   round2,
   roundTo,
@@ -169,12 +170,17 @@ const taxableBaseFor = (
     return effective === rate;
   };
 
-  let sum = 0;
+  // An independent cent accumulator also catches drift across large lines.
+  // toFixed(2) is exact for already rounded cent amounts below 2^46.
+  const cents = (value: number) => Math.abs(value) >= 1e12
+    ? BigInt(value.toFixed(2).replace(".", ""))
+    : BigInt(Math.round(value * 100));
+  let sum = 0n;
   for (const line of linesOf(inv)) {
     if (line?.vatCategory !== category) continue;
     if (!matchesRate(line.vatRate)) continue;
     try {
-      sum = round2(sum + lineNetAmount(line));
+      sum += cents(lineNetAmount(line));
     } catch {
       return Number.NaN;
     }
@@ -187,9 +193,9 @@ const taxableBaseFor = (
       typeof entry.amount === "number" && Number.isFinite(entry.amount)
         ? round2(entry.amount)
         : 0;
-    sum = round2(sum + (tagged.isCharge ? amount : -amount));
+    sum += cents(tagged.isCharge ? amount : -amount);
   }
-  return sum;
+  return Number(sum) / 100;
 };
 
 export const vatRules: RuleFn[] = [
@@ -201,7 +207,7 @@ export const vatRules: RuleFn[] = [
   // deleted, or no breakdown at all, passed here and failed KoSIT.
   (inv, ctx) => {
     const totals = totalsOf(inv, ctx);
-    if (!totals) return null;
+    if (!totals && !inv.declaredTotals?.syntax) return null;
     const stated = inv.declaredTotals?.syntax
       ? (inv.declaredTotals.subtotals ?? []).filter((s) => s && typeof s === "object")
       : undefined;
@@ -210,7 +216,7 @@ export const vatRules: RuleFn[] = [
       const used = usesCategoryAnywhere(inv, category, ctx);
       const groups = stated
         ? stated.filter((s) => String(s.category ?? "").trim() === category)
-        : subtotalsFor(totals, category);
+        : subtotalsFor(totals!, category);
       const unique = EXACTLY_ONE.includes(category);
       const rule = ruleId(category, "01");
 
@@ -323,7 +329,7 @@ export const vatRules: RuleFn[] = [
 
         const rate = subtotal.rate ?? 0;
         // Magnitudes on both sides — see withinAbsoluteTolerance.
-        const expected = round2((Math.abs(subtotal.taxableAmount) * rate) / 100);
+        const expected = decimalVat(Math.abs(subtotal.taxableAmount), rate);
         if (withinAbsoluteTolerance(subtotal.taxAmount, expected)) continue;
         out.push({
           rule,
@@ -743,14 +749,14 @@ export const vatRules: RuleFn[] = [
         // No rate (category O): BR-CO-17's first branch requires a zero amount.
         if (round2(subtotal.taxAmount) === 0) continue;
       } else {
-        const expected = round2((Math.abs(subtotal.taxableAmount) * rate) / 100);
+        const expected = decimalVat(Math.abs(subtotal.taxableAmount), rate);
         if (Math.round(rate) === 0) {
           if (Math.round(subtotal.taxAmount) === 0) continue;
         } else if (withinAbsoluteTolerance(subtotal.taxAmount, expected)) {
           continue;
         }
       }
-      const expected = round2((subtotal.taxableAmount * (rate ?? 0)) / 100);
+      const expected = decimalVat(subtotal.taxableAmount, rate ?? 0);
       const subHalf = rate !== undefined && rate !== 0 && Math.round(rate) === 0;
       // In S or L a rate this small is usually a fraction (ATW-VAT-RATE-FRACTION),
       // and "nothing in your data is wrong" sent that caller the wrong way.
@@ -791,9 +797,9 @@ export const vatRules: RuleFn[] = [
   // On a document that was read, the groups it states are counted (see -01).
   (inv, ctx) => {
     const totals = totalsOf(inv, ctx);
-    if (!totals) return null;
+    if (!totals && !inv.declaredTotals?.syntax) return null;
     const stated = inv.declaredTotals?.syntax ? (inv.declaredTotals.subtotals ?? []) : undefined;
-    if ((stated ?? totals.subtotals).length > 0) return null;
+    if ((stated ?? totals!.subtotals).length > 0) return null;
     if (stated && linesOf(inv).length === 0) return null; // BR-16 reports it
     return err({
       rule: "BR-CO-18",

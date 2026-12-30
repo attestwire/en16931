@@ -1,4 +1,4 @@
-import { VAT_RATE_DECIMALS, computeTotals, round2, roundTo } from "./totals.js";
+import { MAX_MONETARY_AMOUNT, toCents, VAT_RATE_DECIMALS, computeTotals, round2, roundTo } from "./totals.js";
 import type {
   DocumentAllowanceCharge,
   InvoiceInput,
@@ -453,9 +453,9 @@ export const withinSignedTolerance = (actual: number, expected: number): boolean
  * greater than 10^-20, so 28 fractional digits distinguish both sides.
  */
 export function withinUblBaseTolerance(actual: number, expected: number): boolean {
-  if (Math.abs(round2(actual - expected)) !== 1 || Math.abs(actual) > 1e12)
+  if (Math.abs(round2(actual - expected)) !== 1 || Math.abs(expected) > MAX_MONETARY_AMOUNT)
     return withinSignedTolerance(actual, expected);
-  const cents = BigInt(Math.round(expected * 100)) * 10n ** 26n;
+  const cents = toCents(expected) * 10n ** 26n;
   const bound = (n: number) => BigInt(n.toFixed(28).replace(".", ""));
   return bound(actual - 1) < cents && bound(actual + 1) > cents;
 }
@@ -466,7 +466,10 @@ export function withinUblBaseTolerance(actual: number, expected: number): boolea
  * `round2`'s (totals.ts). A two-decimal amount within MAX_MONETARY_AMOUNT
  * comes out a whole number, and whole numbers subtract and compare exactly.
  */
-const hundredths = (amount: number): number => Number((amount * 100).toPrecision(15));
+const hundredths = (amount: number): number =>
+  Math.abs(amount) >= 1e12 && Math.abs(amount) <= MAX_MONETARY_AMOUNT
+    ? Number(toCents(amount))
+    : Number((amount * 100).toPrecision(15));
 
 /**
  * The `-09` / BR-CO-17 form: `abs(actual) - 1 < expected and abs(actual) + 1 >

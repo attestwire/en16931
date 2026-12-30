@@ -60,3 +60,32 @@ test('managed session requests a link only for owner-approved related checks',as
  assert.deepEqual(seen,[undefined,'start','start','12345678-1234-4123-8123-123456789abc','start',undefined,undefined]);
  assert.equal(send.mock.callCount(),7);
 });
+
+test('records CLI checks local evidence, reports differences and keeps identifiers private', async t => {
+  const { spawnSync } = await import('node:child_process');
+  const { mkdtempSync, writeFileSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const dir = mkdtempSync(join(tmpdir(), 'records-'));
+  t.after(() => rmSync(dir, {recursive:true, force:true}));
+  const file = join(dir, 'invoice.xml');
+  const json = join(dir, 'records.json');
+  const run = (records, invoice = xml) => {
+    writeFileSync(file, invoice);
+    writeFileSync(json, records);
+    const result = spawnSync(process.execPath, ['dist/bin.js','--check-records',file,json], { encoding:'utf8' });
+    assert.doesNotMatch(result.stdout + result.stderr, /DE123456789|DE021203|DE893704|private-text/);
+    return result;
+  };
+  const approved = JSON.stringify({ sellerVatId:'DE123456789', trustedIbans:['DE02120300000000202051'] });
+  const ok = run(approved);
+  assert.equal(ok.status, 0, ok.stderr);
+  assert.equal(JSON.parse(ok.stdout).comparison.status, 'matched');
+  const change = run(approved, xml.replace('DE02120300000000202051','DE89370400440532013000'));
+  assert.equal(change.status, 1);
+  assert.equal(JSON.parse(change.stdout).comparison.status, 'review');
+  const early = run(approved, xml.replace('2026-09-08','2026-08-01'));
+  assert.equal(early.status, 1);
+  assert.deepEqual(JSON.parse(early.stdout).warnings, ['ATW-EARLY-DUE-DATE']);
+  assert.equal(run('{"private-text":').status, 2);
+});

@@ -10,7 +10,7 @@ import {
   effectiveRate,
   formatAmount,
   formatNumber,
-  formatQuantity,
+  formatInvoiceQuantity,
   formatPrice,
   formatPriceDiscount,
 } from "./totals.js";
@@ -543,7 +543,7 @@ export function generateXRechnungUBL(
     return groupAlways(lineElement, [
       el("cbc:ID", line.id),
       el("cbc:Note", line.note),
-      el(quantityElement, formatQuantity(line.quantity), {
+      el(quantityElement, formatInvoiceQuantity(line.quantity), {
         unitCode: line.unitCode,
       }),
       el("cbc:LineExtensionAmount", formatAmount(net), {
@@ -629,7 +629,7 @@ export function generateXRechnungUBL(
         }),
         line.baseQuantity === undefined
           ? null
-          : el("cbc:BaseQuantity", formatQuantity(line.baseQuantity), {
+          : el("cbc:BaseQuantity", formatInvoiceQuantity(line.baseQuantity), {
               unitCode: line.unitCode,
             }),
         priceAllowance,

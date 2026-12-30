@@ -33,6 +33,25 @@ describe("quantity precision", () => {
     ["UBL", "xrechnung-ubl", generateXRechnungUBL, (x: string) => parseUbl(x).invoice],
     ["CII", "xrechnung-cii", generateCii, (x: string) => parseCiiInvoice(x).invoice],
   ] as const) {
+    it.each([
+      [1.0000000000004, 1, 100_000_000_000, 100_000_000_000.04],
+      [1, 1.0000000000004, 100_000_000_000, 99_999_999_999.96],
+      [4e-13, 1, 100_000_000_000, 0.04],
+      [1, 4e-13, 0.01, 25_000_000_000],
+      [0.1, 1.4e-12, 1e-8, 714.29],
+    ])(`${name}: quantity %s and price base %s survive export`, (quantity, baseQuantity, unitPrice, expected) => {
+      const input = {
+        ...base, profile, declaredTotals: undefined,
+        lines: [{ ...base.lines[0]!, quantity, baseQuantity, unitPrice }],
+      };
+      expect(validateInput(input).errors).toEqual([]);
+      const back = parse(generate(input));
+      expect(back.lines[0]).toMatchObject({ quantity, baseQuantity });
+      expect(back.declaredTotals?.lineNetAmounts).toEqual([expected]);
+      expect(computeTotals(back).lineNetAmounts).toEqual([expected]);
+      expect(validateInput(back).errors).toEqual([]);
+    });
+
     it(`${name}: a 10-decimal quantity round-trips with identical totals`, () => {
       // declaredTotals are the fixture's own stated figures; with a new
       // quantity they would (rightly) disagree, so let the engine compute.

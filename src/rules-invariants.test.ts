@@ -427,7 +427,7 @@ const BATTERY: [string, InvoiceInput][] = [
     declaredTotals: { taxAmount: Number.NaN, payableAmount: Number.POSITIVE_INFINITY },
   })],
   // One cent past MAX_MONETARY_AMOUNT: the arithmetic refuses to sum it.
-  ["amountOutOfRange", withLine({ quantity: 1, unitPrice: 1_000_000_000_000 })],
+  ["amountOutOfRange", withLine({ quantity: 1, unitPrice: 100_000_000_000_000 })],
 
   // The XML path, in model form. `declaredTotals.defects` is what the two
   // readers write when the *document* fails to state a total readably, and it
@@ -1123,7 +1123,7 @@ it("keeps historical XRechnung 2.1 outside the 3.0 transport overlay", () => {
     .replace(/<cbc:EndpointID.*?<\/cbc:EndpointID>/g, "");
   expect(ids(legacy)).toEqual([]);
 });
-const firedIds = [...new Set([...harvested.map(h => h.error.rule), ...documentCases.flatMap(ids)])].sort();
+const firedIds = [...new Set([...harvested.map(h => h.error.rule), ...documentCases.flatMap(xml => { const r = validate(xml); return [...r.errors, ...r.warnings].map(f => f.rule); })])].sort();
 
 /**
  * Every rule id this build can emit, read out of the source rather than typed
@@ -1550,6 +1550,7 @@ describe("every emitted TeachingError", () => {
         // in the README rather than on a rule page.
         expect(error.docsUrl, where).toBe(
           ("https://github.com/attestwire/en16931#" + (error.rule === "ATW-DATE-NOT-A-CALENDAR-DATE" ? "date-errors-in-forms" :
+            ["ATW-LARGE-ROUNDING", "ATW-NEGATIVE-PREPAYMENT", "ATW-DUPLICATE-CHARGE", "ATW-EARLY-DUE-DATE", "ATW-DE-VAT-RATE", "ATW-VAT-SIGN", "ATW-OVERPAYMENT", "ATW-CURRENCY-MISMATCH", "ATW-DUPLICATE-DISCOUNT"].includes(error.rule) ? "financial-checks" :
             ["ATW-CONVERTED-VAT-SIGN", "ATW-DUPLICATE-VAT-CURRENCY", "ATW-SEPA-SETTLEMENT-CURRENCY"].includes(error.rule) ? "erpnext" : "not-implemented-yet")),
         );
         continue;

@@ -1,3 +1,4 @@
+import { financialReview, requiresFinancialReview } from "./financial-review.js";
 import { reviewDependencies, compareAmounts, compareTotals, ambiguousSource, unsafeOperands, withholdAmounts, type AmountPair } from "./amount-correction.js";
 import { trimXmlSpace } from "./xml-reader.js";
 import {lineMatches, sourceLines} from "./line-arithmetic.js";
@@ -6,7 +7,7 @@ import { parseXml, ParseError } from "./xml-parse.js";
 import { peppolUblHeader, sourceVatRates } from "./source-rules.js";
 import { dateFeedback } from "./date-feedback.js";
 import { COUNTRY_CODES_SET } from "./codelists/country.js";
-import { VAT_RATE_DECIMALS, effectiveRate, effectiveAllowanceChargeRate, round2, roundTo, sumAmounts, toCents } from "./totals.js";
+import { decimalVat, VAT_RATE_DECIMALS, effectiveRate, effectiveAllowanceChargeRate, round2, roundTo, sumAmounts, toCents } from "./totals.js";
 import { DEFAULT_INVOICE_TYPE_CODE, documentNoun, isCreditNote, xpathRoot } from "./document-type.js";
 import { documentRules, thirdPartyPayments } from "./document-rules.js";
 import { extendedRules } from "./rules-extended.js";
@@ -1174,11 +1175,11 @@ const baseInputRules: RuleFn[] = [
 
     compare(
       declared.taxExclusiveAmount,
-      round2(
-        stated(declared.lineExtensionAmount, computed.lineExtensionAmount) -
-          stated(declared.allowanceTotalAmount, computed.allowanceTotalAmount) +
-          stated(declared.chargeTotalAmount, computed.chargeTotalAmount),
-      ),
+      sumAmounts([
+        stated(declared.lineExtensionAmount, computed.lineExtensionAmount),
+        -stated(declared.allowanceTotalAmount, computed.allowanceTotalAmount),
+        stated(declared.chargeTotalAmount, computed.chargeTotalAmount),
+      ]),
       "BR-CO-13",
       "BT-109",
       "the invoice total without VAT (BT-109) to equal BT-106 − document allowances (BT-107) + document charges (BT-108)",
@@ -1204,10 +1205,10 @@ const baseInputRules: RuleFn[] = [
       declared.taxInclusiveAmount === declared.taxExclusiveAmount;
     if (!ciiNoVat) compare(
       declared.taxInclusiveAmount,
-      round2(
-        stated(declared.taxExclusiveAmount, computed.taxExclusiveAmount) +
-          stated(declared.taxAmount, computed.taxAmount),
-      ),
+      sumAmounts([
+        stated(declared.taxExclusiveAmount, computed.taxExclusiveAmount),
+        stated(declared.taxAmount, computed.taxAmount),
+      ]),
       "BR-CO-15",
       "BT-112",
       "the invoice total with VAT (BT-112) to equal BT-109 + BT-110",
@@ -1226,11 +1227,12 @@ const baseInputRules: RuleFn[] = [
     }
     compare(
       declared.payableAmount,
-      round2(
-        stated(declared.taxInclusiveAmount, computed.taxInclusiveAmount) -
-          computed.paidAmount +
-          computed.roundingAmount + (thirdParty ?? 0),
-      ),
+      sumAmounts([
+        stated(declared.taxInclusiveAmount, computed.taxInclusiveAmount),
+        -computed.paidAmount,
+        computed.roundingAmount,
+        thirdParty ?? 0,
+      ]),
       thirdParty === undefined ? "BR-CO-16" : "BR-DEX-09",
       "BT-115",
       thirdParty !== undefined ? "BT-115 to equal BT-112 − BT-113 + BT-114 + signed third-party payments" :
@@ -1297,7 +1299,17 @@ const baseInputRules: RuleFn[] = [
         const slack = hufXr ? 0.5 : 0.02;
         const line = lines[index];
         let pair: AmountPair | undefined;
-        if (!line || (lineMatches(line, stated, hufXr, sources[index], value => { pair = value; }) ?? (Math.abs(stated - derived) <= slack))) continue;
+        if (!line) continue;
+        const matched = lineMatches(line, stated, hufXr, sources[index], value => { pair = value; });
+        if (matched === null) {
+          out.push({
+            rule:"ATW-NUMBER-TOO-LARGE", field:"BT-131", severity:"fatal", docsUrl:LIMITS_DOCS,
+            message:"The decimals on line "+(index+1)+" are too long to check the net amount safely.",
+            fix:"Check the quantity, price and price base. If the precision is intentional, use a validator that supports longer decimals.",
+          });
+          continue;
+        }
+        if (matched ?? (Math.abs(stated - derived) <= slack)) continue;
         out.push({
           rule: "PEPPOL-EN16931-R120",
           field: "BT-131",
@@ -1470,7 +1482,7 @@ const baseInputRules: RuleFn[] = [
         ) {
           const product = Math.abs(stated.taxableAmount) * stated.rate;
           const expected =
-            syntax === "cii" ? Math.round(product) / 100 : round2(product / 100);
+            syntax === "cii" ? Math.round(product) / 100 : decimalVat(Math.abs(stated.taxableAmount), stated.rate);
           if (!withinAbsoluteTolerance(stated.taxAmount, expected)) {
             const rule = `BR-${CATEGORY_RULE_INFIX[stated.category] ?? stated.category}-09`;
             out.push({
@@ -1525,14 +1537,14 @@ const baseInputRules: RuleFn[] = [
           Number.isFinite(stated.rate) &&
           !(syntax === "cii" && CII_BR_CO_17_SUPPRESSED.has(stated.category ?? ""))
         ) {
-          const expected = round2((Math.abs(stated.taxableAmount) * stated.rate) / 100);
+          const expected = decimalVat(Math.abs(stated.taxableAmount), stated.rate);
           const bounds = syntax === "cii" ? "inclusive" : "exclusive";
           const ok =
             Math.round(stated.rate) === 0
               ? Math.round(stated.taxAmount) === 0
               : withinAbsoluteTolerance(stated.taxAmount, expected, bounds);
           if (!ok) {
-            const signed = round2((stated.taxableAmount * stated.rate) / 100);
+            const signed = decimalVat(stated.taxableAmount, stated.rate);
             out.push({
               rule: "BR-CO-17",
               field: "BT-117",
@@ -1569,7 +1581,7 @@ const baseInputRules: RuleFn[] = [
             severity: "fatal",
             ...compareTotals(inv.currency, "BT-110", declared.taxAmount, statedSum),
             message: `BR-CO-14 requires the invoice total VAT amount (BT-110) to equal Σ BT-117. The breakdown groups state ${statedSum.toFixed(2)} between them, against a BT-110 of ${target.toFixed(2)} — a difference of ${round2(target - statedSum) > 0 ? "+" : ""}${round2(target - statedSum).toFixed(2)} ${inv.currency}.`,
-            fix: `Add the stated BT-117 of every breakdown group, each rounded to two decimals, and use that as BT-110. VAT is rounded per group and then summed, never computed on the document total.`,
+            fix: `Check each VAT amount (BT-117), its sign and its currency against your records first. Round each group to two decimals and compare their sum with total VAT (BT-110). Correct the source of the difference and check the new export.`,
             example: `"declaredTotals": { "taxAmount": ${statedSum.toFixed(2)} }`,
             xpath: "/ubl:Invoice/cac:TaxTotal/cbc:TaxAmount",
             docsUrl: `${DOCS}/BR-CO-14`,
@@ -1960,7 +1972,10 @@ const baseInputRules: RuleFn[] = [
  * exposes. Add a family by writing a new `rules-*.ts` and appending it in
  * `rules-extended.ts` — not by growing the array above.
  */
-export const inputRules: RuleFn[] = [...baseInputRules, ...extendedRules];
+export const inputRules: RuleFn[] = [
+  ...baseInputRules, ...extendedRules,
+  (inv, ctx) => financialReview(inv, ctx?.document?.root, ctx),
+];
 
 /**
  * One finding for input that is not an invoice object at all, or null when it is one.
@@ -2133,7 +2148,7 @@ function evaluate(input: InvoiceInput | InvoiceFacts, document?: RuleContext["do
   // Currency conflicts make even a numerically sound delta misleading.
   // Invalid numbers can also cause a fallback total to replace a summand.
   // Keep the diagnostics but withhold machine-readable amounts until recheck.
-  if (out.some(f => f.correction) && (unsafeOperands(inv, out) || (document && ambiguousSource(document.root, inv)))) {
+  if (out.some(f => f.correction) && (out.some(requiresFinancialReview) || unsafeOperands(inv, out) || (document && ambiguousSource(document.root, inv)))) {
     withholdAmounts(out);
   } else if (out.some(f=>f.correction)) {
     reviewDependencies(inv, out, !!document && !document.root.children.some(n=>n.local==="PrepaidPayment"), document?.root);

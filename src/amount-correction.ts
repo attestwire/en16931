@@ -1,4 +1,4 @@
-import { MAX_MONETARY_AMOUNT, round2 } from "./totals.js";
+import { MAX_MONETARY_AMOUNT, round2, toCents } from "./totals.js";
 import { attr, childrenNamed, type XmlElement } from "./xml-parse.js";
 import type { AmountCorrection, BusinessTerm, InvoiceInput, LineAllowanceCharge, TeachingError } from "./types.js";
 
@@ -27,7 +27,7 @@ export function compareAmounts(currency: string, bt: BusinessTerm, pair?: Amount
 export function compareTotals(currency: string, bt: BusinessTerm, actual: number | undefined, expected: number, index?: number) {
   if (actual === undefined || ![actual, expected].every(n => Number.isFinite(n) && Math.abs(n) <= MAX_MONETARY_AMOUNT)
       || round2(actual) !== actual) return {};
-  const cents = (value: number) => BigInt(Math.round(round2(value) * 100));
+  const cents = toCents;
   return compareAmounts(currency, bt, { actual: cents(actual), expected: cents(expected), digits: 2 }, index);
 }
 
@@ -73,7 +73,7 @@ export function withholdAmounts(findings: {correction?: AmountCorrection; exampl
 // trusting the reader, which maps repeated scalar elements to a single value.
 // Only a separately declared, unambiguous UBL accounting VAT amount
 // may use another currency. Never include it in invoice arithmetic.
-export function invoiceTaxTotal(root: XmlElement, currency: string, secondary?: string) {
+export function invoiceTaxTotal(root: XmlElement, currency: string, secondary?: string, purpose: "correction" | "review" = "correction") {
   const cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2";
   const cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2";
   const totals=childrenNamed(root,cac,"TaxTotal");
@@ -83,12 +83,20 @@ export function invoiceTaxTotal(root: XmlElement, currency: string, secondary?: 
       stated.length!==1 || stated[0]!.text.trim()!==secondary) return;
   const primary=totals.find(t=>childrenNamed(t,cac,"TaxSubtotal").length);
   const other=totals.find(t=>t!==primary);
-  if (!primary || !other || other.children.length!==1) return;
-  const second=childrenNamed(other,cbc,"TaxAmount")[0];
+  if (!primary || !other) return;
+  const amounts=childrenNamed(other,cbc,"TaxAmount");
+  const second=amounts[0];
   const first=childrenNamed(primary,cbc,"TaxAmount");
-  if (!second || second.children.length || attr(second,"currencyID")!==secondary ||
-      !/^-?\d+(?:\.\d{1,2})?$/.test(second.text.trim()) ||
-      first.length!==1 || attr(first[0]!,"currencyID")!==currency) return;
+  if (amounts.length!==1 || !second || second.children.length || first.length!==1) return;
+  const raw=second.text.trim();
+  // A separate accounting total can carry rounding metadata. It does not
+  // affect the primary group's signs. Keep automated amount edits stricter.
+  if (purpose==="review") {
+    if (childrenNamed(other,cac,"TaxSubtotal").length ||
+        attr(second,"currencyID")?.trim()!==secondary || attr(first[0]!,"currencyID")?.trim()!==currency ||
+        raw.length>100 || !/^[+-]?(?:\d+(?:\.\d{0,2})?|\.\d{1,2})$/.test(raw)) return;
+  } else if (other.children.length!==1 || attr(second,"currencyID")!==secondary ||
+      !/^-?\d+(?:\.\d{1,2})?$/.test(raw) || attr(first[0]!,"currencyID")!==currency) return;
   return {primary,second};
 }
 
@@ -175,7 +183,7 @@ export function reviewDependencies(inv: InvoiceInput, findings: TeachingError[],
   if (!changes.size) return;
   if (t.taxAmount===undefined || t.taxExclusiveAmount===undefined ||
       t.taxInclusiveAmount===undefined || t.payableAmount===undefined) return;
-  const cents=(v:number)=>BigInt(Math.round(v*100));
+  const cents = toCents;
   const vat=cents(t.taxAmount), gross=cents(t.taxInclusiveAmount), due=cents(t.payableAmount);
   if (t.subtotals.reduce((sum,g)=>sum+cents(g.taxAmount!),0n)!==vat ||
       cents(t.taxExclusiveAmount)+vat!==gross ||
@@ -224,7 +232,7 @@ function previewLine(inv: InvoiceInput, root: XmlElement, finding: TeachingError
   const cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2";
   const nodes=childrenNamed(root,cac,"InvoiceLine");
   if (nodes.length!==inv.lines.length) return;
-  const cents=(v:number)=>BigInt(Math.round(v*100));
+  const cents = toCents;
   const limit=cents(MAX_MONETARY_AMOUNT);
   const bases=new Map<number,bigint>();
   let net=0n;

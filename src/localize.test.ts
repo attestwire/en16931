@@ -79,8 +79,8 @@ it("keeps English evidence when switching languages repeatedly",()=>{
 
 import {TRANSLATED_RULES} from './translations.js';
 it('covers all catalog rules with two display strings, keeping rich English data on a repeated switch',()=>{
- expect(TRANSLATED_RULES.filter(rule=>!rule.startsWith('AW-'))).toHaveLength(461);
- expect(TRANSLATED_RULES).toHaveLength(473);
+ expect(TRANSLATED_RULES.filter(rule=>!rule.startsWith('AW-'))).toHaveLength(470);
+ expect(TRANSLATED_RULES).toHaveLength(482);
  for (const rule of TRANSLATED_RULES) {
    const original={rule, message:"Original message", fix:"Original step"};
    for(const lang of FINDING_LANGUAGES.slice(1)) {
