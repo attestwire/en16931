@@ -73,26 +73,40 @@ const invoiceWith = (n) =>
 // 10,000 lines is past the parser's default 50,000-element limit, so the
 // limits are raised here; the default refuses such a file with a message.
 const LARGE = { maxElements: 10_000_000, maxCharacters: 1_000_000_000 };
-const timeLines = (n, runs) => {
-  const xml = invoiceWith(n);
-  const once = () => engine.validateInput(engine.parseUblInvoice(xml, LARGE).invoice);
-  once();
-  return median(once, runs);
+// Interleave sizes so both see the same heap and JIT history. Reverse the
+// order each round and report both medians. Include allocations and GC.
+const measureSizes = (make, label) => {
+  const small = make(1000);
+  const large = make(10_000);
+  for (let i = 0; i < 3; i++) { small(); large(); }
+  const samples = [[], []];
+  for (let i = 0; i < 10; i++) {
+    for (const j of i % 2 ? [1, 0] : [0, 1]) {
+      samples[j].push(median(j ? large : small, 1));
+    }
+  }
+  const [low, high] = samples.map((times, index) => {
+    console.log(label, index ? 10000 : 1000, times.map((ms) => ms.toFixed(2)).join(" "));
+    times.sort((a, b) => a - b);
+    return (times[4] + times[5]) / 2;
+  });
+  return { low, ratio: high / low };
 };
-const lines1000Ms = timeLines(1000, 9);
-const scaling10x = timeLines(10_000, 5) / timeLines(1000, 9);
+const { low: lines1000Ms, ratio: scaling10x } = measureSizes((n) => {
+  const xml = invoiceWith(n);
+  return () => engine.validateInput(engine.parseUblInvoice(xml, LARGE).invoice);
+}, "parse + validate");
 
 const brokenCii = (n) =>
   engine
     .generateCii({ ...base, profile: "xrechnung-cii", lines: Array.from({ length: n }, (_, i) => ({ ...base.lines[0], id: String(i + 1) })) })
     .replace(/<ram:CategoryCode>S<\/ram:CategoryCode>/g, "<ram:CategoryCode>Q</ram:CategoryCode>");
-const timeLocate = (n, runs) => {
+const { ratio: locateScaling10x } = measureSizes((n) => {
   const xml = brokenCii(n);
   const once = () => engine.validate(xml, { limits: LARGE });
   if (once().errors.length < n) throw new Error(`expected a finding per line at ${n} lines`);
-  return median(once, runs);
-};
-const locateScaling10x = timeLocate(10_000, 3) / timeLocate(1000, 7);
+  return once;
+}, "locate");
 
 const bin = here("../dist/bin.js");
 const one = fixtureDir + "xrechnung-ubl-minimal.xml";
